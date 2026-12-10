@@ -1,11 +1,14 @@
 import { MIN_COUNCILS_FOR_POSITION } from '@council/contracts'
 import type { Leaderboard } from '@council/contracts'
+import { useState } from 'react'
 import { screenIsUnsafe } from '../data/guards'
 import type { Showcase } from '../data/source'
 import { ACCOUNTS_BOARD } from '../flags'
 import { Badge, Card, DataTable, LabelKey, LoadErrorCard, type Column } from '../parts'
 import { RankTable } from '../parts/RankTable'
+import { Picker } from './Picker'
 import { Screen } from './Screen'
+import { ALL_ZONES, AREA_NOT_KNOWN, filterZoneRows, zoneOptions } from './zoneFilter'
 
 type AccountRow = NonNullable<Leaderboard['accounts']['rows']>[number]
 
@@ -41,16 +44,21 @@ function showAccounts(accounts: Leaderboard['accounts']): accounts is { enabled:
 }
 
 function Body({ data, retry }: { data: Showcase; retry: () => void }) {
+  const [zone, setZone] = useState(ALL_ZONES)
   // The guard of contract 1.2 on the ranked rows against the ward figures,
   // C1 and the partner channels of the other files.
   if (screenIsUnsafe(data, 'S17')) return <LoadErrorCard onRetry={retry} reference={data.manifest.snapshot_id} />
   const board = data.leaderboard
+  // A ranked ward is named as in zones.json. The rank stays as published.
+  const codeOf = new Map(data.zones.zones.map((z) => [z.name, z.zone_code]))
+  const zoneRows = filterZoneRows(board.zones, zone, (r) => codeOf.get(r.label) ?? (r.label === 'Area not known' ? AREA_NOT_KNOWN : null))
   return (
     <>
       <PositionCard position={board.council_position} />
 
       <Card title="Zones" caption="The wards of your council, ranked by the handover rate. A rate shows only when both of its parts are published.">
-        <RankTable caption="Zones" labelHeader="Zone" rows={board.zones} className="mt-3.5" />
+        <Picker label="Zone" options={zoneOptions(data.zones)} value={zone} onPick={setZone} className="mt-3.5" />
+        <RankTable caption="Zones" labelHeader="Zone" rows={zoneRows} className="mt-3.5" />
       </Card>
 
       <Card title="Partner organisations" caption="Partner organisations by code name, ranked by handovers. A partner has no listed count, so it has no rate.">

@@ -7,7 +7,9 @@ import type { Showcase } from '../data/source'
 import { classNames } from '../lib/classNames'
 import { CAPTION, Card, DataTable, LabelKey, LoadErrorCard, LoadingState, StateCell, type Column } from '../parts'
 import { MapKey, ZoneMap, type MapWard } from '../parts/ZoneMap'
+import { Picker } from './Picker'
 import { Screen } from './Screen'
+import { ALL_ZONES, AREA_NOT_KNOWN, filterZoneRows, zoneOptions } from './zoneFilter'
 
 export const MEASURE_LABELS: Record<ZoneMeasure, string> = {
   listed: 'Listed',
@@ -100,11 +102,13 @@ function Body({ data }: { data: Showcase }) {
   const [measure, setMeasure] = useState<ZoneMeasure>('listed')
   const [tableOnly, setTableOnly] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
+  const [zone, setZone] = useState(ALL_ZONES)
 
   const rows: TableRow[] = [
     ...data.zones.zones.map((z) => ({ key: z.zone_code, name: z.name, zoneCode: z.zone_code, measures: z.measures })),
-    { key: 'area-not-known', name: 'Area not known', zoneCode: null, measures: data.zones.unknown_area },
+    { key: AREA_NOT_KNOWN, name: 'Area not known', zoneCode: null, measures: data.zones.unknown_area },
   ]
+  const shownRows = filterZoneRows(rows, zone, (r) => r.key)
   const wards: MapWard[] = data.zones.zones.map((z) => ({ zone_code: z.zone_code, name: z.name, cell: z.measures[measure] }))
 
   const columns: Column<TableRow>[] = [
@@ -156,7 +160,8 @@ function Body({ data }: { data: Showcase }) {
         <SelectedWard row={rows.find((r) => r.zoneCode !== null && r.zoneCode === selected)} />
       </div>
       <Card title="Wards in a table" caption="The four measures of each ward. Select a ward with its name.">
-        <DataTable caption="Wards in a table" columns={columns} rows={rows} rowKey={(r) => r.key} className="mt-3" />
+        <Picker label="Zone" options={zoneOptions(data.zones)} value={zone} onPick={setZone} className="mt-3" />
+        <DataTable caption="Wards in a table" columns={columns} rows={shownRows} rowKey={(r) => r.key} className="mt-3" />
         <LabelKey className="mt-4" />
       </Card>
     </>
