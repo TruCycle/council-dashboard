@@ -1,13 +1,26 @@
+import { COUNT_LABELS } from '@council/contracts'
+import type { OutcomeRow } from '@council/contracts'
 import { screenIsUnsafe } from '../data/guards'
 import type { Showcase } from '../data/source'
-import { Card, CAPTION, LabelKey, LoadErrorCard, SourceBadge, StateCell } from '../parts'
+import { Card, CAPTION, DataTable, LabelKey, LoadErrorCard, SourceBadge, StateCell, type Column } from '../parts'
+import { ZoneFilter } from '../parts/ZoneFilter'
 import { Screen } from './Screen'
+
+const ITEM_COLUMNS: Column<OutcomeRow>[] = [
+  { key: 'category', header: 'Item type', render: (r) => r.category },
+  { key: 'listed', header: 'Listed', numeric: true, render: (r) => <StateCell cell={r.listed} /> },
+  { key: 'C3', header: COUNT_LABELS.C3, numeric: true, render: (r) => <StateCell cell={r.outcomes.C3} /> },
+  { key: 'C8', header: COUNT_LABELS.C8, numeric: true, render: (r) => <StateCell cell={r.outcomes.C8} /> },
+]
 
 const ROW = 'flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3'
 
 function Body({ data }: { data: Showcase }) {
   const { stages, patterns } = data.chain
+  const itemTypes = data.outcomes.rows
   return (
+    <>
+    <ZoneFilter data={data} />
     <div className="grid items-start gap-4 xl:grid-cols-2">
       <Card
         title="Chain stages"
@@ -53,6 +66,17 @@ function Body({ data }: { data: Showcase }) {
         </Card>
       </div>
     </div>
+    <Card
+      title="Item types"
+      caption="Published item types for this week. The same cells as Outcomes. Nothing is added here."
+    >
+      {itemTypes.length > 0 ? (
+        <DataTable caption="Item types" columns={ITEM_COLUMNS} rows={itemTypes} rowKey={(r) => r.category} className="mt-3" />
+      ) : (
+        <p className="mt-3 text-tc-brand-body">No item types are published for this week.</p>
+      )}
+    </Card>
+    </>
   )
 }
 

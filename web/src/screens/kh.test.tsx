@@ -65,7 +65,15 @@ describe('S11 Definitions', () => {
     for (const group of new Set(METRIC_DICTIONARY.entries.map((e) => e.group))) {
       expect(screen.getByRole('heading', { level: 2, name: group })).toBeTruthy()
     }
-    noControls()
+    expect(screen.getByRole('table', { name: 'Terms' })).toBeTruthy()
+    const main = screen.getByRole('main')
+    expect(main.querySelectorAll('input, textarea, select, form, [contenteditable]').length).toBe(0)
+    const buttons = within(main).getAllByRole('button')
+    expect(buttons.map((b) => b.textContent)).toContain('All groups')
+    for (const button of buttons) {
+      expect(button.getAttribute('type')).toBe('button')
+      expect(button.textContent ?? '').not.toMatch(ITEM_ACTION)
+    }
   })
 
   it('reads no data file: the dictionary is in the bundle', async () => {

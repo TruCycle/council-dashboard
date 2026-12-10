@@ -5,6 +5,7 @@ import type { Showcase } from '../data/source'
 import { ACCOUNTS_BOARD } from '../flags'
 import { Badge, Card, DataTable, LabelKey, LoadErrorCard, type Column } from '../parts'
 import { RankTable } from '../parts/RankTable'
+import { ZoneFilter } from '../parts/ZoneFilter'
 import { Screen } from './Screen'
 
 type AccountRow = NonNullable<Leaderboard['accounts']['rows']>[number]
@@ -47,6 +48,7 @@ function Body({ data, retry }: { data: Showcase; retry: () => void }) {
   const board = data.leaderboard
   return (
     <>
+      <ZoneFilter data={data} />
       <PositionCard position={board.council_position} />
 
       <Card title="Zones" caption="The wards of your council, ranked by the handover rate. A rate shows only when both of its parts are published.">
