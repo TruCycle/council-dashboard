@@ -107,7 +107,9 @@ export async function handleUpload(
   const declared = Number(lengthHeader.trim())
   if (declared > UPLOAD_MAX_BYTES) return plain(413)
 
-  // The daily limit, before the body is read.
+  // The daily limit, before the body is read. The list is not followed past
+  // its first page: a truncated list means the limit may be reached, so the
+  // upload is refused (fail closed).
   const dayFolder = `uploads/${tenant.council}/quarantine/${utcDay(deps.now())}/`
   const sent = await deps.uploads.list({ prefix: dayFolder, limit: UPLOADS_PER_COUNCIL_PER_DAY })
   if (sent.truncated || sent.objects.length >= UPLOADS_PER_COUNCIL_PER_DAY) return plain(429)

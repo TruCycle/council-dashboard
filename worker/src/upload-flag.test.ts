@@ -205,6 +205,32 @@ describe('SF-1: with the flag on', () => {
     expect(h.env.UPLOADS.lists).toEqual([`uploads/council-a/quarantine/${today}/`])
   })
 
+  // Review 5 K09: the list answer may have more pages. The Worker does not
+  // count across pages: when the list is truncated, it refuses (fail closed).
+  it('a truncated day list is 429 even when the first page is short, and nothing is stored', async () => {
+    const h = uploadHarness()
+    const lists: { prefix?: string; limit?: number }[] = []
+    Object.assign(h.env.UPLOADS, {
+      list: async (options: { prefix?: string; limit?: number } = {}) => {
+        lists.push(options)
+        return { objects: [{ key: `${options.prefix ?? ''}one.csv` }], truncated: true, cursor: 'next-page' }
+      },
+    })
+    const res = await h.call(uploadRequest(await tokenFor('council-a'), GOOD_CSV))
+    expect(res.status).toBe(429)
+    expect(await res.text()).toBe('Too many requests\n')
+    expect(h.env.UPLOADS.puts).toEqual([])
+    expect(lists).toHaveLength(1)
+  })
+
+  it('a short day list that is not truncated is accepted', async () => {
+    const h = uploadHarness()
+    Object.assign(h.env.UPLOADS, {
+      list: async (options: { prefix?: string } = {}) => ({ objects: [{ key: `${options.prefix ?? ''}one.csv` }], truncated: false }),
+    })
+    expect((await h.call(uploadRequest(await tokenFor('council-a'), GOOD_CSV))).status).toBe(202)
+  })
+
   it('a refused file (422) does not count toward the limit', async () => {
     const now = Date.now()
     const h = uploadHarness({}, { now: () => now })
