@@ -34,6 +34,16 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Next 3 actions:** 1. CI on this commit. 2. Owner names CD#10 if it should merge. 3. Leave Gap 7 and the S11 search box until the owner changes the contract or R-23.
 **Waiting on the owner:** a named merge of CD#10 and CD#9. D-25, D-39, D-41. Do not deploy `main`.
 
+## 2026-12-10 21:12 (UK) — Cursor Grok Build — silo K0
+
+**Linear:** DEP-331
+**Done:** Opened CD#9 from `silo-k0/r6-hardening`. It took in `main` at `4b239a5` (merge `e40b441`). The review 6 findings stay: SF-1 R-23 copy check, SF-2 mutant tests, m-1 publish audit before any write, m-3 flag-off note, CI runner `ubuntu-24.04` with browser-install retries. Contract stays 1.4.0.
+**State:** The branch's own check, before this merge, passed (1343 unit, 65 script, R-23 68 files, local e2e 5 of 5). GitHub `checks` and `e2e` on this commit are the check for CD#9. Not merged.
+**Open PRs:** CD#9 (`silo-k0/r6-hardening` → `main`). CD#4, CD#6, CD#7 and CD#8 are merged. CD#5 is closed.
+**Blockers:** none in the code. Merge waits for the owner to name CD#9.
+**Next 3 actions:** 1. CI on this commit. 2. Owner names CD#9 if it should merge. 3. Screen gaps on `silo-kg/screen-gaps` still need their own pull request.
+**Waiting on the owner:** a named merge of CD#9. D-25, D-39, D-41. Do not deploy `main`.
+
 ## 2026-12-10 21:01 (UK) — Cursor Grok Build — silo KH
 
 **Linear:** DEP-342 (L3), DEP-343 (L4)
@@ -62,13 +72,3 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Blockers:** review round 6. KQ-03. This commit does not merge CD#7.
 **Next 3 actions:** 1. CI on this commit. 2. Owner reviews CD#6 and CD#7. 3. Do not merge CD#3 or CD#8, and do not deploy `main`.
 **Waiting on the owner:** restart of review round 6, named merge of CD#3 after a pass, D-25, D-39, D-41.
-
-## 2026-12-10 13:56 (UK) — Cursor Grok Build — silo KQ
-**Linear:** DEP-339
-**Done:** Branch `silo-kq/footer-acceptance` from the KD support pages on contract 1.4.0. The acceptance suite now opens `/data-issue`, `/privacy` and `/accessibility` at 1440px and 390px. It checks one h1, the synthetic and read-only banners, axe (0 violations), no form, no mailto, and no `/data/` request.
-**State:** `npm run test:e2e` pass (6 tests, including the new footer test). The 16 numbered screens still pass. `npm run check` on the parent merge pass (1339 unit, 61 script, R-23 69 files).
-**Open PRs:** draft against `silo-kd/support-pages` once that branch is on contract 1.4.0. CD#5 is the older support-pages draft. CD#3 stays the integration → `main` draft.
-**Blockers:** none for this check. KQ-03 still needs the PRD section 21 images, which are not in the repo.
-**Next 3 actions:** 1. Owner reviews the support pages, then this acceptance check. 2. Review round 6 of `aaa7e53`. 3. Owner names the merge of `silo-k0/integration` to `main`.
-**Waiting on the owner:** CD#3 by name; D-25; D-39; D-41. Do not deploy `main`.
-

@@ -823,3 +823,67 @@ test('r23 (Review 5 SF-B): each parsed rule gives its own reason, with no line r
     [],
   )
 })
+
+// --- Review round 6, SF-1: a property set through an object copy -------------
+
+/** The reproducer of review 6: `ping` set on a link through Object.assign. */
+const R6_PING = "import { useEffect, useRef } from 'react'\nexport function ZzPing({ id }: { id: string }) {\n  const ref = useRef<HTMLAnchorElement>(null)\n  useEffect(() => { if (ref.current) Object.assign(ref.current, { ping: `/items/${id}` }) }, [id])\n  return (<a ref={ref} href=\"/overview\">Overview</a>)\n}\n"
+
+test('r23 (Review 6 SF-1): the ping reproducer fails, alone and in a web folder', () => {
+  assert.ok(parsedReasons('web/src/screens/ZzPing.tsx', R6_PING).includes('property set by a copy: ping'), parsedReasons('web/src/screens/ZzPing.tsx', R6_PING).join(' | '))
+  const web = webTree({ 'src/screens/ZzPing.tsx': R6_PING })
+  try {
+    assert.ok(checkDirs([web]).problems.some((p) => p.includes('ZzPing.tsx:4 property set by a copy: ping')), checkDirs([web]).problems.join(' | '))
+  } finally {
+    rmSync(dirname(web), { recursive: true, force: true })
+  }
+})
+
+test('r23 (Review 6 SF-1): each request or HTML key copied onto an element fails', () => {
+  for (const key of ['ping', 'src', 'srcset', 'data', 'action', 'innerHTML', 'outerHTML', 'srcdoc', 'href', 'formAction', 'method', 'poster', 'background']) {
+    for (const text of [
+      `export const f = (el: HTMLElement, v: string) => Object.assign(el, { ${key}: v })\n`,
+      `export const f = (el: HTMLElement, v: string) => Object.assign(el, { '${key}': v })\n`,
+      `export const f = (el: HTMLElement, v: string) => Object.assign(el, { title: 'x' }, { ${key}: v })\n`,
+      `export const f = (el: HTMLElement, v: string) => Object['assign'](el, { ${key}: v })\n`,
+      `export const f = (el: HTMLElement, ${key}: string) => Object.assign(el, { ${key} })\n`,
+    ]) {
+      assert.ok(parsedReasons(SCR, text).includes(`property set by a copy: ${key}`), `${text} -> ${parsedReasons(SCR, text).join(' | ')}`)
+    }
+  }
+  // An event handler key, like setAttribute('on…').
+  assert.ok(parsedReasons(SCR, 'export const f = (el: HTMLElement, g: () => void) => Object.assign(el, { onclick: g })\n').includes('property set by a copy: onclick'))
+})
+
+test('r23 (Review 6 SF-1): a copy with a computed key, a spread or a source that is not a literal fails', () => {
+  const cases = [
+    ["export const f = (el: HTMLElement, k: string, v: string) => Object.assign(el, { [k]: v })\n", 'property copy with a key that is not a literal'],
+    ["export const f = (el: HTMLElement, o: object) => Object.assign(el, { ...o })\n", 'property copy with a spread'],
+    ["export const f = (el: HTMLElement, o: object[]) => Object.assign(el, ...o)\n", 'property copy from an object that is not a literal'],
+    ["export const f = (el: HTMLElement, o: object) => Object.assign(el, o)\n", 'property copy from an object that is not a literal'],
+    ["const o = { ping: '/items/1' }\nexport const f = (el: HTMLElement) => Object.assign(el, o)\n", 'property copy from an object that is not a literal'],
+    ["export const f = (el: HTMLElement, v: string) => Object.assign(el, { get ping() { return v } })\n", 'property copy with a key that is not a literal'],
+    // Object.assign under another name.
+    ['export const a = Object.assign\n', 'Object.assign used other than as a direct call'],
+    ['const { assign } = Object\nexport const a = assign\n', 'Object.assign used other than as a direct call'],
+    ['const { assign: put } = Object\nexport const a = put\n', 'Object.assign used other than as a direct call'],
+    ['const O = Object\nexport const f = (el: HTMLElement, v: string) => O.assign(el, { ping: v })\n', 'global Object used as a value'],
+    // Other ways to set a property: refused outright.
+    ["export const f = (el: HTMLElement, v: string) => Object.defineProperty(el, 'ping', { value: v })\n", 'member not allowed: defineProperty'],
+    ["export const f = (el: HTMLElement, v: string) => Object.defineProperties(el, { ping: { value: v } })\n", 'member not allowed: defineProperties'],
+    ["export const f = (el: HTMLElement, v: string) => Reflect.set(el, 'ping', v)\n", 'request API or hidden code: Reflect'],
+  ]
+  for (const [text, reason] of cases) {
+    const reasons = parsedReasons(SCR, text)
+    assert.ok(reasons.includes(reason), `${text}\n  want: ${reason}\n  got: ${reasons.join(' | ')}`)
+  }
+})
+
+test('r23 (Review 6 SF-1): the allowed copy shapes pass', () => {
+  // A copy of literal keys that make no request.
+  assert.deepEqual(parsedReasons(SCR, "export const f = (el: HTMLElement) => Object.assign(el, { title: 'Zones', hidden: false })\n"), [])
+  // A merge into a new object literal: no element is changed.
+  assert.deepEqual(parsedReasons(SCR, "export const f = (a: object, b: object) => Object.assign({}, a, b)\n"), [])
+  // An object spread that makes a new object (S02, S09 of the web app).
+  assert.deepEqual(parsedReasons(SCR, "export const f = (p: { a: number }) => ({ ...p, share: 1 })\n"), [])
+})
