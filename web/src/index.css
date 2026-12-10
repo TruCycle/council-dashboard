@@ -1,0 +1,68 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Every colour here is a token of design/tokens.json, read through theme(). */
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    font-family: theme('fontFamily.sans');
+    font-variant-numeric: tabular-nums;
+    color: theme('colors.tc.brand.ink');
+    background: theme('colors.tc.brand.haze');
+    overflow-wrap: break-word;
+  }
+
+  /* A 2 px focus ring that is visible on every surface (WCAG 2.4.7, 2.4.13). */
+  :focus-visible {
+    outline: 2px solid theme('colors.tc.brand.deep');
+    outline-offset: 2px;
+  }
+
+  .on-dark :focus-visible,
+  .on-dark:focus-visible {
+    outline-color: theme('colors.tc.brand.mint');
+  }
+}
+
+/* The skeleton shimmer of LoadingState. From web-frontend at commit bcd48af
+   (src/shared/styles/global.css), with token colours. */
+@keyframes tcShimmer {
+  0% {
+    background-position: -220% 0;
+  }
+
+  100% {
+    background-position: 220% 0;
+  }
+}
+
+.tc-shimmer-block {
+  background-color: theme('colors.tc.brand.soft');
+  background-image: linear-gradient(
+    90deg,
+    theme('colors.tc.brand.soft') 0%,
+    theme('colors.tc.brand.mintSoft') 50%,
+    theme('colors.tc.brand.soft') 100%
+  );
+  background-size: 220% 100%;
+  animation: tcShimmer 1.2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tc-shimmer-block {
+    animation: none !important;
+    background-image: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
