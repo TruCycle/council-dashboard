@@ -445,13 +445,13 @@ describe('Pages with no data (review round 2, M5)', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it('a placeholder still shows the shell, the banner and the menu', async () => {
-    // The footer pages (privacy, accessibility, data issue) are still placeholders.
+  it('a built support page still shows the shell, the banner and the menu', async () => {
     show(<AppRoutes />, '/privacy')
     expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Privacy notice')
     expect(screen.getByRole('navigation', { name: 'Main' })).toBeTruthy()
     expect(screen.getAllByRole('status').some((s) => s.textContent?.includes('Synthetic data'))).toBe(true)
     expect(screen.queryByText(/^Loading/)).toBeNull()
+    expect(screen.queryByText(/This screen is built by another silo/i)).toBeNull()
   })
 })
 
