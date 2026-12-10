@@ -9,6 +9,16 @@ import { readLines } from './lib.mjs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
+test('source reader: CRLF comments have the same R-23 result as LF comments', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'r23-crlf-'))
+  const path = join(dir, 'upload.ts')
+  writeFileSync(path, '// - No other method, path or header.\r\n// input (`<input type="file" ... />` on one line).\r\n')
+  const lines = readLines(path)
+  assert.deepEqual(lines, ['// - No other method, path or header.', '// input (`<input type="file" ... />` on one line).', ''])
+  assert.deepEqual(findR23Problems('web/src/data/upload.ts', lines[0]), [])
+  assert.deepEqual(findR23Problems('web/src/parts/UploadForm.tsx', lines[1]), [])
+})
+
 const SCREEN = 'web/src/screens/S02.tsx'
 const DATA = 'web/src/data/source.ts'
 

@@ -198,6 +198,9 @@ export function makeEnv(overrides: Partial<Record<keyof Env, unknown>> = {}): Te
     ACCESS_TEAM_DOMAIN: TEAM_DOMAIN,
     ACCESS_AUD: AUD,
     ALLOWED_COUNCILS: 'council-a,council-b,council-c',
+    // Isolation/validation tests exercise the explicitly enabled route.
+    // upload-capability.test.ts proves absent/off cannot write.
+    UPLOADS_ENABLED: 'true',
     SNAPSHOTS: seededSnapshots(),
     UPLOADS: new FakeBucket(),
     ASSETS: makeAssets(),
