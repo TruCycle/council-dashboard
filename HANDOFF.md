@@ -24,47 +24,62 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
-## 2026-12-10 15:48 (UK) — Cursor Grok Build — silo KQ
-**Linear:** DEP-339, DEP-347
-**Done:** Integration posted the KQ-03 triage on DEP-339 at 15:47 UK. Fourteen differences are deliberate. Seven gaps wait until after review round 6. Seven owner questions are listed on DEP-347 and are not decided. `doc/qa/kq-03-local-preview.md` now points at that triage. No screen changed.
-**State:** No new test. CI on `b6efa4d` was already green. This is not a review round 6 pass.
-**Open PRs:** CD#8 (this branch, draft). CD#7 at `a3b83bf`. CD#3, CD#6, CD#4, CD#5.
-**Blockers:** review round 6. The seven gaps stay unbuilt until after that pass. KQ-03 on staging. D-25.
-**Next 3 actions:** 1. Owner restarts review round 6. 2. After a pass, one small package for the seven gaps. 3. Do not merge CD#3 or CD#8, and do not deploy `main`.
-**Waiting on the owner:** restart of review round 6, named merge of CD#3 after a pass, the seven open questions on DEP-347, D-25, D-39, D-41.
-
-## 2026-12-10 15:40 (UK) — Cursor Grok Build — silo KQ
-**Linear:** DEP-345, DEP-339
-**Done:** Integration's 15:32 UK answer is recorded here. `silo-kq/footer-acceptance` at `a3b83bf` already contains `aaa7e53`, so there is no merge commit. The local section 21 comparison is `doc/qa/kq-03-local-preview.md` (local preview, not staging). The staging run sheet is `doc/qa/staging-run-sheet.md`. No screen was a pixel match.
-**State:** The comparison used `npm run build` and a local preview at 1440 px. `npm run build:deploy` was not the preview, because that build omits the snapshot. No new unit test. This is not a review round 6 pass.
-**Open PRs:** CD#8 (this branch, draft). CD#7 at `a3b83bf`. CD#3, CD#6, CD#4, CD#5.
-**Blockers:** review round 6. KQ-03 on staging. D-25 before the staging sheet can be run.
-**Next 3 actions:** 1. CI on this commit. 2. Owner restarts review round 6. 3. Do not merge CD#3 or CD#8, and do not deploy `main`.
+## 2026-12-10 15:32 (UK) — Cursor Grok Build — silo KQ
+**Linear:** DEP-339
+**Done:** On `silo-kq/footer-acceptance`, the acceptance report no longer calls R-24 a full pass. The logo-hash check is "Pass (logo hash only)". KQ-03 (PRD section 21 pixel comparison) is listed under `notAutomated` and the suite report says Not run. The three footer pages stay in the same run.
+**State:** `npm run build` then `npm run test:e2e`: 6 passed at 15:32 UK. Screens S1–S18 and P1–P3 passed. R-23 and R-25 to R-28 passed. R-24 is the logo hash only. KQ-03 was not run.
+**Open PRs:** CD#7 (this branch, draft, base `silo-kd/support-1-4`). CD#6, CD#8, CD#3, CD#4, CD#5.
+**Blockers:** review round 6. KQ-03. This commit does not merge CD#7.
+**Next 3 actions:** 1. CI on this commit. 2. Owner reviews CD#6 and CD#7. 3. Do not merge CD#3 or CD#8, and do not deploy `main`.
 **Waiting on the owner:** restart of review round 6, named merge of CD#3 after a pass, D-25, D-39, D-41.
 
-## 2026-12-10 15:04 (UK) — Cursor Grok Build — silo KQ
-**Linear:** DEP-345, DEP-342, DEP-343
-**Done:** Integration answered the two questions on DEP-345 (14:46 and 14:47 UK). The twelve-seed reader does not close review round 6. It is supporting evidence. Round 6 is the external suite on `aaa7e53`, plus a new attacker class, plus a reviewer who wrote no code on that commit. Integration runs it when the owner restarts it. KH updates the CD#4 drafts. I posted the contract 1.4.0 and flag-off `/upload` differences on DEP-342 and DEP-343. I did not edit those drafts and I did not push `silo-kh/l3-l4-governance-drafts`.
-**State:** No new tests. CI on `d7c7607` already passed (run 48574063295). This entry is a record of that answer.
-**Open PRs:** CD#8 (this branch, draft). CD#3, CD#6, CD#7, CD#4. CD#4 stays a draft for KH.
-**Blockers:** review round 6, which waits on the owner to restart the external tools. KQ-03 waits for staging.
-**Next 3 actions:** 1. KH updates the drafts. 2. Owner restarts review round 6. 3. Do not merge CD#3 or CD#8, and do not deploy `main`.
-**Waiting on the owner:** restart of review round 6, named merge of CD#3 after a pass, D-25, D-39, D-41.
-
-## 2026-12-10 14:57 (UK) — Cursor Grok Build — silo KQ
+## 2026-12-10 13:56 (UK) — Cursor Grok Build — silo KQ
 **Linear:** DEP-339
-**Done:** The acceptance suite no longer records R-24 as a full pass. The logo-hash check is "Pass (logo hash only)". KQ-03 (PRD section 21 pixel comparison) is listed under `notAutomated` and the suite report says Not run. `npm run build` then `npm run test:e2e`: 5 passed. The first attempt failed because `web/dist` had no `data/` folder after `build:deploy`. Rebuilding the showcase restored it.
-**State:** e2e 5 passed at 14:57 UK. CI on `e67f4c6` had already passed (`checks` and `e2e`, run 48570340281). This commit will start a new run.
-**Open PRs:** CD#8 (this branch, draft). CD#3, CD#6, CD#7, CD#4.
-**Blockers:** review round 6. KQ-03.
-**Next 3 actions:** 1. CI on this commit. 2. Integration answers the DEP-345 question. 3. Do not merge CD#3 or CD#8, and do not deploy `main`.
-**Waiting on the owner:** D-25, D-39, D-41.
+**Done:** Branch `silo-kq/footer-acceptance` from the KD support pages on contract 1.4.0. The acceptance suite now opens `/data-issue`, `/privacy` and `/accessibility` at 1440px and 390px. It checks one h1, the synthetic and read-only banners, axe (0 violations), no form, no mailto, and no `/data/` request.
+**State:** `npm run test:e2e` pass (6 tests, including the new footer test). The 16 numbered screens still pass. `npm run check` on the parent merge pass (1339 unit, 61 script, R-23 69 files).
+**Open PRs:** draft against `silo-kd/support-pages` once that branch is on contract 1.4.0. CD#5 is the older support-pages draft. CD#3 stays the integration → `main` draft.
+**Blockers:** none for this check. KQ-03 still needs the PRD section 21 images, which are not in the repo.
+**Next 3 actions:** 1. Owner reviews the support pages, then this acceptance check. 2. Review round 6 of `aaa7e53`. 3. Owner names the merge of `silo-k0/integration` to `main`.
+**Waiting on the owner:** CD#3 by name; D-25; D-39; D-41. Do not deploy `main`.
 
-## 2026-12-10 14:38 (UK) — Cursor Grok Build — silo KQ
-**Linear:** DEP-339
-**Done:** The leaderboard guard now rejects a whole percent that is not `Math.round(100 * numerator / denominator)` when both parts are published values. The test failed first, then the check was added in `assertRankRows`. A null percent is still allowed. This does not hide or reveal a count: both parts are already published. It stops a file from showing a share its parts do not support.
-**State:** `web/src/data/leaderboard.test.ts` passed, 29 tests. The full `npm run check` was not re-run after this change. CI on CD#8 will run again when this commit is pushed.
-**Open PRs:** CD#8 (this branch, draft, CI was green on `96baf100`). CD#3, CD#6, CD#7, CD#4.
-**Blockers:** review round 6. KQ-03.
-**Next 3 actions:** 1. CI on the new head of CD#8. 2. Integration answers the DEP-345 question. 3. Do not merge CD#3 or CD#8, and do not deploy `main`.
-**Waiting on the owner:** D-25, D-39, D-41.
+## 2026-12-10 13:55 (UK) — Cursor Grok Build — silo KD
+**Linear:** DEP-334
+**Done:** Merged `origin/silo-k0/integration` (`aaa7e53`, contract 1.4.0) into `silo-kd/support-pages`. The three static footer pages stay: `/data-issue`, `/privacy`, `/accessibility`. No snapshot load, no form, no send.
+**State:** after the merge, `npm run check` pass (1339 unit, 61 script, R-23 69 files). The six extra unit tests are the support pages.
+**Open PRs:** draft CD#5 (`silo-kd/support-pages` → `silo-k0/integration`). CD#3 is the integration → `main` draft. CD#4 is the L3/L4 governance drafts.
+**Blockers:** none for these pages.
+**Next 3 actions:** 1. KQ adds acceptance checks for the three footer routes. 2. Owner reviews CD#5 after CD#3. 3. Review round 6 of `aaa7e53`, then the owner names the merge to `main`.
+**Waiting on the owner:** CD#3 and CD#5 by name; D-25; D-39; D-41.
+
+## 2026-12-10 15:30 (UK) — Claude Code (integration session) — silo K0
+
+**Linear:** DEP-345
+**Done:** All round 5 fixes are merged into `silo-k0/integration`:
+- `silo-kc/r5-upload-404`: m-A, m-B and K09.
+- `silo-k0/r5-r23-gaps`: SF-A, and mutants R01 to R12.
+- `silo-k0/r5-category-material`: BLK-A, and mutants B02 to B05. **Contract 1.4.0** adds `Flows.category_groups`. Every silo must use it.
+
+HANDOFF.md is trimmed to the last five entries, as AGENTS.md requires. Older entries are in git history before this commit. They include the Antigravity, Codex assessment, KF, KG and KH entries, and the review 4 fix entries.
+
+Review 5 m-C: silo KB's sessions (`e023f0e`, `8452ca6`, cross-week history rule) had no entry. Their work is in the K0 entries of 09:30 and 11:30, and on DEP-346.
+**State:** on this commit, `npm run check` pass (1333 unit, 61 script, R-23 68 files), `check:dist` pass, `build:deploy` and `check:deploy` pass, `audit:prod` 0 vulnerabilities. Review round 6 comes next.
+**Open PRs:** none new. After review round 6 passes, the owner opens the PR `silo-k0/integration` → `main`.
+**Blockers:** review round 6.
+**Next 3 actions:** 1. Review round 6. 2. Give the owner the PR text. 3. Staging after D-25.
+**Waiting on the owner:** D-25 (no Worker, subdomain or R2 bucket until `main` is fixed), D-39 (a fixed category→material map could hide fewer cells than per-week groups), D-41, optional branch protection on `main`.
+
+## 2026-12-10 15:10 (UK) — Claude Code (builder subagent) — silo K0
+
+**Linear:** DEP-331 (review round 5: BLK-A and mutants B02 to B05)
+**Done:** Branch `silo-k0/r5-category-material` from `94a85eb`, merged `origin/silo-k0/integration` at `ffc610a` (cb5085b). Contract 1.4.0.
+- c6e7bc0 Tests first: Repro B (fixtures, council-b, 2026-11-09, textiles pinned at 4) and seeds 4242, 512, 101 with the lines of the true category groups (10 tests failed).
+- f2d025d Contract 1.4.0: `Flows.category_groups` (optional), `categoryGroups`. Builder: groups from the events of the week (connected parts of the category and material pairs of the handed-over items; no map assumed, D-39). Links: C3 + C8 of the categories = flows totals of the materials (always); C3 = p2p and C8 = b2c + b2b + recycling point (where they hold). In the plan and in `publishedLines`.
+- 9efd27c Web guard: the same lines on S3 and S5 from `flows.category_groups`. `assertSnapshot`: a 1.4 file must have groups, complete and well formed; a 1.3 file with no groups is read as before. Showcase: category fixes the material group; White goods C3 16, Other bulky C3 11 (listed 79 and 46). Repro A tests (showcase, guard).
+- 6f7c704 SF-B: plan and `publishedLines` must have the same lines (`BuildReport.planLines`). Mutants B02, B03, B04, B05 now fail tests.
+- 3799a89 Six-council builder test: longer time limit (builds are slower).
+**State:** reviewer audit xaudit5 (all, --matmap, tier 2 --matmap, single and pairs with tier 2 --matmap): 0 findings on showcase, fixtures and 12 seeds (4242, 512, 101, 2024, 23, 31337, 42, 7, 777, 9001, 99, 1). Failed-closed weeks: unchanged on every seed. Hidden cells in outcomes and flows: about 25 to 30 % more (fixtures 513 to 641). On `f7cf5e4`: `npm run check` pass (1333 unit tests, 61 script tests), `check:dist`, `build:deploy`, `check:deploy` pass, audit 0 vulnerabilities.
+**Open PRs:** none. The owner opens PRs.
+**Blockers:** none.
+**Next 3 actions:** 1. Independent review of contract 1.4 (suppression). 2. Tell every silo: contract 1.4.0. 3. Owner decision D-39 (material list; a fixed map would allow fewer hidden cells).
+**Waiting on the owner:** D-39. Contract 1.4.0 is a K0 change.
+

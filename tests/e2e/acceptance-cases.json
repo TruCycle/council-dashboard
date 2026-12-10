@@ -20,6 +20,11 @@
     {"id":"S17","path":"/leaderboard","heading":"Leaderboard","owner":"KE","interaction":"Council position hidden below five councils; accounts board remains off"},
     {"id":"S18","path":"/states","heading":"States","owner":"KD","interaction":"Zero, suppressed, not captured, partial total and no figure remain distinct"}
   ],
+  "supportPages": [
+    {"id":"P1","path":"/data-issue","heading":"Report a data issue","owner":"KD","interaction":"Explains what to note. No form and no send."},
+    {"id":"P2","path":"/privacy","heading":"Privacy notice","owner":"KD","interaction":"Synthetic showcase only. Formal notice waits for L4."},
+    {"id":"P3","path":"/accessibility","heading":"Accessibility","owner":"KD","interaction":"Keyboard and heading behaviour. Axe is a check, not a certificate."}
+  ],
   "commonChecks": ["One h1", "Synthetic banner", "Read only notice", "No framework overlay", "No unexpected console errors", "No outside requests", "No page overflow at 390 px", "Keyboard/focus"],
   "notAutomated": ["KQ-03 PRD section 21 reference comparison"],
   "rules": [
