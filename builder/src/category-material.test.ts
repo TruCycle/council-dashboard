@@ -133,7 +133,9 @@ describe('review 5 BLK-A: the category of an item links outcomes and flows', () 
     }
   }, 120_000)
 
-  for (const seed of [4242, 512, 101]) {
+  // The 15:10 UK HANDOFF entry names these twelve seeds for the external audit.
+  // The first three were already here. The other nine are the same reader.
+  for (const seed of [4242, 512, 101, 2024, 23, 31337, 42, 7, 777, 9001, 99, 1]) {
     it(`seed ${seed}: no snapshot gives away a hidden figure through the category groups`, async () => {
       const events = generateEvents(seed)
       const { out } = await buildWeeks(seed, COUNCILS.map((c) => c.id))
