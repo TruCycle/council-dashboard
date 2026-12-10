@@ -13,6 +13,8 @@ Silo KQ. Base: `silo-k0/integration` at `aaa7e53`, contract 1.4.0. This note rec
 
 On this tree, 10 December 2026, 14:13 UK: `category-material.test.ts`, `guardsCategoryGroups.test.ts` and `upload-off-parity.test.ts` — 3 files, 91 tests, all passed.
 
+On 10 December 2026, 14:16 to 14:20 UK: the in-repo category-group reader (`auditCouncil`, true groups, and the guessed map) was run for the nine seeds that the 15:10 UK entry names and that the unit tests did not yet cover: 2024, 23, 31337, 42, 7, 777, 9001, 99 and 1. All 9 passed, with 0 findings. Together with 4242, 512 and 101, that is the twelve-seed list. This is the in-repo reader, not the external xaudit5 tool.
+
 ## What was not done
 
 - `npm run check` was not re-run for this note.

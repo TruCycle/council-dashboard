@@ -24,6 +24,15 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 14:20 (UK) — Cursor Grok Build — silo KQ
+**Linear:** DEP-339
+**Done:** On `silo-kq/r6-read`, the category-group reader now covers the twelve seeds named in the 15:10 UK entry. Seeds 4242, 512 and 101 were already tested. Seeds 2024, 23, 31337, 42, 7, 777, 9001, 99 and 1 were added and run: 9 passed, 0 findings. The reader is the in-repo one (`auditCouncil` plus the true groups and the guessed map). This is not the external xaudit5 run, and it is not a review round 6 pass.
+**State:** Those 9 tests passed (about 20 to 28 seconds each). `npm run check` was not re-run.
+**Open PRs:** CD#3, CD#6, CD#7, CD#4. No new PR.
+**Blockers:** review round 6. The questions on DEP-345 are still open.
+**Next 3 actions:** 1. Integration says whether these twelve seeds close round 6. 2. Act on that answer. 3. Owner names the merge of CD#3 after a pass.
+**Waiting on the owner:** D-25, D-39, D-41. Do not deploy `main`.
+
 ## 2026-12-10 14:12 (UK) — Cursor Grok Build — silo KQ
 **Linear:** DEP-339
 **Done:** Branch `silo-kq/r6-read` from `silo-k0/integration` at `aaa7e53` (contract 1.4.0). Read of the category-group path and of the flag-off upload route. No code change to the builder, the worker, or the screens. Question for integration is on DEP-345.
@@ -76,16 +85,3 @@ Review 5 m-C: silo KB's sessions (`e023f0e`, `8452ca6`, cross-week history rule)
 **Blockers:** none for R-23. BLK-A of review 5 (category fixes material) is open and is not in this branch.
 **Next 3 actions:** 1. Integration merges this branch into `silo-k0/integration`. 2. Independent review of the parsed R-23 rules. 3. BLK-A, SF-B builder and K09 mutants, minors of review 5.
 **Waiting on the owner:** BLK-A decision under D-39.
-
-## 2026-12-10 12:25 (UK) — Claude Code (builder subagent) — silo KC
-
-**Linear:** DEP-331 (review round 5 Worker minors: m-A, m-B, mutant K09)
-**Done:** Branch `silo-kc/r5-upload-404`, based on `94a85eb`. Only `worker/` and this file changed.
-- 029ce4e K09: tests that a truncated day list gives 429 with nothing stored (fail closed; the code already did this). Mutant K09 is now killed.
-- 5339227 m-A: with the upload flag off, an `/upload` path is routed like any unknown path outside `/data/` (405 with Allow, 401, 503, 403, then ASSETS). `upload-off-parity.test.ts` compares 10 `/upload` paths with their `/uploadx` twins for 8 methods and 10 token states: status, all headers and body are equal; the upload store is not touched. Old flag-off 404 tests changed to the new rule.
-- dafa0d9 m-B: a trailing slash no longer hides a refused extension (`.csv/`, `.json/`). A path that the URL parser changed (dot segments, `%2e`, backslash) is 404 before ASSETS. `template-spelling.test.ts`.
-**State:** `npm run check` pass (1312 unit, 48 script), `check:dist` pass, `build:deploy` and `check:deploy` pass, `audit:prod` 0 vulnerabilities. Worker: 496 tests.
-**Open PRs:** none. Integration merges the branch into `silo-k0/integration`.
-**Blockers:** none.
-**Next 3 actions:** 1. Independent review of `silo-kc/r5-upload-404`. 2. Merge into integration. 3. Check on staging what `request.url` holds for a dot-segment path (the edge may resolve it first; then it is the same request as the exact path).
-**Waiting on the owner:** none for this branch.
