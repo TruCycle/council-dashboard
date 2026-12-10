@@ -74,11 +74,13 @@ These files are pointers. The plan and the backlog live outside the repo.
 | Build | `npm run build` |
 | All of the above | `npm run check` |
 | Built CSS palette and bundle leak checks (after a build) | `npm run check:dist` |
+| Deploy build of the Worker assets (web/dist, no showcase data) | `npm run build:deploy` |
+| No data in the Worker assets (after `build:deploy`) | `npm run check:deploy` |
 | Audit of shipped packages | `npm run audit:prod` |
 
 Isolation tests (KC) and end-to-end tests (KQ) get their commands when those silos start.
 
-Run all of these before you push. CI runs the same checks.
+Run all of these before you push. CI runs the same checks. Before a deploy, run `npm run build:deploy` and `npm run check:deploy`: `npm run build` puts the showcase data in web/dist for the preview.
 
 ## 7. Merge gate ("green")
 

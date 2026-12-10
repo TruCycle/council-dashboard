@@ -3,20 +3,23 @@
 // Officers and staff may both upload. The file is stored under the council of
 // the verified token only, never a council from the form, path, query, header
 // or file. Synthetic files only until the owner opens Gate B.
+//
+// The Worker makes the HTTP checks (route, dataset, same origin, content type,
+// length, size, UTF-8, CSV syntax). The file rules (header row, cells, formula
+// cells, dates, counts, tonnes, empty text cells, UPLOAD_MAX_ROWS) are those of
+// validateUpload in the contract: the browser applies the same function.
 import {
   UPLOAD_DATASETS,
   UPLOAD_MAX_BYTES,
-  UPLOAD_TEMPLATES,
-  isFormulaCell,
+  UPLOAD_MAX_ROWS,
+  isCsvContentType,
+  validateUpload,
   type UploadDataset,
 } from '@council/contracts'
 import type { Tenant } from './claims'
 import { CsvError, parseCsv } from './csv'
 import { plain } from './headers'
 import type { UploadStore } from './types'
-
-/** The largest number of data rows (the header row is not counted). */
-export const MAX_UPLOAD_ROWS = 5000
 
 export interface UploadDeps {
   uploads: UploadStore
@@ -41,19 +44,6 @@ export function isSameOrigin(request: Request, url: URL): boolean {
   if (site !== null && site !== 'same-origin') return false
   if (origin !== null && origin !== url.origin) return false
   return site !== null || origin !== null
-}
-
-function isCsvType(value: string | null): boolean {
-  if (!value) return false
-  const [type, ...params] = value.split(';')
-  if (type!.trim().toLowerCase() !== 'text/csv') return false
-  for (const param of params) {
-    const [name, raw = ''] = param.split('=')
-    if (name!.trim().toLowerCase() !== 'charset') continue
-    const charset = raw.trim().replace(/^"|"$/g, '').toLowerCase()
-    if (charset !== 'utf-8' && charset !== 'utf8') return false
-  }
-  return true
 }
 
 /** Reads at most `limit` bytes. Returns null when the body is longer. */
@@ -85,7 +75,8 @@ export async function handleUpload(request: Request, url: URL, tenant: Tenant, d
   const dataset = uploadDataset(url.pathname)
   if (!dataset) return plain(404)
   if (!isSameOrigin(request, url)) return plain(403)
-  if (!isCsvType(request.headers.get('Content-Type'))) return plain(415)
+  const contentType = request.headers.get('Content-Type')
+  if (!isCsvContentType(contentType)) return plain(415)
 
   const lengthHeader = request.headers.get('Content-Length')
   if (lengthHeader === null) return plain(411)
@@ -105,22 +96,17 @@ export async function handleUpload(request: Request, url: URL, tenant: Tenant, d
     return plain(400)
   }
 
-  let rows: string[][]
+  // A broken CSV body is a bad request. The row limit is a file rule (422).
   try {
-    rows = parseCsv(text, MAX_UPLOAD_ROWS + 1)
+    parseCsv(text, UPLOAD_MAX_ROWS + 1)
   } catch (error) {
-    if (error instanceof CsvError && error.message === 'too many rows') return plain(422)
-    return plain(400)
+    if (!(error instanceof CsvError && error.message === 'too many rows')) return plain(400)
   }
 
-  const template = UPLOAD_TEMPLATES[dataset]
-  const [header, ...data] = rows
-  if (!header || header.length !== template.length || header.some((name, i) => name !== template[i])) return plain(422)
-  if (data.length === 0) return plain(422)
-  for (const row of data) {
-    if (row.length !== template.length) return plain(422)
-    if (row.some(isFormulaCell)) return plain(422)
-  }
+  const check = validateUpload({ dataset, contentType, bytes })
+  // The body stays short (ISO-05). The browser shows the row errors: it runs
+  // the same validateUpload before it sends the file.
+  if (!check.ok) return plain(422)
 
   const uploadId = deps.newId()
   const key = `uploads/${tenant.council}/quarantine/${uploadId}.csv`

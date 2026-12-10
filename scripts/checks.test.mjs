@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { findBundleProblems, namesOfOtherCouncils } from './check-bundle.mjs'
+import { findDeployProblems } from './check-deploy.mjs'
 import { checkCss, findBadColours, findSourceProblems } from './check-palette.mjs'
-import { findDataFileProblems, findR23Problems, findUploadModuleProblems } from './check-r23.mjs'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { LABEL_WORD_ALLOWED, checkDirs, findDataCallProblems, findDataFileProblems, findR23Problems, findUploadModuleProblems } from './check-r23.mjs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 const SCREEN = 'web/src/screens/S02.tsx'
 const DATA = 'web/src/data/source.ts'
@@ -276,4 +277,189 @@ test('r23 (KG): the boundary loader of S7 is on the allow-list, and only it', ()
   assert.deepEqual(findR23Problems(BOUNDARY, "  const response = await fetch(boundaryUrl(snapshotId), { credentials: 'same-origin', signal })"), [])
   assert.deepEqual(findR23Problems(BOUNDARY, "  await fetch(url, { method: 'POST' })").length > 0, true)
   assert.deepEqual(findR23Problems(BOUNDARY, "const tiles = 'https://tile.example.org/{z}/{x}/{y}.png'"), ['outside address'])
+})
+
+// --- Review round 3, SF-3: bypasses of the R-23 check ------------------------
+
+function webTree(files) {
+  const root = mkdtempSync(join(tmpdir(), 'r23-'))
+  const web = join(root, 'web')
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(web, path)), { recursive: true })
+    writeFileSync(join(web, path), text)
+  }
+  return web
+}
+
+test('r23 (SF-3): a dot folder or a dist folder under web/src fails, and its files are read', () => {
+  const ok = webTree({ 'src/main.tsx': 'export const a = 1\n' })
+  assert.deepEqual(checkDirs([ok]).problems, [])
+  for (const folder of ['.hidden', 'dist', 'parts/.cache', 'screens/dist']) {
+    const web = webTree({ 'src/main.tsx': 'export const a = 1\n', [`src/${folder}/x.ts`]: 'export const b = 2\n' })
+    assert.ok(checkDirs([web]).problems.some((p) => p.includes('folder')), folder)
+  }
+  const web = webTree({ 'src/.hidden/x.ts': "fetch('/x')\n" })
+  assert.ok(checkDirs([web]).problems.some((p) => p.endsWith('network call (fetch)')))
+})
+
+test('r23 (SF-3): the files that Vite can bundle are read: .css, .html, dot files, vite.config.ts, devServer.ts', () => {
+  const cases = {
+    'src/a.css': '@import url("https://cdn.example.org/a.css");\n',
+    'src/.x.ts': "fetch('/x')\n",
+    'index.html': '<form action="/x"></form>\n',
+    'vite.config.ts': "const u = 'https://evil.example.org/x'\n",
+    'devServer.ts': "fetch('/x')\n",
+  }
+  for (const [path, text] of Object.entries(cases)) {
+    assert.notDeepEqual(checkDirs([webTree({ [path]: text })]).problems, [], path)
+  }
+})
+
+test('r23 (SF-3): app code may not import a test file', () => {
+  const cases = [
+    "import { serve } from './helper.test'",
+    "import { serve } from '../lib/format.test.ts'",
+    "export { serve } from './a.spec'",
+    "import './setup.test'",
+    "import '../test/setup'",
+    "const m = require('./a.test')",
+    "@import './a.test.css';",
+  ]
+  for (const text of cases) assert.ok(findR23Problems(SCREEN, text).some((p) => p.startsWith('app code imports a test')), text)
+  assert.deepEqual(findR23Problems(SCREEN, "import { formatCount } from '../lib/format'"), [])
+  assert.deepEqual(findR23Problems(SCREEN, "import { latest } from '../data/contest'"), [])
+})
+
+test('r23 (SF-3): computed access to a global object fails, in the data module too', () => {
+  const cases = [
+    "window['fe' + 'tch']('/x')",
+    "globalThis['XMLHttp' + 'Request']",
+    'self[name](u)',
+    'window?.[k]',
+    'const w = window',
+    'const { fetch: f } = globalThis',
+    'Reflect.get(window, k)',
+    "Object.getOwnPropertyDescriptor(globalThis, 'x')",
+  ]
+  for (const text of cases) {
+    assert.ok(findR23Problems(SCREEN, text).includes('computed access to a global object'), text)
+    assert.ok(findR23Problems(DATA, text).includes('computed access to a global object'), `data: ${text}`)
+  }
+  assert.deepEqual(findR23Problems(SCREEN, 'window.scrollTo(0, 0)'), [])
+})
+
+test('r23 (SF-3): an image request or a script element fails', () => {
+  for (const text of ['new Image().src = u', 'const i = new Image()', 'img.src = `/x?d=${d}`', "el.setAttribute('src', u)", "document.createElement('script')", "document.createElement('img')"]) {
+    assert.ok(findR23Problems(SCREEN, text).includes('request by an element'), text)
+  }
+  assert.deepEqual(findR23Problems(SCREEN, "const label = document.createElement('span')"), [])
+  assert.deepEqual(findR23Problems(SCREEN, "const link = document.createElement('a')"), [])
+})
+
+test('r23 (SF-3): a form control made in code fails', () => {
+  const cases = [
+    "document.createElement('input')",
+    'document.createElement("textarea")',
+    'document.createElement(`select`)',
+    "document.createElement('form')",
+    "document.createElement('button')",
+    "document.createElement('in' + 'put')",
+    'document.createElement(tag)',
+    "b.type = 'submit'",
+    '<button type="submit">Send</button>',
+    "f.requestSubmit()",
+  ]
+  for (const text of cases) assert.ok(findR23Problems(SCREEN, text).includes('form control'), text)
+})
+
+test('r23 (SF-3): HTML entities and escapes are decoded before the word check', () => {
+  for (const text of ['<button>Cl&#97;im</button>', '<button>Cl&#x61;im</button>', '<a>Res&#101;rve</a>', "const l = 'Cl\\u0061im'", '<button>Cl{""}aim</button>']) {
+    assert.ok(findR23Problems(SCREEN, text).includes('item action word'), text)
+  }
+})
+
+test('r23 (SF-3): Remove, Pick up, Reserve, Book, Request, Take and Delete fail as labels', () => {
+  const cases = [
+    '<button>Remove</button>',
+    '<button>Pick up</button>',
+    '<a href="/x">Reserve</a>',
+    '<Button>Book</Button>',
+    '<button>Request</button>',
+    '<button>Take</button>',
+    '<button aria-label="Delete">x</button>',
+    '<LinkButton to="/x">Request</LinkButton>',
+    "label: 'Remove'",
+    '      Pick up',
+  ]
+  for (const text of cases) assert.ok(findR23Problems(SCREEN, text).includes('item action word'), text)
+  // Code that uses these words as names passes.
+  for (const text of ['const deleted = 0', 'el.removeEventListener(t, f)', 'const requests = 0', 'items.take(3)']) {
+    assert.deepEqual(findR23Problems(SCREEN, text), [], text)
+  }
+})
+
+test('r23 (SF-3): the data module may not build a method key or pass a request init by name', () => {
+  const cases = [
+    "fetch(u, { ['meth' + 'od']: 'PO' + 'ST' })",
+    "const init = { [key]: 'POST' }",
+    'fetch(u, init)',
+    'fetch(u, { ...init })',
+    'await fetch(url, options)',
+    'fetch.call(null, u, i)',
+    'const f = fetch',
+    'fetch(new Request(u))',
+  ]
+  for (const text of cases) assert.notDeepEqual(findR23Problems(DATA, text), [], text)
+  // Type index signatures and mapped types pass.
+  assert.deepEqual(findR23Problems(DATA, 'type T = { [key: string]: number }'), [])
+  assert.deepEqual(findR23Problems(DATA, 'type M = { [K in Name]: Cell }'), [])
+})
+
+test('r23 (SF-3): the r23-text-ok mark does not work on a button line', () => {
+  for (const text of ['<button>Claim</button> // r23-text-ok: no', '<div role="button">Claim item</div> {/* r23-text-ok: no */}']) {
+    assert.notDeepEqual(findR23Problems(SCREEN, text), [], text)
+  }
+})
+
+test('r23 (SF-3): a fetch call over more lines is checked as a whole in the data module', () => {
+  const good = ['  const response = await fetch(dataUrl(path), {', "    credentials: 'same-origin',", '    signal,', '  })']
+  assert.deepEqual(findDataCallProblems(DATA, good), [])
+  const bad = [
+    ['  const r = await fetch(', '    u,', '    init,', '  )'],
+    ['  const r = await fetch(u, {', '    ...init,', '  })'],
+    ['  const r = await fetch(u, {', "    credentials: 'same-origin',"],
+  ]
+  for (const lines of bad) assert.notDeepEqual(findDataCallProblems(DATA, lines), [], lines.join(' '))
+  // The upload module has its own file rule (findUploadModuleProblems).
+  assert.deepEqual(findDataCallProblems(UPLOAD, [GUARD_LINE, POST_LINE]), [])
+})
+
+test('r23 (SF-3): the allow-list of label words stays narrow', () => {
+  assert.equal(LABEL_WORD_ALLOWED.length, 3)
+  for (const text of LABEL_WORD_ALLOWED) assert.match(text, /\btake part\b|did not take the file/)
+  assert.ok(findR23Problems(SCREEN, "caption: 'Take part'").includes('item action word'))
+})
+
+// --- Review round 3, minor: the Worker assets hold no showcase data ----------
+
+function distTree(files) {
+  const dir = mkdtempSync(join(tmpdir(), 'deploy-'))
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true })
+    writeFileSync(join(dir, path), text)
+  }
+  return dir
+}
+
+test('deploy: a build with no data folder and no JSON passes', () => {
+  const dir = distTree({ 'index.html': '<!doctype html>', 'assets/index-1.js': 'x', 'templates/a.csv': 'a,b\n' })
+  assert.deepEqual(findDeployProblems(dir), [])
+})
+
+test('deploy: a data folder, a JSON or GeoJSON file, or no build fails', () => {
+  assert.deepEqual(findDeployProblems(distTree({ 'index.html': 'x', 'data/index.json': '{}' })), ['data/ folder in the deploy build', 'data file data/index.json'])
+  assert.deepEqual(findDeployProblems(distTree({ 'index.html': 'x', 'data/.keep': '' })), ['data/ folder in the deploy build'])
+  assert.deepEqual(findDeployProblems(distTree({ 'index.html': 'x', 'assets/zones.geojson': '{}' })), ['data file assets/zones.geojson'])
+  assert.deepEqual(findDeployProblems(distTree({ 'assets/a.js': 'x' })), ['no index.html: run npm run build:deploy first'])
+  assert.deepEqual(findDeployProblems(join(tmpdir(), 'no-such-deploy-dir-7731')), ['no index.html: run npm run build:deploy first'])
 })

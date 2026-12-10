@@ -1,7 +1,6 @@
 // ISO-03: uploads are stored under the token council only, and bad files are refused.
-import { UPLOAD_DATASETS, UPLOAD_MAX_BYTES, UPLOAD_TEMPLATES } from '@council/contracts'
+import { UPLOAD_DATASETS, UPLOAD_MAX_BYTES, UPLOAD_MAX_ROWS, UPLOAD_TEMPLATES } from '@council/contracts'
 import { describe, expect, it } from 'vitest'
-import { MAX_UPLOAD_ROWS } from './upload'
 import { BULKY_HEADER, GOOD_CSV, ORIGIN, harness, req, tokenFor, uploadRequest } from './test/helpers'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
@@ -113,7 +112,7 @@ describe('ISO-03 uploads', () => {
     ['formula inside quotes with a comma', (t) => uploadRequest(t, `${BULKY_HEADER}\n2026-11-30,2026-12-06,"=SUM(1,2)",1,2\n`), 422],
     ['leading CR inside quotes', (t) => uploadRequest(t, `${BULKY_HEADER}\n2026-11-30,2026-12-06,"\r=1",1,2\n`), 422],
     ['leading tab inside quotes', (t) => uploadRequest(t, `${BULKY_HEADER}\n2026-11-30,2026-12-06,"\t=1",1,2\n`), 422],
-    ['too many rows', (t) => uploadRequest(t, `${BULKY_HEADER}\n${'2026-11-30,2026-12-06,a-w01,1,2\n'.repeat(MAX_UPLOAD_ROWS + 1)}`), 422],
+    ['too many rows', (t) => uploadRequest(t, `${BULKY_HEADER}\n${'2026-11-30,2026-12-06,a-w01,1,2\n'.repeat(UPLOAD_MAX_ROWS + 1)}`), 422],
     ['cross-site (Sec-Fetch-Site)', (t) => uploadRequest(t, GOOD_CSV, { headers: { 'sec-fetch-site': 'cross-site' } }), 403],
     ['same-site but not same-origin', (t) => uploadRequest(t, GOOD_CSV, { headers: { 'sec-fetch-site': 'same-site' } }), 403],
     ['navigation with no origin (Sec-Fetch-Site none)', (t) => uploadRequest(t, GOOD_CSV, { headers: { 'sec-fetch-site': 'none' } }), 403],
