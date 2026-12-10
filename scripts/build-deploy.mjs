@@ -4,6 +4,7 @@
 // upload templates) are copied. Then run `npm run check:deploy`.
 // Usage: node scripts/build-deploy.mjs
 import { execFileSync } from 'node:child_process'
+import { createRequire } from 'node:module'
 import { cpSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve, sep } from 'node:path'
@@ -13,7 +14,10 @@ const web = resolve('web')
 const publicDir = join(web, 'public')
 const staged = mkdtempSync(join(tmpdir(), 'council-deploy-public-'))
 try {
-  execFileSync('npm', ['run', 'typecheck', '-w', 'web'], { stdio: 'inherit' })
+  // Run the installed TypeScript CLI through Node. Windows npm is a .cmd
+  // wrapper, which execFileSync cannot launch as a native executable.
+  const require = createRequire(import.meta.url)
+  execFileSync(process.execPath, [require.resolve('typescript/bin/tsc'), '-p', join(web, 'tsconfig.json')], { stdio: 'inherit' })
   cpSync(publicDir, staged, {
     recursive: true,
     filter: (source) => {
