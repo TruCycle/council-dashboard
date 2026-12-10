@@ -20,7 +20,7 @@ export function listFiles(dir, extensions) {
 }
 
 export function readLines(path) {
-  return readFileSync(path, 'utf8').split('\n')
+  return readFileSync(path, 'utf8').split(/\r?\n/)
 }
 
 /**

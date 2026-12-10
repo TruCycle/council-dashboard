@@ -24,6 +24,16 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 09:55 (UK) — Antigravity — silo K0
+
+**Linear:** DEP-345 (K0), DEP-331 (tracker)
+**Done:** Verified all 16 other remote branches have `ahead=0` against `silo-k0/integration` (`185db25`). Independent Review Round 4 passed (static & security review, 0 blockers, 1 should-fix CRLF defect). Fixed CRLF line splitting in `scripts/lib.mjs` and `scripts/check-r23.mjs` with regression test (`a8540fe`). Trimmed `HANDOFF.md` to last 5 entries.
+**State:** `node --test scripts/checks.test.mjs`, `node scripts/check-palette.mjs`, and `node scripts/check-r23.mjs` pass locally (no `node_modules` installed). Full CI queued on draft PR.
+**Open PRs:** draft PR opened from `silo-k0/integration` (see Linear `DEP-345` for `CD#` number and CI link).
+**Blockers:** `main` branch does not exist yet on GitHub (default branch is `silo-k0/agent-files`).
+**Next 3 actions:** 1. Confirm GitHub Actions CI passes on draft PR. 2. Owner approves creating `main` at `cdd294d` and merging the PR by name. 3. Build silo KQ (`DEP-339`, `tests/e2e/`).
+**Waiting on the owner:** `main` branch bootstrap and PR merge approval by name; testing mode for KQ (CI vs local `node_modules`); open decisions on `DEP-347` (D-25, D-33, D-39, D-41, C4/C5 dictionary meanings, `worker/src/csv.ts`).
+
 ## 2026-12-10 09:30 (UK) — Claude Code (builder subagent) — silo K0
 
 **Linear:** DEP-331 (review round 3 hardening)
@@ -80,37 +90,3 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Blockers:** none.
 **Next 3 actions:** 1. Independent review of the three commits. 2. K0 decides if `web/e2e/kg-map.e2e.mjs` moves to the KQ suite. 3. Push and open the PR when the owner says so.
 **Waiting on the owner:** none.
-
-## 2026-12-10 07:55 (UK) — Claude Code (builder subagent) — silo KE
-
-**Linear:** DEP-335
-**Done:** Screen S17 Leaderboard on branch `silo-ke/leaderboard` (commit 6544d23). RankTable part. Build flag `ACCOUNTS_BOARD = false` in `web/src/flags.ts`. Leaderboard checks in `assertSnapshot.ts`. S17 lines in `guards.ts` (same ward ids as zones.json, partners against b2c + b2b). Route `/leaderboard`.
-**State:** `npm run check` and `npm run check:dist` pass (785 unit tests, 40 files). S17 checked in a built preview with Playwright.
-**Open PRs:** none. The owner opens PRs.
-**Blockers:** none.
-**Next 3 actions:** 1. Independent review of the S17 commit. 2. Owner opens the PR from `silo-ke/leaderboard`. 3. K0 merges the one-line conflicts in `App.tsx` and `screens.test.tsx` with the S9 and S10 branch.
-**Waiting on the owner:** D-35 (accounts board). The flag stays off until then.
-
-## 2026-12-10 04:15 (UK) — Claude Code (cloud session) — silos K0, KA, KD
-
-**Linear:** DEP-345 (K0), DEP-332 (KA), DEP-334 (KD)
-**Done:**
-- K0: workspaces, CI, contract 1.1 (`contracts/src/index.ts`), shared suppression helpers, R-23, palette and bundle checks, snapshot writer (`scripts/write-snapshots.ts`).
-- KA: three invented councils, event generator, expected totals, edge events, showcase from one raw model, uploads, boundaries.
-- KD: shell, shared parts, screens S1, S2, S3, S4, S18. The web app reads published files from `/data/` and checks them at run time.
-- All three are merged on `silo-k0/integration`. Nothing is on `main`.
-**State:** `npm run check` and `npm run check:dist` pass on `silo-k0/integration` (228 unit tests, 11 script tests). Review round 1: KA failed, K0 and KD passed with fixes. The fixes are in. Review round 2 was started on the integration head; read Linear DEP-345 for its result.
-**Open PRs:** none. The owner opens PRs.
-**Blockers:** No `main` branch yet. The organisation is on the GitHub Free plan, so this private repository has no branch protection. The tag `contract-v1` could not be pushed.
-**Next 3 actions:** 1. Close the round 2 review findings. 2. Owner opens the PR from `silo-k0/integration`. 3. Start KC (Worker and isolation) and KB (builder).
-**Waiting on the owner:** GitHub plan and repository visibility. D-25 (subdomain). D-33. D-39 (material list). Contract gaps for version 2 are listed on DEP-345.
-
-## 2026-12-10 02:30 (UK) — Claude Code (cloud session) — silo K0
-
-**Linear:** DEP-331 (tracker)
-**Done:** Planning setup only. Linear project "TruCycle Council Dashboard" with tracker DEP-331 and 13 packages (DEP-332 to DEP-344). Notion plan page. These three agent files. No application code exists.
-**State:** No code, no tests, no CI. Nothing to run.
-**Open PRs:** none
-**Blockers:** Linear has no package yet for K0, KB or the owner decisions. Contract v1 is not written.
-**Next 3 actions:** 1. K0: scaffold the workspaces and CI, then fill the Commands table in `AGENTS.md`. 2. K0: write and freeze contract v1. 3. KA and KD start from the contract.
-**Waiting on the owner:** D-19 (silo assignment), D-25 (subdomain), D-33 (screen-share or officer sign-in), and the three Linear packages that were not created.

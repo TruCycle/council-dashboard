@@ -4,7 +4,8 @@ import { findBundleProblems, namesOfOtherCouncils } from './check-bundle.mjs'
 import { findDeployProblems } from './check-deploy.mjs'
 import { checkCss, findBadColours, findSourceProblems } from './check-palette.mjs'
 import { LABEL_WORD_ALLOWED, checkDirs, findDataCallProblems, findDataFileProblems, findR23Problems, findUploadModuleProblems } from './check-r23.mjs'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { readLines } from './lib.mjs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
@@ -462,4 +463,17 @@ test('deploy: a data folder, a JSON or GeoJSON file, or no build fails', () => {
   assert.deepEqual(findDeployProblems(distTree({ 'index.html': 'x', 'assets/zones.geojson': '{}' })), ['data file assets/zones.geojson'])
   assert.deepEqual(findDeployProblems(distTree({ 'assets/a.js': 'x' })), ['no index.html: run npm run build:deploy first'])
   assert.deepEqual(findDeployProblems(join(tmpdir(), 'no-such-deploy-dir-7731')), ['no index.html: run npm run build:deploy first'])
+})
+
+test('r23 (Review 4): CRLF line endings strip comments cleanly', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'crlf-'))
+  const file = join(dir, 'sample.ts')
+  try {
+    writeFileSync(file, "// method: 'POST'\r\n// <input type=\"file\" />\r\nconst ok = 1\r\n")
+    assert.deepEqual(readLines(file), ["// method: 'POST'", '// <input type="file" />', 'const ok = 1', ''])
+    assert.deepEqual(findR23Problems(DATA, "// method: 'POST'\r"), [])
+    assert.deepEqual(findR23Problems(SCREEN, '// <input type="file" />\r'), [])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
