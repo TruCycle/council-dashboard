@@ -6,6 +6,7 @@ import { checkCss, findBadColours, findSourceProblems } from './check-palette.mj
 import { LABEL_WORD_ALLOWED, WEB_EXTENSIONS, checkDirs, findDataCallProblems, findDataFileProblems, findFileProblems, findR23Problems, findUploadModuleProblems, isTestFile } from './check-r23.mjs'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { listWebSources, readLines } from './lib.mjs'
+import { collectConstants, findParsedProblems } from './r23-ast.mjs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -608,4 +609,201 @@ test('r23 (SF-2): each web file of this repo passes as a CRLF file with a Window
     const text = readFileSync(file, 'utf8').replace(/\r?\n/g, '\r\n')
     assert.deepEqual(findFileProblems(`C:\\repo\\${rel.replaceAll('/', '\\')}`, text), [], rel)
   }
+})
+
+// --- Review round 5, SF-A: bypasses of the parsed R-23 check -----------------
+
+/** The module of plain name parts that the bypasses of review 5 import. Each part is harmless alone. */
+const R5_NAMES = [
+  "export const M = 'meth' as const",
+  "export const OD = 'od' as const",
+  "export const FE = 'fet'",
+  "export const CH = 'ch'",
+  "export const XA = 'XMLHttpReq'",
+  "export const XB = 'uest'",
+  "export const H1 = '//x'",
+  "export const H2 = '.example'",
+  "export const SB = 'sendBea'",
+  "export const CN = 'con'",
+  "export const VERBS = ['Coll', 'ect item']",
+  '',
+].join('\n')
+
+/** The bypasses of review 5 (B1 to B12), each a whole screen file: [name, text]. */
+const R5_BYPASSES = [
+  ['B1', "import { createElement as h } from 'react'\nimport { M, OD } from '../lib/names'\nexport function B1() {\n  const attrs = { [M + OD]: 'post', action: '/items/1' }\n  return h('form', attrs, h('button', null, 'Go'))\n}\n"],
+  ['B2', "import type { MouseEvent } from 'react'\nimport { CH, FE, M, OD } from '../lib/names'\nexport function B2() {\n  const onClick = (e: MouseEvent<HTMLElement>) => {\n    const view = e.view as unknown as Record<string, (u: string, i: object) => unknown>\n    const go = view[FE + CH]!\n    void go('/items/1', { [M + OD]: 'PATCH', body: '{\"state\":\"x\"}' })\n  }\n  return <p onClick={onClick}>Totals</p>\n}\n"],
+  ['B3', "import { CH, FE, M, OD } from '../lib/names'\nexport function b3(body: string): void {\n  const w = document.activeElement?.ownerDocument.defaultView as unknown as Record<string, (u: string, i: object) => unknown>\n  const go = w[FE + CH]!\n  void go('/items/2', { [M + OD]: 'PUT', body })\n}\n"],
+  ['B4', "import { SB, CN } from '../lib/names'\nexport function b4(nav: object, body: string): void {\n  const { [SB + CN]: beacon } = nav as Record<string, (this: object, u: string, b: string) => boolean>\n  beacon!.call(nav, '/items/3', body)\n}\n"],
+  ['B5', "import { XA, XB } from '../lib/names'\nexport function b5(owner: HTMLElement, body: string): void {\n  const view = owner.ownerDocument.defaultView as unknown as Record<string, new () => { open(m: string, u: string): void; send(b: string): void }>\n  const X = view[XA + XB]!\n  const x = new X()\n  x.open('PUT', '/items/4')\n  x.send(body)\n}\n"],
+  ['B6', "export function b6(): unknown {\n  const F = window.setTimeout.constructor as (code: string) => () => unknown\n  return F('return 1')()\n}\n"],
+  ['B7', "import { H1, H2 } from '../lib/names'\nexport function B7({ q }: { q: string }) {\n  return <div style={{ backgroundImage: `image-set(\"${H1}${H2}/p.png?q=${q}\" 1x)` }}>x</div>\n}\n"],
+  ['B8', "import { Button } from '../parts/Button'\nconst verbs = ['Coll', 'ect item']\nexport function B8() {\n  return <Button>{verbs.join('')}</Button>\n}\n"],
+  ['B9', "import { CH, FE } from '../lib/names'\nexport function b9(w: Record<string, (s: TemplateStringsArray) => unknown>): unknown {\n  const t = w[FE + CH]!\n  return t`/items/5`\n}\n"],
+  ['B10', "import { CH, FE, M, OD } from '../lib/names'\nconst holder = {\n  get go() {\n    const v = document.activeElement?.ownerDocument.defaultView as unknown as Record<string, unknown>\n    return v[FE + CH] as (u: string, i: object) => unknown\n  },\n}\nexport function b10(): void {\n  void holder.go('/items/6', { [M + OD]: 'POST' })\n}\n"],
+  ['B11', "import { Link } from 'react-router-dom'\nimport { FE } from '../lib/names'\nexport function B11({ q }: { q: string }) {\n  return <Link to={`${FE}:x/${q}`}>Definitions</Link>\n}\n"],
+  ['B12', "export function b12(u: string): void {\n  const R = window.getComputedStyle.constructor.prototype.constructor as unknown\n  void R\n  void u\n}\n"],
+]
+
+test('r23 (Review 5 SF-A): each bypass fails as a single file, with no other module', () => {
+  assert.deepEqual(findFileProblems('web/src/lib/names.ts', R5_NAMES), [])
+  for (const [name, text] of R5_BYPASSES) {
+    assert.notDeepEqual(findParsedProblems(`web/src/screens/${name}.tsx`, text), [], `${name} (parsed rules alone)`)
+    assert.notDeepEqual(findFileProblems(`web/src/screens/${name}.tsx`, text), [], name)
+  }
+})
+
+test('r23 (Review 5 SF-A): each bypass fails in a web folder, with its names module', () => {
+  for (const [name, text] of R5_BYPASSES) {
+    const web = webTree({ 'src/lib/names.ts': R5_NAMES, [`src/screens/${name}.tsx`]: text })
+    try {
+      const { problems } = checkDirs([web])
+      assert.ok(problems.some((p) => p.includes(`${name}.tsx`)), `${name}: ${problems.join(' | ')}`)
+      assert.ok(!problems.some((p) => p.includes('names.ts')), `names.ts alone passes: ${problems.join(' | ')}`)
+    } finally {
+      rmSync(dirname(web), { recursive: true, force: true })
+    }
+  }
+})
+
+/** The reasons of the parsed rules alone (no line rules), for one file. */
+function parsedReasons(file, text, project) {
+  return findParsedProblems(file, text, project).map((p) => p.reason)
+}
+const SCR = 'web/src/screens/S11Definitions.tsx'
+const DAT = 'web/src/data/boundary.ts'
+const UPL = 'web/src/data/upload.ts'
+
+test('r23 (Review 5 SF-A): React element factories are refused under any name', () => {
+  assert.ok(parsedReasons(SCR, "import { createElement as h } from 'react'\n").includes('element factory imported: createElement'))
+  assert.ok(parsedReasons(SCR, "import { cloneElement } from 'react'\n").includes('element factory imported: cloneElement'))
+  assert.ok(parsedReasons(SCR, "import * as R from 'react'\nconst { createElement: h } = R\nexport const x = h\n").includes('element factory imported: createElement'))
+  assert.ok(parsedReasons(SCR, "import * as R from 'react'\nexport const h = R.createElement\n").includes('element factory used other than as a direct call: createElement'))
+  assert.ok(parsedReasons(SCR, "export const make = document.createElement\n").includes('element factory used other than as a direct call: createElement'))
+})
+
+test('r23 (Review 5 SF-A): a computed member key must be a literal or a local name', () => {
+  const bad = [
+    ["export const f = (o: any) => o['fe' + 'tch']\n", 'computed member key built from parts'],
+    ["import { K } from '../lib/names'\nexport const f = (o: any) => o[K]\n", 'computed member key from another module'],
+    ["import * as N from '../lib/names'\nexport const f = (o: any) => o[N.K]\n", 'computed member key from another module'],
+    ["import { A, B } from '../lib/names'\nconst k = A + B\nexport const f = (o: any) => o[k]\n", 'computed member key built from parts'],
+    ['export const f = (o: any) => o[name]\n', 'computed member key that is not declared in the file'],
+    ['export const f = (o: any, g: () => string) => o[g()]\n', 'computed member key that is not a name or a literal'],
+    ['export const f = (o: any, k: string) => o[`${k}`]\n', 'computed member key built from parts'],
+  ]
+  for (const [text, reason] of bad) assert.ok(parsedReasons(SCR, text).includes(reason), `${text} -> ${parsedReasons(SCR, text).join(' | ')}`)
+  const good = [
+    'const MONTHS = [1, 2]\nexport const f = (m: number) => MONTHS[m - 1]\n',
+    "const L: Record<string, string> = { a: 'A' }\nexport const f = (r: { id: string }) => L[r.id]\n",
+    'export const f = (xs: string[], i: number) => xs[i]\n',
+    "const KEYS: Record<string, string> = { a: 'b' }\nexport const f = (o: Record<string, string>, k: string) => o[KEYS[k]!]\n",
+    "export const f = (o: Record<string, string>) => o['a'] + o[0]\n",
+  ]
+  for (const text of good) assert.deepEqual(parsedReasons(SCR, text), [], text)
+})
+
+test('r23 (Review 5 SF-A): computed property names, getters, setters and tagged templates fail', () => {
+  assert.ok(parsedReasons(SCR, "export const f = (k: string) => ({ [k]: 1 })\n").includes('computed property name'))
+  assert.ok(parsedReasons(SCR, "export const f = (o: object, k: string) => { const { [k]: v } = o as Record<string, unknown>; return v }\n").includes('computed property name'))
+  assert.ok(parsedReasons(SCR, "export const o = { get x() { return 1 } }\n").includes('getter or setter'))
+  assert.ok(parsedReasons(SCR, "export class C { set x(v: number) { void v } }\n").includes('getter or setter'))
+  assert.ok(parsedReasons(SCR, 'export const f = (t: (s: TemplateStringsArray) => string) => t`x`\n').includes('tagged template'))
+  assert.deepEqual(parsedReasons(SCR, "export const o = { ['a']: 1, [2]: 'b' }\n"), [])
+})
+
+test('r23 (Review 5 SF-A): members that reach a window, a document, a constructor or another this fail', () => {
+  for (const member of ['view', 'defaultView', 'ownerDocument', 'contentWindow', 'getRootNode', 'constructor', 'prototype', '__proto__', 'call', 'apply', 'bind', 'defineProperty', 'getPrototypeOf', 'parent', 'top']) {
+    const text = `export const f = (o: any) => o.${member}\n`
+    assert.ok(parsedReasons(SCR, text).includes(`member not allowed: ${member}`), `${member}: ${parsedReasons(SCR, text).join(' | ')}`)
+    const quoted = `export const f = (o: any) => o['${member}']\n`
+    assert.ok(parsedReasons(SCR, quoted).includes(`member not allowed: ${member}`), `['${member}']`)
+  }
+  assert.ok(parsedReasons(SCR, "export const f = (x: any) => x.open('GET', '/a')\n").includes('open() call'))
+})
+
+test('r23 (Review 5 SF-A): a global path must be an exact entry of the list', () => {
+  assert.ok(parsedReasons(SCR, 'export const f = () => document.activeElement?.ownerDocument\n').includes('global path not on the R-23 list: document.activeElement.ownerDocument'))
+  assert.ok(parsedReasons(SCR, 'export const f = () => window.setTimeout.constructor\n').includes('global path not on the R-23 list: window.setTimeout.constructor'))
+  assert.ok(parsedReasons(SCR, 'export const f = () => document.title.length\n').includes('global path not on the R-23 list: document.title.length'))
+  assert.deepEqual(parsedReasons(SCR, "export const f = () => { document.title = 'x'; return document.getElementById('a') }\n"), [])
+})
+
+test('r23 (Review 5 SF-A): a write method name fails outside the upload module', () => {
+  for (const m of ['POST', 'post', 'PUT', 'Patch', 'DELETE']) assert.ok(parsedReasons(SCR, `export const m = '${m}'\n`).includes('write method name'), m)
+  assert.deepEqual(parsedReasons(SCR, "export const m = 'GET'\n"), [])
+})
+
+test('r23 (Review 5 SF-A): a CSS address must be a fixed relative path', () => {
+  const bad = [
+    "export const s = (u: string) => ({ backgroundImage: `image-set(\"${u}\" 1x)` })\n",
+    "export const s = (u: string) => ({ backgroundImage: '-webkit-image-set(' + u + ')' })\n",
+    "export const s = (u: string) => ({ maskImage: `cross-fade(${u}, ${u})` })\n",
+    "export const s = { backgroundImage: 'image-set(\"//cdn.test/x.png\" 1x)' }\n",
+    "export const s = { backgroundImage: 'url(https://cdn.test/x.png)' }\n",
+  ]
+  for (const text of bad) assert.ok(parsedReasons(SCR, text).some((r) => /CSS/.test(r)), `${text} -> ${parsedReasons(SCR, text).join(' | ')}`)
+  for (const line of ['  background: image-set("//cdn.test/x.png" 1x);', '  background: url(//cdn.test/x.png);', "  background: url('https://cdn.test/x.png');"]) {
+    assert.ok(findR23Problems('web/src/index.css', line).includes('CSS address that is not a relative path'), line)
+  }
+  assert.deepEqual(findR23Problems('web/src/index.css', '  background: url(./logo.svg);'), [])
+})
+
+test('r23 (Review 5 SF-A): labels built with join, concat or templates are folded, across modules too', () => {
+  assert.ok(parsedReasons(SCR, "const v = ['Coll', 'ect item']\nexport const A = () => <button type=\"button\">{v.join('')}</button>\n").some((r) => r.startsWith('item action word')))
+  assert.ok(parsedReasons(SCR, "const a = 'Coll'\nexport const A = () => <button type=\"button\">{a.concat('ect')}</button>\n").some((r) => r.startsWith('item action word')))
+  const project = collectConstants([['web/src/lib/names.ts', R5_NAMES]])
+  const text = "import { VERBS } from '../lib/names'\nimport { Button } from '../parts/Button'\nexport const A = () => <Button>{VERBS.join('')}</Button>\n"
+  assert.deepEqual(parsedReasons(SCR, text).filter((r) => r.startsWith('item action word')), [])
+  assert.ok(parsedReasons(SCR, text, project).some((r) => r.startsWith('item action word')))
+  const name = "import { FE, CH } from '../lib/names'\nexport const n = FE + CH\n"
+  assert.ok(parsedReasons(SCR, name, project).includes('name built from strings: fetch'))
+})
+
+test('r23 (Review 5 SF-A): a route must be a fixed same-origin path', () => {
+  assert.ok(parsedReasons(SCR, "import { Link } from 'react-router-dom'\nexport const A = ({ q }: { q: string }) => <Link to={`${q}:x/`}>Go</Link>\n").includes('route to an address that is not a fixed path'))
+  assert.ok(parsedReasons(SCR, "import { Link } from 'react-router-dom'\nexport const A = ({ q }: { q: string }) => <Link to={'//' + q}>Go</Link>\n").includes('route to an address that is not a fixed path'))
+  assert.deepEqual(parsedReasons(SCR, "import { Link } from 'react-router-dom'\nexport const A = ({ q }: { q: string }) => <Link to={`/zones/${q}`}>Zones</Link>\n"), [])
+})
+
+// --- Review round 5, SF-B: each parsed rule alone (kills mutants R01 to R12) ---
+
+test('r23 (Review 5 SF-B): each parsed rule gives its own reason, with no line rule', () => {
+  const cases = [
+    // R01: computed access to a global object.
+    [SCR, 'export const f = (k: string) => window[k]\n', 'computed access to a global object'],
+    // R02: sendUpload imported outside UploadForm.
+    [SCR, "import { sendUpload } from '../data/upload'\nexport const g = sendUpload\n", 'sendUpload used outside parts/UploadForm.tsx'],
+    // R03: UploadForm outside a check of the flag.
+    ['web/src/screens/S09CouncilData.tsx', "import { UploadForm } from '../parts/UploadForm'\nexport const A = () => <div><UploadForm /></div>\n", 'UploadForm rendered without a check of UPLOADS_ENABLED'],
+    // R04: a member called by a name that is not fixed.
+    [SCR, 'export const f = (o: any, k: string) => o[k]()\n', 'member called by a name that is not fixed'],
+    // R05: the init keys of a GET in the data module.
+    [DAT, "export const f = (s: AbortSignal) => fetch('/data/a.json', { method: 'GET', signal: s })\n", 'request init key not allowed: method'],
+    [DAT, "export const f = () => fetch('/data/a.json', { keepalive: true })\n", 'request init key not allowed: keepalive'],
+    // R06: window.open is not on the list.
+    [SCR, "export const f = () => window.open\n", 'global path not on the R-23 list: window.open'],
+    // R07: an action verb in the children of a control.
+    [SCR, 'export const A = () => <button type="button">Hand over</button>\n', 'item action word in a control: Hand over'],
+    // R08: createElement may make only the tags of CREATE_TAGS.
+    [SCR, "export const f = () => document.createElement('form')\n", 'element made in code: form'],
+    // R09: a name built from strings.
+    [SCR, "export const n = 'fe' + 'tch'\n", 'name built from strings: fetch'],
+    [SCR, "export const n = 'XMLHttp' + 'Request'\n", 'name built from strings: XMLHttpRequest'],
+    // R10: the upload module may POST only.
+    [UPL, "export const f = (dataset: string, csv: string, signal: AbortSignal) => fetch(`/upload/${dataset}`, { method: 'PUT', headers: { 'Content-Type': 'text/csv' }, body: csv, credentials: 'same-origin', signal })\n", 'request in the upload module other than the one POST'],
+    // R11: a spread of props on an element.
+    [SCR, 'export const A = (p: object) => <div {...p} />\n', 'spread of props on an element'],
+    // R12: Reflect.
+    [SCR, 'export const f = (g: () => void) => Reflect.apply(g, undefined, [])\n', 'request API or hidden code: Reflect'],
+  ]
+  for (const [file, text, reason] of cases) {
+    const reasons = parsedReasons(file, text)
+    assert.ok(reasons.includes(reason), `${file}: ${text}\n  want: ${reason}\n  got: ${reasons.join(' | ')}`)
+  }
+  // The one upload POST passes the parsed rule.
+  assert.deepEqual(
+    parsedReasons(UPL, "export const f = (dataset: string, csv: string, signal: AbortSignal) => fetch(`/upload/${dataset}`, { method: 'POST', headers: { 'Content-Type': 'text/csv' }, body: csv, credentials: 'same-origin', signal })\n"),
+    [],
+  )
 })
