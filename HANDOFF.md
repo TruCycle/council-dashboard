@@ -24,6 +24,16 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 21:31 (UK) — Cursor Grok Build — silo KG
+
+**Linear:** DEP-339
+**Done:** CD#10 took in `main` at `7d5d793` (CD#9 merged; merge follows). Gaps 1 to 6 stay: zone filter on S2, S7, S8 and S17, S5 channel tiles, S7 scale bar, north arrow and zones export link, S8 tiles, S10 pickers, S11 group picker. The footer acceptance stays. Gap 7 and an S11 search box are not built.
+**State:** GitHub `checks` and `e2e` on this commit are the check before merge. The owner named the open green pull requests.
+**Open PRs:** CD#10 (`silo-kg/screen-gaps` → `main`). CD#9 is merged. CD#4, CD#6, CD#7 and CD#8 are merged. CD#5 is closed.
+**Blockers:** none in the built screens.
+**Next 3 actions:** 1. CI on this commit. 2. Merge CD#10 once CI passes. 3. Leave production, DNS and Access unchanged.
+**Waiting on the owner:** D-25, D-27, D-33, D-35, D-36, D-38, D-39, D-41, and sign-off of the L3/L4 drafts. Do not deploy `main`.
+
 ## 2026-12-10 21:13 (UK) — Cursor Grok Build — silo KG
 
 **Linear:** DEP-339
@@ -63,12 +73,3 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Blockers:** none for this merge. KQ-03 (PRD section 21 images) is not in this run. Category-group metadata remains an open privacy question.
 **Next 3 actions:** 1. CI on this commit. 2. Merge CD#8 once CI passes. 3. Update CD#4 onto that `main` and merge it.
 **Waiting on the owner:** D-25, D-39, D-41, and sign-off of the L3/L4 drafts. Do not deploy `main`.
-
-## 2026-12-10 15:32 (UK) — Cursor Grok Build — silo KQ
-**Linear:** DEP-339
-**Done:** On `silo-kq/footer-acceptance`, the acceptance report no longer calls R-24 a full pass. The logo-hash check is "Pass (logo hash only)". KQ-03 (PRD section 21 pixel comparison) is listed under `notAutomated` and the suite report says Not run. The three footer pages stay in the same run.
-**State:** `npm run build` then `npm run test:e2e`: 6 passed at 15:32 UK. Screens S1–S18 and P1–P3 passed. R-23 and R-25 to R-28 passed. R-24 is the logo hash only. KQ-03 was not run.
-**Open PRs:** CD#7 (this branch, draft, base `silo-kd/support-1-4`). CD#6, CD#8, CD#3, CD#4, CD#5.
-**Blockers:** review round 6. KQ-03. This commit does not merge CD#7.
-**Next 3 actions:** 1. CI on this commit. 2. Owner reviews CD#6 and CD#7. 3. Do not merge CD#3 or CD#8, and do not deploy `main`.
-**Waiting on the owner:** restart of review round 6, named merge of CD#3 after a pass, D-25, D-39, D-41.
