@@ -24,6 +24,20 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 — Codex — Silo K0, CD#3 round-six privacy review
+
+**Linear:** DEP-345 (integration), DEP-346 (suppression), DEP-333 (Worker), DEP-347 (owner decisions).
+**Reviewed baseline:** `aaa7e5377a832146395d7475158712693c10631a` on `silo-k0/integration`, contract 1.4.0. Verified that the checkout, remote branch and open draft [CD#3](https://github.com/TruCycle/council-dashboard/pull/3) agree. The handoff is on a separate documentation branch. Product and test sources are unchanged.
+**State: OPEN.** [GitHub Actions run 48560191461](https://github.com/TruCycle/council-dashboard/actions/runs/48560191461) passed both jobs on this SHA, including 1,333 unit tests, 61 checker tests, browser/Worker checks and the deploy artifact check. The local default Windows run passed 1,330 of 1,333 tests. Three builder tests exceeded their allotted time and Vitest recorded two worker RPC timeouts. The five builder category-material tests and 20 history tests passed in that run. A focused rerun with one worker passed all 517 tests across 20 files, including the three earlier timeouts, the Worker suite and category-group contract and browser-guard tests. No test source or timeout changed. Local checker, R-23 and deploy-artifact checks also passed. The production dependency audit reported zero vulnerabilities. The separate development audit reported three entries, including critical entries for Vitest and tinypool. Track a compatible upgrade and rerun CI separately from this reviewed commit.
+
+**Source findings:**
+
+- The builder derives category groups from one council-week, includes the associated equations before suppressing numeric cells, and emits the group metadata with the protected figures. Historical audits rebuild equations from published snapshots. The web validator rejects missing or structurally invalid version 1.4 groups and the display guard checks linked figures. The repository tests support those controls.
+- `contracts/src/index.ts` and `builder/src/build.ts` show that group membership and link flags are derived from weekly observations and are published separately from the protected numeric cells. These metadata disclose relationships even where counts are hidden. This is an open review question about what the published metadata can reveal by itself or over time. No newly recoverable count was established in this source review.
+- Worker routing checks the Access token and takes the council and role from verified claims. Data reads use the token's council, `operations.json` is staff-only and responses use `private, no-store`. Uploads are off by default. Local contract checks do not verify live Access or private R2 policy.
+
+**Blockers:** The integration record requires separate external-suite evidence for the exact SHA, independent coverage of a new category-group inference class and a written independent verdict. The external suite is not in this checkout. CD#8's twelve-seed reader result is supporting evidence and runs on a different SHA. D-41 remains open before real pilot revisions. D-25 still gates authenticated staging. Keep CD#3 open as a draft and leave the merge for the owner.
+
 ## 2026-12-10 15:30 (UK) — Claude Code (integration session) — silo K0
 
 **Linear:** DEP-345
@@ -80,13 +94,3 @@ Review 5 m-C: silo KB's sessions (`e023f0e`, `8452ca6`, cross-week history rule)
 **Blockers:** none.
 **Next 3 actions:** 1. Independent review of `silo-kc/r5-upload-404`. 2. Merge into integration. 3. Check on staging what `request.url` holds for a dot-segment path (the edge may resolve it first; then it is the same request as the exact path).
 **Waiting on the owner:** none for this branch.
-
-## 2026-12-10 11:50 (UK) — Claude Code (integration session) — silo K0
-
-**Linear:** DEP-345
-**Done:** Correction to the record. Independent review round 4 of `185db25` **FAILED**: blocker BLK-1 (a hidden ward count can be bounded below k), and should-fix SF-1, SF-2, SF-4 and SF-5. The 09:55 entry ("Review Round 4 passed, 0 blockers") describes a different, static review. `main` at `b5cf6e1` (PR 1) contains BLK-1. **Do not deploy from `main`.** The fixes are merged on this branch at `462f51d` (contract 1.3.0, server upload flag, parsed R-23 check, KQ acceptance).
-**State:** on `462f51d`, `npm run check` pass (1222 unit, 48 script), `check:dist` pass, `check:deploy` pass, audit 0. Independent review round 5 of `462f51d` is running. This entry is the only change after `462f51d`.
-**Open PRs:** none new. The owner opens the PR `silo-k0/integration` → `main` after round 5 passes.
-**Blockers:** review round 5.
-**Next 3 actions:** 1. Act on review round 5. 2. Give the owner the PR text. 3. Trim HANDOFF.md to five entries at that merge.
-**Waiting on the owner:** keep D-25 open (no Worker, subdomain or R2 bucket) until `main` is fixed; optional branch protection on `main` (required `checks`, PR only); D-41.
