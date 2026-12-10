@@ -1,9 +1,10 @@
+import { cell } from '@council/contracts'
 import type { Cell, CouncilFigure } from '@council/contracts'
 import { useState } from 'react'
 import { screenIsUnsafe } from '../data/guards'
 import type { Showcase } from '../data/source'
 import { formatWeek } from '../lib/format'
-import { Card, DataTable, LabelKey, LoadErrorCard, SourceBadge, StateCell, type Column } from '../parts'
+import { Card, DataTable, definitionPath, LabelKey, LoadErrorCard, SourceBadge, StateCell, StatTile, type Column } from '../parts'
 import { Picker } from './Picker'
 import { Screen } from './Screen'
 import { ALL_ZONES, AREA_NOT_KNOWN, filterZoneRows, zoneOptions } from './zoneFilter'
@@ -34,6 +35,11 @@ const COUNCIL_COLUMNS: Column<CouncilFigure>[] = [
   { key: 'upload', header: 'Upload', render: (r) => `${r.upload_id}, version ${r.version}` },
 ]
 
+/** The Monday seven days before a Monday (a date, "2026-11-30" gives "2026-11-23"). Dates only, no figure. */
+function mondayBefore(weekStart: string): string {
+  return new Date(Date.parse(`${weekStart}T00:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10)
+}
+
 function Body({ data }: { data: Showcase }) {
   const [zone, setZone] = useState(ALL_ZONES)
   const { reports_by_zone, trend, clearance } = data.flytipping
@@ -42,6 +48,10 @@ function Body({ data }: { data: Showcase }) {
     { key: AREA_NOT_KNOWN, name: 'Area not known', reports: data.zones.unknown_area.flytipping_reports },
   ]
   const shownWards = filterZoneRows(wards, zone, (r) => r.key)
+  // The tiles repeat published TruCycle cells of the file. A week that the
+  // trend does not have shows no figure. A council figure is never a tile.
+  const reportsOf = (weekStart: string) => trend.find((w) => w.week_start === weekStart)?.reports ?? cell.noFigure()
+  const weekStart = data.manifest.week_start
 
   return (
     <>
@@ -51,6 +61,26 @@ function Body({ data }: { data: Showcase }) {
       >
         {FLYTIPPING_BANNER}
       </p>
+
+      <section aria-label="Fly-tipping reports in summary" className="grid gap-4 md:grid-cols-3">
+        <StatTile
+          label="Reports this week"
+          cell={reportsOf(weekStart)}
+          tone="tinted"
+          definitionTo={definitionPath('flytipping_reports')}
+          caption={`TruCycle app, ${formatWeek(weekStart)}`}
+        />
+        <StatTile
+          label="Reports the week before"
+          cell={reportsOf(mondayBefore(weekStart))}
+          caption={`TruCycle app, ${formatWeek(mondayBefore(weekStart))}`}
+        />
+        <StatTile
+          label="Reports with no ward"
+          cell={data.zones.unknown_area.flytipping_reports}
+          caption="TruCycle app, this week. In the ward table as Area not known."
+        />
+      </section>
 
       <div className="grid items-start gap-4 xl:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-4">
