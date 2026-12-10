@@ -36,6 +36,11 @@
  * - `CouncilData.comparisons[].figure` (optional): the id of the TruCycle
  *   figure that a comparison shows, so that an audit can link it to the same
  *   figure in other files (review 4 minor 2). See `COMPARISON_FIGURES`.
+ *   A TruCycle cell that is not `no_figure` must have it.
+ * - The relations ('le') that the builder and the web guard use, from the
+ *   metric dictionary: C2 <= C1 and C7 <= C1 (each week); in each ward and
+ *   in the unknown area, handed_over <= listed and recycling_point_use <=
+ *   handed_over; the partners together <= b2c + b2b.
  */
 
 export const CONTRACT_VERSION = '1.3.0'

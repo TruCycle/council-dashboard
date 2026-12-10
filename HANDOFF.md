@@ -24,6 +24,23 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 11:30 (UK) — Claude Code (builder subagent) — silo K0
+
+**Linear:** DEP-331 (review round 4 privacy fixes: BLK-1, SF-4, minors 1 and 2)
+**Done:** Branch `silo-k0/r4-inequalities`. Contract 1.3.0.
+- d9aa446 Contract: `Line.relation` ('eq' or 'le'); `auditLines` reports lines of published figures that disagree; `comparisons[].figure`.
+- ac46659 Audit LP warm start (same results on 4 seeds, byte for byte; a fixture build is about 20 % slower than with 1.2, not 3 times).
+- 9315110 BLK-1 builder: C2 <= C1, C7 <= C1, per ward handed_over <= listed and recycling_point_use <= handed_over, partners <= b2c + b2b. Repro A, Repro B and random seeds in `builder/src/inequalities.test.ts`.
+- 39cd4c5 BLK-1 and minor 1 web guard: the same relations; a relation that disagrees gives the error card.
+- f66c8ea SF-4: `assertPublishable` checks partial_total at_least >= k; tests kill the three mutants.
+- 47d6ada Minor 1 builder tests. c80551b Minor 2: comparison figure ids (builder, guard S9, showcase).
+- a290c6c Merge of origin/main (a81b925).
+**State:** `npm run check` pass (1138 unit tests, 42 script tests). `check:dist`, `build:deploy`, `check:deploy`, `audit:prod` pass. Reviewer audit (xaudit, all weeks, tier 2 and pairs): 0 findings on fixtures, showcase and 17 other seeds.
+**Open PRs:** none. The owner opens PRs.
+**Blockers:** none.
+**Next 3 actions:** 1. Independent review (security: suppression, contract 1.3). 2. SF-1, SF-2, SF-3 and SF-5 of review 4. 3. Minors 3 to 7 of review 4.
+**Waiting on the owner:** contract 1.3.0 is a K0 change: tell every silo. "Handed over follows a match" (C3 <= C7) is not in the dictionary, so it is not a relation; the audit with it also finds nothing.
+
 ## 2026-12-10 09:55 (UK) — Antigravity — silo K0
 
 **Linear:** DEP-345 (K0), DEP-331 (tracker)
