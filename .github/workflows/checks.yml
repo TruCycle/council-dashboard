@@ -33,6 +33,10 @@ jobs:
       - run: npm run build
       # Built CSS palette and bundle leak checks. They read web/dist.
       - run: npm run check:dist
+      # KQ acceptance runs against the synthetic preview, before the deploy
+      # build removes showcase data. Missing browser dependencies must fail.
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
       # The Worker assets: the web build without the showcase data.
       - run: npm run build:deploy
       - run: npm run check:deploy

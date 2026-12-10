@@ -24,6 +24,25 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 — Codex continuation — KG, KQ, KA with K0 coordination (IN PROGRESS)
+
+**Linear:** KG DEP-337; KQ DEP-339; KA DEP-332; K0 DEP-345.
+**Baseline:** `0ef339e` on `codex/silo-k0-assessment` (already pushed). Owner asked to continue ward labels, remaining acceptance, and the timeout with subagents.
+**Active file ownership:**
+
+| Owner | Silo | Files owned | Work |
+|---|---|---|---|
+| `ward_labels` subagent | KG | `web/src/parts/ZoneMap.tsx`, `web/src/parts/ZoneMap.test.tsx`; any extra map CSS needs K0 coordination | R-28 ward name + safe published value, regression tests; no token or contract changes. |
+| `fixture_timeout` subagent | KA | `fixtures/src/events.test.ts`; fixture implementation changes only after K0 coordination | Diagnose slow validation, preserve coverage, make runtime reliable without increasing timeouts. |
+| `acceptance_checks` subagent | KQ | `tests/e2e/`; read-only app inspection | All-screen desktop/mobile, keyboard, console/network and automated accessibility checks; reference evidence and remaining limits. |
+| Codex coordinator | K0 | `HANDOFF.md`, `ASSESSMENT.md`, root `package.json`/lockfile, `.github/`, runner integration if needed | Dependency/CI coordination, full verification and fresh independent reviews. |
+
+**Coordination:** shared branch; no agent switches branches or commits/pushes. Only K0 updates HANDOFF.md. No concurrent app edits outside these ownership areas. Agents report before expanding scope. Heavy tests are coordinated to avoid CPU contention.
+**State:** work started, no new PASS claimed. Synthetic data only; upload and accounts flags remain off. No production/DNS/Access/data change is part of this continuation.
+**Next 3 actions:** 1. Reproduce map and timeout failures. 2. Fix narrowly and run KQ against the built result. 3. Independently review and verify the combined branch, record results and push.
+**Waiting on owner:** none for this authorised local continuation. Existing merge/deploy and real-data gates remain.
+
+
 ## 2026-12-10 — Codex assessment team — silos K0, KQ, KC, KB (ASSESSMENT COMPLETE; ACCEPTANCE OPEN)
 
 **Linear:** K0 DEP-345; KQ DEP-339; KC DEP-333; KB DEP-346. Decisions: DEP-347.
