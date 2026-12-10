@@ -127,6 +127,17 @@ export class FakeBucket {
     }
   }
 
+  readonly lists: string[] = []
+
+  /** R2 `list` subset: keys under `prefix`, in key order, at most `limit`. */
+  async list(options: { prefix?: string; limit?: number } = {}): Promise<{ objects: { key: string }[]; truncated: boolean }> {
+    const prefix = options.prefix ?? ''
+    this.lists.push(prefix)
+    const keys = [...this.objects.keys()].filter((k) => k.startsWith(prefix)).sort()
+    const limit = options.limit ?? 1000
+    return { objects: keys.slice(0, limit).map((key) => ({ key })), truncated: keys.length > limit }
+  }
+
   async put(key: string, value: ArrayBuffer | Uint8Array, options?: unknown): Promise<unknown> {
     const bytes = value instanceof Uint8Array ? value.slice() : new Uint8Array(value.slice(0))
     this.objects.set(key, bytes)
@@ -135,9 +146,28 @@ export class FakeBucket {
   }
 }
 
+/** The seeded ward codes of a council: <letter>-w01, <letter>-w02, <letter>-w12. */
+export function seededZones(council: string): string[] {
+  const letter = council.slice(-1)
+  return [`${letter}-w01`, `${letter}-w02`, `${letter}-w12`]
+}
+
 /** The content of one seeded file. council-b files carry the canary. */
 export function seededContent(council: string, file: string): string {
   const letter = council.slice(-1)
+  if (file === 'boundary.geojson') {
+    // A small FeatureCollection with the ward codes (no real shapes).
+    return JSON.stringify({
+      type: 'FeatureCollection',
+      council_id: council,
+      features: seededZones(council).map((zone_code) => ({
+        type: 'Feature',
+        properties: { zone_code, name: `Ward ${zone_code}` },
+        geometry: null,
+      })),
+      ...(council === 'council-b' ? { marker: CANARY } : {}),
+    })
+  }
   const doc: Record<string, unknown> = {
     council_id: council,
     file,
@@ -198,9 +228,6 @@ export function makeEnv(overrides: Partial<Record<keyof Env, unknown>> = {}): Te
     ACCESS_TEAM_DOMAIN: TEAM_DOMAIN,
     ACCESS_AUD: AUD,
     ALLOWED_COUNCILS: 'council-a,council-b,council-c',
-    // Isolation/validation tests exercise the explicitly enabled route.
-    // upload-capability.test.ts proves absent/off cannot write.
-    UPLOADS_ENABLED: 'true',
     SNAPSHOTS: seededSnapshots(),
     UPLOADS: new FakeBucket(),
     ASSETS: makeAssets(),
@@ -226,6 +253,11 @@ export function harness(envOverrides: Partial<Record<keyof Env, unknown>> = {}, 
   })
   const ctx = { waitUntil() {}, passThroughOnException() {} }
   return { env, jwksCalls, call: (request) => worker.fetch(request, env, ctx) }
+}
+
+/** A harness with the server upload flag on (UPLOADS_ENABLED = "true"). */
+export function uploadHarness(envOverrides: Partial<Record<keyof Env, unknown>> = {}, deps: Partial<WorkerDeps> = {}): Harness {
+  return harness({ UPLOADS_ENABLED: 'true', ...envOverrides }, deps)
 }
 
 export interface RequestOptions {

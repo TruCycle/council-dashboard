@@ -32,11 +32,36 @@
 // - `chain <stage id>`: a stage of the bulky waste chain. `offered` is C1,
 //   `reused_or_recycled` is `handed`, `flytipping_reports` is
 //   `flytipping reports`. A council stage is not a TruCycle figure: no line.
-import { cell, EXCHANGE_CHANNELS, findRecoverableCells, OUTCOME_COUNT_IDS } from '@council/contracts'
-import type { Cell, CountId, Line, RankRow, ZoneMeasure } from '@council/contracts'
+//
+// Relations (contract 1.3, review 4 BLK-1). A reader knows these from the
+// metric dictionary, so they are lines with relation 'le' (the parts are the
+// total or less):
+// - `ward <index> handed_over <= listed` and
+//   `ward <index> recycling_point_use <= handed_over`, for each ward and for
+//   `unknown` (all four measures are by the ward of the listing);
+// - `C2 <= C1`, `C7 <= C1` and the same of the week before (stages of the
+//   listed items);
+// - the partners against `partner channels` (b2c + b2b): a partner route
+//   need not have a configured partner, so the partners add up to it or less.
+// A line whose published figures disagree is a finding of the audit too
+// (review 4 minor 1): the screen shows the load error card, never a number.
+//
+// Category groups (contract 1.4, review 5 BLK-A). The category of an item can
+// fix its material, so the outcomes table (S3) and the flows table (S5) are
+// linked. The builder works out the groups from the true data and publishes
+// them in flows.json (`category_groups`); the guard cannot see the data, so
+// it reads them. For each group and each of its `links`, two lines share a
+// sum that is published nowhere (`category group <index> <link>`):
+// - handed_over: C3 and C8 of the categories; the totals of the materials;
+// - p2p: C3 of the categories; the p2p cells of the materials;
+// - partner_channels: C8 of the categories; the b2c, b2b and recycling point
+//   cells of the materials.
+// A 1.3 file has no groups, so it has no such lines (as before).
+import { auditLines, cell, EXCHANGE_CHANNELS, OUTCOME_COUNT_IDS } from '@council/contracts'
+import type { Cell, ComparisonFigure, CountId, Line, RankRow, ZoneMeasure } from '@council/contracts'
 import type { Showcase } from './showcase'
 
-export type GuardedScreen = 'S2' | 'S3' | 'S4' | 'S5' | 'S6' | 'S7' | 'S8' | 'S16' | 'S17'
+export type GuardedScreen = 'S2' | 'S3' | 'S4' | 'S5' | 'S6' | 'S7' | 'S8' | 'S9' | 'S16' | 'S17'
 export type GuardedZoneColumn = 'listed' | 'handed_over'
 
 /** The lines of the S2 zone columns. A finding here hides that column only. */
@@ -47,8 +72,26 @@ export const ZONE_LINE_NAMES: Record<GuardedZoneColumn, readonly string[]> = {
 
 type Part = [id: string | undefined, cell: Cell]
 
-function line(name: string, parts: Part[], total: Part): Line {
-  return { name, parts: parts.map(([, c]) => c), partIds: parts.map(([id]) => id), total: total[1], totalId: total[0] }
+function line(name: string, parts: Part[], total: Part, relation: Line['relation'] = 'eq'): Line {
+  return { name, parts: parts.map(([, c]) => c), partIds: parts.map(([id]) => id), total: total[1], totalId: total[0], relation }
+}
+
+/** A ward relation line of contract 1.3: `ward <index or unknown> <part> <= <total>`. */
+const WARD_RELATION = /^ward (\d+|unknown) \w+ <= \w+$/
+
+/** One relation line for each ward and for the unknown area: part <= total, by the ward of the listing. */
+function wardRelations(data: Showcase, part: ZoneMeasure, total: ZoneMeasure): Line[] {
+  const parts = zoneParts(data, part)
+  return zoneParts(data, total).map((t, i) => {
+    const where = i < data.zones.zones.length ? String(i) : 'unknown'
+    return line(`ward ${where} ${part} <= ${total}`, [parts[i]!], t, 'le')
+  })
+}
+
+/** C2 <= C1 and C7 <= C1: stages of the listed items. */
+function stageLines(prefix: string, counts: Record<CountId, Cell>): Line[] {
+  const name = prefix === '' ? '' : `${prefix.trim()} `
+  return (['C2', 'C7'] as const).map((id) => line(`${name}${id} <= C1`, [[`${prefix}${id}`, counts[id]]], [`${prefix}C1`, counts.C1], 'le'))
 }
 
 /** A total that every line names by id. */
@@ -86,6 +129,7 @@ export function zoneLines(data: Showcase): Line[] {
     line('zones listed', zoneParts(data, 'listed'), ['C1', counts.C1]),
     line('zones handed_over', zoneParts(data, 'handed_over'), handed),
     line('handed over = C3 + C8', [['C3', counts.C3], ['C8', counts.C8]], handed),
+    ...wardRelations(data, 'handed_over', 'listed'),
   ]
 }
 
@@ -131,8 +175,8 @@ export function leaderboardLines(data: Showcase): Line[] {
     const partner = (pick: (r: RankRow) => Cell) => partners.map((r): Part => [`partner ${r.label}`, pick(r)])
     out.push(
       line('partner channels = b2c + b2b', [channel('b2c'), channel('b2b')], channels),
-      line('leaderboard partners handed_over', partner((r) => r.measures.handed_over), channels),
-      line('leaderboard partners rate numerators', partner((r) => r.handover_rate.numerator), channels),
+      line('leaderboard partners handed_over', partner((r) => r.measures.handed_over), channels, 'le'),
+      line('leaderboard partners rate numerators', partner((r) => r.handover_rate.numerator), channels, 'le'),
     )
   }
   return out
@@ -170,6 +214,7 @@ export function moreZoneLines(data: Showcase): Line[] {
       'flows channel recycling_point',
       channelCell(data, 'recycling_point'),
     ]),
+    ...wardRelations(data, 'recycling_point_use', 'handed_over'),
   ]
 }
 
@@ -216,6 +261,51 @@ export function flowLines(data: Showcase): Line[] {
   return lines
 }
 
+/**
+ * The lines of the category groups (contract 1.4, review 5 BLK-A). They are
+ * on S3 and on S5. `assertSnapshot` has checked that each category is a row
+ * of outcomes.json and each material a row of flows.json.
+ */
+export function categoryGroupLines(data: Showcase): Line[] {
+  const rowIndex = new Map(data.outcomes.rows.map((row, r) => [row.category, r]))
+  const materialRow = new Map(data.flows.by_material.map((row) => [row.material as string, row]))
+  const outcome = (category: string, id: 'C3' | 'C8'): Part => {
+    const r = rowIndex.get(category)
+    const row = r === undefined ? undefined : data.outcomes.rows[r]
+    return [r === undefined ? undefined : `outcomes ${r} ${id}`, row ? row.outcomes[id] : cell.noFigure()]
+  }
+  const flow = (material: string, ch: string): Part => {
+    const row = materialRow.get(material)
+    const found = row ? EXCHANGE_CHANNELS.find((c) => c === ch) : undefined
+    return [row ? `flows ${material} ${ch}` : undefined, row && found ? row.by_channel[found] : cell.noFigure()]
+  }
+  const total = (material: string): Part => {
+    const row = materialRow.get(material)
+    return [row ? `flows material ${material}` : undefined, row ? row.total : cell.noFigure()]
+  }
+  const lines: Line[] = []
+  ;(data.flows.category_groups ?? []).forEach((group, i) => {
+    for (const link of group.links) {
+      const sum: Part = [`category group ${i} ${link}`, cell.noFigure()]
+      let categories: Part[]
+      let materials: Part[]
+      if (link === 'p2p') {
+        categories = group.categories.map((c) => outcome(c, 'C3'))
+        materials = group.materials.map((m) => flow(m, 'p2p'))
+      } else if (link === 'partner_channels') {
+        categories = group.categories.map((c) => outcome(c, 'C8'))
+        materials = group.materials.flatMap((m) => [flow(m, 'b2c'), flow(m, 'b2b'), flow(m, 'recycling_point')])
+      } else {
+        categories = group.categories.flatMap((c) => [outcome(c, 'C3'), outcome(c, 'C8')])
+        materials = group.materials.map(total)
+      }
+      lines.push(line(`category group ${i} ${link}: categories`, categories, sum))
+      lines.push(line(`category group ${i} ${link}: materials`, materials, sum))
+    }
+  })
+  return lines
+}
+
 /** The lines of S8: the TruCycle reports of each ward and of "Area not known" against the reports of the week. */
 export function flytippingLines(data: Showcase): Line[] {
   const index = new Map(data.zones.zones.map((z, i) => [z.zone_code, i]))
@@ -244,11 +334,58 @@ export function chainLines(data: Showcase): Line[] {
   })
 }
 
+/** The four listing weeks that end with the week of the snapshot, oldest first. Date arithmetic only. */
+function fourWeeks(data: Showcase): string[] {
+  const out = [data.manifest.week_start]
+  while (out.length < 4) out.unshift(weekBefore(out[0]!))
+  return out
+}
+
+/**
+ * The lines of S9 (review 4 minor 2). The TruCycle cell of each comparison
+ * has the id `comparison <label>` and is linked by its `figure` (contract
+ * 1.3) to the same figure of the other files:
+ * - `listed`, `handed_over`, `flytipping_reports`: the figure of the week
+ *   (`C1`, `handed`, `flytipping reports`);
+ * - `..._4_weeks`: the sum of the four weeks. Listed: `C1`, `previous C1`
+ *   and `C1 week <date>` (published nowhere). Handed over: `flows week
+ *   <date>` of the frequency. Fly-tipping: the trend (`flytipping reports`
+ *   for the week of the snapshot, `flytipping week <date>` before it).
+ * A comparison with no TruCycle figure has no line. A TruCycle cell with no
+ * `figure` is refused by `assertSnapshot`.
+ */
+export function comparisonLines(data: Showcase): Line[] {
+  const W = data.manifest.week_start
+  const prev = weekBefore(W)
+  type Weekly = Exclude<ComparisonFigure, `${string}_4_weeks`>
+  const weeklyParts: Record<Weekly, (week: string) => Part> = {
+    listed: (w) => (w === W ? ['C1', data.overview.counts.C1] : w === prev && data.overview.previous_week ? ['previous C1', data.overview.previous_week.C1] : [`C1 week ${w}`, cell.noFigure()]),
+    handed_over: (w) => (w === W ? ['handed', cell.noFigure()] : [`flows week ${w}`, data.flows.frequency.find((f) => f.week_start === w)?.exchanges ?? cell.noFigure()]),
+    flytipping_reports: (w) =>
+      w === W ? [FLYTIPPING_WEEK, flytippingWeekCell(data)] : [`flytipping week ${w}`, data.flytipping.trend.find((t) => t.week_start === w)?.reports ?? cell.noFigure()],
+  }
+  // A fixed call, not `map[key](...)`: the R-23 check refuses a member called by a name that is not fixed.
+  const weekly = (figure: Weekly, week: string): Part => {
+    const partOf = weeklyParts[figure]
+    return partOf(week)
+  }
+  return data.councilData.comparisons.flatMap((c) => {
+    if (c.trucycle.state === 'no_figure' || c.figure === undefined) return []
+    const own: Part = [`comparison ${c.label}`, c.trucycle]
+    const name = `comparison ${c.label}`
+    if (!c.figure.endsWith('_4_weeks')) return [line(name, [own], weekly(c.figure as Weekly, W))]
+    const base = c.figure.replace(/_4_weeks$/, '') as Weekly
+    // The week of the snapshot of handovers is `flows week <date>` too (its line links it to `handed`).
+    const part = (w: string): Part => (base === 'handed_over' ? [`flows week ${w}`, data.flows.frequency.find((f) => f.week_start === w)?.exchanges ?? cell.noFigure()] : weekly(base, w))
+    return [line(name, fourWeeks(data).map(part), own)]
+  })
+}
+
 /** The lines that each guarded screen shows. A line can be on more than one screen. */
 export function screenLines(data: Showcase): Record<GuardedScreen, Line[]> {
   const { counts, previous_week } = data.overview
-  const overview = countLine('overview outcomes', '', counts)
-  const previous = previous_week ? [countLine('overview previous week', 'previous ', previous_week)] : []
+  const overview = [countLine('overview outcomes', '', counts), ...stageLines('', counts)]
+  const previous = previous_week ? [countLine('overview previous week', 'previous ', previous_week), ...stageLines('previous ', previous_week)] : []
 
   // S3: rows against "listed", columns against the totals row. The totals row
   // has the ids of the overview. C4 + C5 of a row is its not-captured residual.
@@ -270,17 +407,19 @@ export function screenLines(data: Showcase): Record<GuardedScreen, Line[]> {
   )
 
   const zones = [...zoneLines(data), ...moreZoneLines(data)]
+  const groups = categoryGroupLines(data)
   return {
-    S2: [overview, ...zoneLines(data)],
-    S3: [overview, ...outcomes],
-    S4: [overview, ...previous, ...funnel],
+    S2: [...overview, ...zoneLines(data)],
+    S3: [...overview, ...outcomes, ...groups],
+    S4: [...overview, ...previous, ...funnel],
     // S17 shows the ranked wards: the ward lines of S2 are its lines too.
     S17: [...zoneLines(data), ...leaderboardLines(data)],
-    S5: flowLines(data),
-    S6: [overview],
+    S5: [...flowLines(data), ...groups],
+    S6: overview,
     S7: zones,
     S8: [...flytippingLines(data), ...zones.filter((l) => l.name === 'zones flytipping_reports')],
     S16: chainLines(data),
+    S9: comparisonLines(data),
   }
 }
 
@@ -291,9 +430,25 @@ export function allScreenLines(data: Showcase): Line[] {
   return [...byName.values()]
 }
 
-/** The names of the lines that give away a hidden figure, from the audit of every screen together. */
+/**
+ * The names of the lines that reveal a hidden figure, or whose published
+ * figures disagree, from the audit of every screen together.
+ *
+ * A ward relation line is left out for a hidden ward figure that the audit
+ * can bound (pinned or below k): that figure is a part of the line of its
+ * measure (`zones <measure>`), which is in the set, so S2 hides that column
+ * and every screen that shows the measure stops. A relation line that
+ * disagrees (`inconsistent`) is in the set: the file is wrong.
+ */
 export function unsafeLineNames(data: Showcase): Set<string> {
-  return new Set(findRecoverableCells(allScreenLines(data)))
+  const out = new Set<string>()
+  for (const f of auditLines(allScreenLines(data))) {
+    for (const name of f.lines) {
+      if (f.reason !== 'inconsistent' && f.id.startsWith('zone ') && WARD_RELATION.test(name)) continue
+      out.add(name)
+    }
+  }
+  return out
 }
 
 /** The zone columns of S2 whose figures must not be shown. */

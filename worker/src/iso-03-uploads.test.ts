@@ -1,7 +1,9 @@
 // ISO-03: uploads are stored under the token council only, and bad files are refused.
+// The route is off by default (review 4 SF-1, server flag UPLOADS_ENABLED):
+// these tests turn it on with uploadHarness. upload-flag.test.ts tests "off".
 import { UPLOAD_DATASETS, UPLOAD_MAX_BYTES, UPLOAD_MAX_ROWS, UPLOAD_TEMPLATES } from '@council/contracts'
 import { describe, expect, it } from 'vitest'
-import { BULKY_HEADER, GOOD_CSV, ORIGIN, harness, req, tokenFor, uploadRequest } from './test/helpers'
+import { BULKY_HEADER, GOOD_CSV, ORIGIN, req, tokenFor, uploadHarness as harness, uploadRequest } from './test/helpers'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
@@ -16,7 +18,7 @@ describe('ISO-03 uploads', () => {
     expect(body.upload_id).toMatch(UUID)
     expect(h.env.UPLOADS.puts).toHaveLength(1)
     const put = h.env.UPLOADS.puts[0]!
-    expect(put.key).toBe(`uploads/council-a/quarantine/${body.upload_id}.csv`)
+    expect(put.key).toBe(`uploads/council-a/quarantine/${new Date().toISOString().slice(0, 10)}/${body.upload_id}.csv`)
     expect(new TextDecoder().decode(put.bytes)).toBe(GOOD_CSV)
     const meta = (put.options as { customMetadata: Record<string, string> }).customMetadata
     expect(meta.dataset).toBe('bulky_waste_collections')
@@ -37,7 +39,7 @@ describe('ISO-03 uploads', () => {
   it('accepts every dataset with its own template', async () => {
     for (const dataset of UPLOAD_DATASETS) {
       const h = harness()
-      const csv = `${UPLOAD_TEMPLATES[dataset].join(',')}\n2026-11-30,2026-12-06,x1,1,2\n`
+      const csv = `${UPLOAD_TEMPLATES[dataset].join(',')}\n2026-11-30,2026-12-06,a-w01,1,2\n`
       const res = await h.call(uploadRequest(await tokenFor('council-a'), csv, { dataset }))
       expect(res.status, dataset).toBe(202)
     }
@@ -46,10 +48,12 @@ describe('ISO-03 uploads', () => {
   it('a council named in the form, path, query, header or file is ignored', async () => {
     const h = harness()
     const token = await tokenFor('council-a')
-    const csv = `${BULKY_HEADER}\r\n2026-11-30,2026-12-06,council-b,12,30\r\n`
+    // The file names council-b in a text cell (the site column: a zone code
+    // must be a ward of the token council, see upload-flag.test.ts).
+    const csv = `${UPLOAD_TEMPLATES.reuse_shop_tonnage.join(',')}\r\n2026-11-30,2026-12-06,council-b,12,30\r\n`
     const res = await h.call(
       uploadRequest(token, csv, {
-        path: '/upload/bulky_waste_collections?council_id=council-b',
+        path: '/upload/reuse_shop_tonnage?council_id=council-b',
         headers: { 'X-Council': 'council-b', 'X-Council-Id': 'council-b' },
       }),
     )
@@ -65,7 +69,8 @@ describe('ISO-03 uploads', () => {
 
   it('a council-b token stores under council-b (the token decides)', async () => {
     const h = harness()
-    await h.call(uploadRequest(await tokenFor('council-b'), GOOD_CSV))
+    // b-w01 is a ward of council-b (a zone code must be a ward of the token council).
+    await h.call(uploadRequest(await tokenFor('council-b'), GOOD_CSV.replace('a-w01', 'b-w01').replace('a-w02', 'b-w02')))
     expect(h.env.UPLOADS.puts[0]!.key.startsWith('uploads/council-b/quarantine/')).toBe(true)
   })
 
@@ -147,14 +152,15 @@ describe('ISO-03 uploads', () => {
     })
   }
 
-  it('the same-origin rule also accepts an equal Origin without Sec-Fetch-Site', async () => {
+  it('an equal Origin without Sec-Fetch-Site is refused (review 4 SF-1: Origin alone is not enough)', async () => {
     const h = harness()
     const r = uploadRequest(await tokenFor('council-a'), GOOD_CSV)
     const headers = new Headers(r.headers)
     headers.delete('sec-fetch-site')
     headers.set('origin', ORIGIN)
     const res = await h.call(new Request(r.url, { method: 'POST', headers, body: GOOD_CSV }))
-    expect(res.status).toBe(202)
+    expect(res.status).toBe(403)
+    expect(h.env.UPLOADS.puts).toEqual([])
   })
 
   it('a refused upload without a token is 401 and nothing is stored', async () => {

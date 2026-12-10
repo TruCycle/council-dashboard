@@ -17,12 +17,16 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-/** One ward is suppressed and every other ward is exact, against the exact council count. */
+/**
+ * One ward is suppressed and every other ward is exact, against the exact
+ * council count. The unknown area listed 9 (it handed over some items, and
+ * contract 1.3 knows handed over <= listed), so ward 7 is 53.
+ */
 function unsafeListed(): Showcase {
   const data = structuredClone(standin)
   data.zones.zones.forEach((z) => (z.measures.listed = cell.value(50)))
   ;(data.zones.zones[7] as Showcase['zones']['zones'][number]).measures.listed = cell.suppressed()
-  data.zones.unknown_area.listed = cell.zero()
+  data.zones.unknown_area.listed = cell.value(9)
   return data
 }
 
@@ -66,8 +70,10 @@ describe('S2 zone table guard', () => {
   it('hides both columns when both are unsafe', async () => {
     const data = unsafeListed()
     // 8 wards of 15 and a hidden unknown area against C3 + C8 = 143: the unknown area is 23.
+    // It listed 29, so the handovers agree with it (ward 7 is then 33).
     data.zones.zones.forEach((z) => (z.measures.handed_over = cell.value(15)))
     data.zones.unknown_area.handed_over = cell.suppressed()
+    data.zones.unknown_area.listed = cell.value(29)
     const card = await zoneCard(data)
     const table = within(card).getByRole('table', { name: 'By zone' })
     expect(table.querySelector('tbody [data-state]')).toBeNull()
@@ -78,6 +84,9 @@ describe('S2 zone table guard', () => {
     const data = structuredClone(standin)
     data.zones.zones.forEach((z) => (z.measures.handed_over = cell.value(15)))
     data.zones.unknown_area.handed_over = cell.suppressed()
+    // The unknown area listed 29: its 23 handovers agree with it (contract 1.3).
+    ;(data.zones.zones[0] as Showcase['zones']['zones'][number]).measures.listed = cell.value(58)
+    data.zones.unknown_area.listed = cell.value(29)
     const card = await zoneCard(data)
     expect(within(card).getByText('Some figures are hidden on this view')).toBeTruthy()
     const table = within(card).getByRole('table', { name: 'By zone' })

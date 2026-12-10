@@ -17,9 +17,25 @@ export interface PutOptions {
   customMetadata?: Record<string, string>
 }
 
-/** Write side of an R2-style bucket. Only `put` is used: no list, no delete. */
+export interface ListOptions {
+  prefix: string
+  limit: number
+}
+
+/** R2 `list` result subset. */
+export interface ListResult {
+  objects: { key: string }[]
+  truncated: boolean
+}
+
+/**
+ * The upload bucket (R2-style). `put` stores a file in quarantine. `list` is
+ * used only to count the files of one council and one day (the daily limit).
+ * No get, no delete.
+ */
 export interface UploadStore {
   put(key: string, value: Uint8Array, options?: PutOptions): Promise<unknown>
+  list(options: ListOptions): Promise<ListResult>
 }
 
 /** The static assets binding (`[assets] binding = "ASSETS"`). */
@@ -32,7 +48,7 @@ export interface Env {
   ACCESS_TEAM_DOMAIN?: unknown
   ACCESS_AUD?: unknown
   ALLOWED_COUNCILS?: unknown
-  /** Server capability: only the exact string 'true' enables uploads. */
+  /** The server upload flag. Uploads are on only for the exact string "true". */
   UPLOADS_ENABLED?: unknown
   SNAPSHOTS?: unknown
   UPLOADS?: unknown

@@ -60,21 +60,30 @@ describe('zone guard (S2)', () => {
 
   it('finds the Listed column when one ward is suppressed against the exact council count', () => {
     const data = changed((d) => {
+      // 7 wards of 50 and the unknown area of 9: ward 0 is 53 (it handed over 31).
       d.zones.zones.forEach((z) => (z.measures.listed = cell.value(50)))
       ;(d.zones.zones[0] as Zone).measures.listed = cell.suppressed()
-      d.zones.unknown_area.listed = cell.zero()
+      d.zones.unknown_area.listed = cell.value(9)
     })
     expect([...unsafeZoneColumns(data)]).toEqual(['listed'])
     expect(screenIsUnsafe(data, 'S2')).toBe(false)
   })
 
   it('finds the Listed column when two hidden wards have a small sum (the 1.1 leak)', () => {
-    // 412 = 7 shown wards + 2 hidden wards + the unknown area: the hidden pair is 4.
+    // 412 = 6 shown wards + 2 hidden wards + the unknown area: the hidden pair is 4.
+    // Wards 0 and 1 handed over nothing (contract 1.3: handed over <= listed).
     const data = changed((d) => {
       d.zones.zones.forEach((z) => (z.measures.listed = cell.value(58)))
       ;(d.zones.zones[0] as Zone).measures.listed = cell.suppressed()
       ;(d.zones.zones[1] as Zone).measures.listed = cell.suppressed()
       d.zones.unknown_area.listed = cell.value(60)
+      ;(d.zones.zones[0] as Zone).measures.handed_over = cell.zero()
+      ;(d.zones.zones[1] as Zone).measures.handed_over = cell.zero()
+      ;(d.zones.zones[0] as Zone).measures.recycling_point_use = cell.zero()
+      ;(d.zones.zones[1] as Zone).measures.recycling_point_use = cell.zero()
+      ;(d.zones.zones[2] as Zone).measures.handed_over = cell.value(22 + 30)
+      ;(d.zones.zones[3] as Zone).measures.handed_over = cell.value(18 + 25)
+      ;(d.zones.zones[2] as Zone).measures.recycling_point_use = cell.value(5 + 6 + 5)
     })
     const finding = auditLines(zoneLines(data)).map((f) => [f.id, f.reason])
     expect(finding).toEqual([
@@ -86,9 +95,12 @@ describe('zone guard (S2)', () => {
 
   it('finds the Handed over column against C3 + C8, with no figure for the sum', () => {
     // 8 wards of 15 and a hidden unknown area against C3 + C8 = 97 + 46.
+    // The unknown area listed 29, so its 23 handovers agree with it.
     const data = changed((d) => {
       d.zones.zones.forEach((z) => (z.measures.handed_over = cell.value(15)))
       d.zones.unknown_area.handed_over = cell.suppressed()
+      ;(d.zones.zones[0] as Zone).measures.listed = cell.value(58)
+      d.zones.unknown_area.listed = cell.value(29)
     })
     expect(auditLines(zoneLines(data)).map((f) => [f.id, f.reason, f.lower])).toEqual([['zone unknown handed_over', 'pinned', 23]])
     expect([...unsafeZoneColumns(data)]).toEqual(['handed_over'])

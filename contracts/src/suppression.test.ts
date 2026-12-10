@@ -49,8 +49,8 @@ function count(next: () => number): number {
 }
 
 describe('contract version', () => {
-  it('is 1.2.0', () => {
-    expect(CONTRACT_VERSION).toBe('1.2.0')
+  it('is 1.3.0 (1.2 suppression with inequality lines)', () => {
+    expect(CONTRACT_VERSION).toBe('1.4.0')
   })
 })
 

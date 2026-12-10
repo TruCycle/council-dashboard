@@ -1,7 +1,7 @@
 // ISO-06: the Worker serves stored files as they are. No query, filter or sum.
 import { SNAPSHOT_FILES } from '@council/contracts'
 import { describe, expect, it } from 'vitest'
-import { SNAPSHOT_ID, harness, req, tokenFor } from './test/helpers'
+import { SNAPSHOT_ID, harness, req, tokenFor, uploadHarness } from './test/helpers'
 
 const QUERIES = [
   '',
@@ -77,9 +77,13 @@ describe('ISO-06 origin and differencing', () => {
     expect(h.env.SNAPSHOTS.gets.every((k) => k.startsWith('snapshots/council-a/'))).toBe(true)
   })
 
-  it('OPTIONS (CORS preflight) → 405 without CORS headers', async () => {
-    const h = harness()
-    for (const path of ['/', '/data/index.json', '/upload/bulky_waste_collections']) {
+  it('OPTIONS (CORS preflight) → 405 without CORS headers (also /upload, flag on or off)', async () => {
+    for (const [h, path, status] of [
+      [harness(), '/', 405],
+      [harness(), '/data/index.json', 405],
+      [uploadHarness(), '/upload/bulky_waste_collections', 405],
+      [harness(), '/upload/bulky_waste_collections', 405],
+    ] as const) {
       const res = await h.call(
         req(path, {
           method: 'OPTIONS',
@@ -90,7 +94,7 @@ describe('ISO-06 origin and differencing', () => {
           },
         }),
       )
-      expect(res.status).toBe(405)
+      expect(res.status, path).toBe(status)
       for (const [name] of res.headers) expect(name.toLowerCase().startsWith('access-control-')).toBe(false)
     }
   })

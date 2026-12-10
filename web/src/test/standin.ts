@@ -139,6 +139,8 @@ export const standin: Showcase = {
     ],
     by_material: [],
     frequency: [],
+    // Contract 1.4: no material rows, so no category group.
+    category_groups: [],
   },
   zones: {
     layer: 'ward',

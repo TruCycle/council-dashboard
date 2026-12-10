@@ -1,9 +1,10 @@
 import { UPLOAD_DATASET_LABELS, UPLOAD_DATASETS, UPLOAD_MAX_ROWS, UPLOAD_TEMPLATES, cell } from '@council/contracts'
 import type { Cell, CouncilFigure, UploadRecord } from '@council/contracts'
+import { screenIsUnsafe } from '../data/guards'
 import type { Showcase } from '../data/source'
 import { UPLOADS_ENABLED } from '../flags'
 import { formatDateTime } from '../lib/format'
-import { Badge, CAPTION, Card, DataTable, SourceBadge, StateCell, TEXT_LINK, type BadgeTone, type Column } from '../parts'
+import { Badge, CAPTION, Card, DataTable, LoadErrorCard, SourceBadge, StateCell, TEXT_LINK, type BadgeTone, type Column } from '../parts'
 import { UploadForm } from '../parts/UploadForm'
 import { Screen } from './Screen'
 
@@ -15,7 +16,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 /** A calendar date ("2026-11-01") as "1 Nov 2026". */
 function formatDate(date: string): string {
   const [y, m, d] = date.split('-')
-  return `${Number(d)} ${MONTHS[Number(m) - 1] ?? ''} ${y}`
+  const month = Number(m) - 1
+  return `${Number(d)} ${MONTHS[month] ?? ''} ${y}`
 }
 
 export function roleLabel(role: string): string {
@@ -160,7 +162,10 @@ function Body({ data }: { data: Showcase }) {
 export function S09CouncilData() {
   return (
     <Screen title="Council data" lead="Figures that your council uploaded, where they come from, and TruCycle figures beside them.">
-      {(data) => <Body data={data} />}
+      {(data, retry) =>
+        // The TruCycle cells of the comparisons go through the screen guard (review 4 minor 2).
+        screenIsUnsafe(data, 'S9') ? <LoadErrorCard onRetry={retry} reference={data.manifest.snapshot_id} /> : <Body data={data} />
+      }
     </Screen>
   )
 }

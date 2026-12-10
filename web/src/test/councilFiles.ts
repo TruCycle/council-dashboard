@@ -25,10 +25,12 @@ export function withCouncilFiles(): Showcase {
     comparisons: [
       {
         label: 'Bulky waste collections booked',
-        trucycle: cell.value(120),
+        // Contract 1.3: the four weeks of C1 (412 + 389 + two weeks that the stand-in does not publish).
+        trucycle: cell.value(1200),
         council: { label: 'Bulky waste collections booked', value: 2310, unit: 'bookings', source: 'council_upload', upload_id: 'upl-t-0002', version: 2 },
+        figure: 'listed_4_weeks',
       },
-      { label: 'Items listed', trucycle: cell.suppressed(), council: null },
+      { label: 'Items handed over', trucycle: cell.suppressed(), council: null, figure: 'handed_over_4_weeks' },
     ],
   }
   data.exports = {

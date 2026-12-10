@@ -22,5 +22,10 @@ export async function handleData(url: URL, tenant: Tenant, snapshots: SnapshotSt
     'Content-Type': isBoundary ? 'application/geo+json; charset=utf-8' : 'application/json; charset=utf-8',
   }
   if (typeof object.size === 'number') headers['Content-Length'] = String(object.size)
+  // Review 4 minor 4: the role of the verified token, on the index only. The
+  // web app asks for operations.json only when this says "staff", so an
+  // officer screen makes no request that ends in a 404. It is a hint and gives
+  // no data: the staff-only check above still decides each request.
+  if (target.kind === 'index') headers['X-Council-Role'] = tenant.role
   return new Response(object.body, { status: 200, headers })
 }

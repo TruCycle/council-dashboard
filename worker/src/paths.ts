@@ -1,5 +1,5 @@
 // Path rules. The path never names a council: the council comes from the token.
-import { SNAPSHOT_FILES, snapshotIndexPath, snapshotPath, type SnapshotFile } from '@council/contracts'
+import { SNAPSHOT_FILES, UPLOAD_DATASETS, snapshotIndexPath, snapshotPath, type SnapshotFile } from '@council/contracts'
 import { isSafeId } from './config'
 
 export const BOUNDARY_FILE = 'boundary.geojson'
@@ -66,17 +66,42 @@ export function dataKey(council: string, target: DataTarget): string {
 }
 
 /**
+ * The header-only CSV templates of the S9 screen (`web/public/templates/`).
+ * These exact paths are the only CSV files that ASSETS may serve.
+ */
+const TEMPLATE_PATHS: ReadonlySet<string> = new Set(UPLOAD_DATASETS.map((dataset) => `/templates/${dataset}.csv`))
+
+/** True for exactly `/templates/<upload dataset>.csv`. */
+export function isTemplatePath(pathname: string): boolean {
+  return TEMPLATE_PATHS.has(pathname)
+}
+
+/**
  * True when a path may be sent to ASSETS: the app shell, its static files and
- * client routes. Never `/data`, never a JSON or GeoJSON file (the build puts a
- * local preview of the data in `web/dist/data/`), never a hidden file, a source
- * map, an encoded character or an odd segment.
+ * client routes, and the CSV templates (exact allow-list). Never `/data`,
+ * never a JSON or GeoJSON file (the build puts a local preview of the data in
+ * `web/dist/data/`), never another CSV file, a hidden file, a source map, an
+ * encoded character or an odd segment.
  */
 export function isServableAppPath(pathname: string): boolean {
+  if (isTemplatePath(pathname)) return true
   if (pathname.length > MAX_PATH_LENGTH || isDataFamily(pathname)) return false
   if (!/^\/[A-Za-z0-9._~/-]*$/.test(pathname)) return false
   if (pathname.includes('//')) return false
   for (const segment of pathname.slice(1).split('/')) {
     if (segment.startsWith('.') || segment.endsWith('.')) return false
   }
-  return !/\.(json|geojson|map|csv)$/i.test(pathname)
+  // Trailing slashes do not hide a refused extension (review 5 m-B).
+  return !/\.(json|geojson|map|csv)\/*$/i.test(pathname)
+}
+
+/**
+ * The path of a request URL exactly as it was sent, before the URL parser
+ * resolves dot segments (`/x/../`, `%2e`) or turns `\` into `/`. Null when the
+ * text is not an absolute URL.
+ */
+export function rawPathname(requestUrl: string): string | null {
+  const match = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^/?#\\]*([^?#]*)/.exec(requestUrl)
+  if (!match) return null
+  return match[1] === '' ? '/' : match[1]!
 }

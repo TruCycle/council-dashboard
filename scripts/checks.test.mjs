@@ -3,11 +3,13 @@ import { test } from 'node:test'
 import { findBundleProblems, namesOfOtherCouncils } from './check-bundle.mjs'
 import { findDeployProblems } from './check-deploy.mjs'
 import { checkCss, findBadColours, findSourceProblems } from './check-palette.mjs'
-import { LABEL_WORD_ALLOWED, checkDirs, findDataCallProblems, findDataFileProblems, findR23Problems, findUploadModuleProblems } from './check-r23.mjs'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { readLines } from './lib.mjs'
+import { LABEL_WORD_ALLOWED, WEB_EXTENSIONS, checkDirs, findDataCallProblems, findDataFileProblems, findFileProblems, findR23Problems, findUploadModuleProblems, isTestFile } from './check-r23.mjs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { listWebSources, readLines } from './lib.mjs'
+import { collectConstants, findParsedProblems } from './r23-ast.mjs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 test('source reader: CRLF comments have the same R-23 result as LF comments', () => {
   const dir = mkdtempSync(join(tmpdir(), 'r23-crlf-'))
@@ -475,6 +477,97 @@ test('deploy: a data folder, a JSON or GeoJSON file, or no build fails', () => {
   assert.deepEqual(findDeployProblems(join(tmpdir(), 'no-such-deploy-dir-7731')), ['no index.html: run npm run build:deploy first'])
 })
 
+// --- Review round 4, SF-2: the R-23 check reads the parsed code -------------
+
+const S11 = 'web/src/screens/S11Definitions.tsx'
+const S09 = 'web/src/screens/S09CouncilData.tsx'
+const BOUNDARY = 'web/src/data/boundary.ts'
+
+/** The problems of one file, or of one snippet as a file. */
+function fileProblems(file, text) {
+  return findFileProblems(file, text)
+}
+
+/** Each case is a bypass that the review found: [file, text]. All must fail. */
+const SF2_BYPASSES = [
+  // (a) sendBeacon by a computed name, from a screen file.
+  [S11, "const nav = navigator as unknown as Record<string, (u: string, b: Blob) => boolean>\nexport function go(blob: Blob) {\n  nav['send' + 'Beacon']!('/upl' + 'oad/bulky_waste_collections', blob)\n}\n"],
+  [S11, "export const go = (u: string, b: Blob) => (navigator as any)['send' + 'Beacon'](u, b)\n"],
+  // (b) a form made in code, with joined names.
+  [S11, "const d = document as any\nexport const f = d['create' + 'Element']('fo' + 'rm')\n"],
+  [S11, "export function go(f: HTMLElement, u: string) {\n  f.setAttribute('act' + 'ion', u)\n}\n"],
+  [S11, "export function go(f: HTMLElement) {\n  f.setAttribute('meth' + 'od', 'post')\n}\n"],
+  [S11, "export function go(f: any) {\n  f['requ' + 'estSubmit']()\n}\n"],
+  [S11, "const k = 'requ' + 'estSubmit'\nexport function go(f: any) {\n  f[k]()\n}\n"],
+  // (c) a fetch init whose method and body keys are split over lines.
+  [BOUNDARY, 'export async function sendRows(path: string, verb: string, payload: string): Promise<void> {\n  await fetch(path, {\n    method\n      : verb,\n    body\n      : payload,\n  })\n}\n'],
+  [BOUNDARY, "export async function go(u: string, x: string) {\n  await fetch(u, { cache: 'no-store', keepalive: true, priority: 'high', mode: 'no-cors', referrerPolicy: 'unsafe-url', integrity: x, duplex: 'half', headers: { 'X-HTTP-Method-Override': 'POST' } })\n}\n"],
+  [BOUNDARY, "export async function go(u: string) {\n  await fetch(u + '?_method=DELETE')\n}\n"],
+  // Requests made by JSX elements.
+  [S11, "export const A = ({ v }: { v: string }) => <img src={'ht' + 'tps:/' + '/x.example/p?q=' + v} alt=\"\" />\n"],
+  [S11, 'export const A = ({ u }: { u: string }) => <iframe src={u} />\n'],
+  [S11, 'export const A = ({ u }: { u: string }) => <link rel="prefetch" href={u} />\n'],
+  [S11, 'export const A = ({ u }: { u: string }) => <object data={u} />\n'],
+  [S11, 'export const A = ({ u }: { u: string }) => <embed src={u} />\n'],
+  [S11, 'export const A = ({ u }: { u: string }) => <script src={u} />\n'],
+  [S11, 'export const A = ({ u }: { u: string }) => <a href={u} download>Get</a>\n'],
+  [S11, 'export const A = ({ save }: { save: () => void }) => <div contentEditable onInput={save} />\n'],
+  // Navigation that carries data, workers and sockets.
+  [S11, "export const go = (q: string) => location.assign('/upload/x?' + q)\n"],
+  [S11, "export const go = (q: string) => { location.href = '/x?' + q }\n"],
+  [S11, "export const go = (q: string) => location.replace('/x?' + q)\n"],
+  [S11, "export const go = (d: string) => window.open('/x?' + d)\n"],
+  [S11, "export const w = new Worker(new URL('./w.ts', import.meta.url))\n"],
+  [S11, 'export const go = (u: string) => new SharedWorker(u)\n'],
+  [S11, "export const go = () => navigator.serviceWorker.register('/sw.js')\n"],
+  [S11, 'export const go = (u: string) => new WebSocket(u)\n'],
+  [S11, 'export const go = (u: string) => new EventSource(u)\n'],
+  [S11, 'export const go = () => new XMLHttpRequest()\n'],
+  [S11, "export const go = (u: string) => import(u)\n"],
+  [S11, "export const go = () => import('https://cdn.example.org/x.js')\n"],
+  // A second caller of sendUpload, and an upload form that is not behind the flag.
+  [S11, "import { sendUpload } from '../data/upload'\nexport const go = () => sendUpload('x' as never, new ArrayBuffer(0))\n"],
+  [S11, "import * as up from '../data/upload'\nexport const go = () => up.sendUpload('x' as never, new ArrayBuffer(0))\n"],
+  ['web/src/parts/index.ts', "export { sendUpload } from '../data/upload'\n"],
+  [S09, "import { UploadForm } from '../parts/UploadForm'\nexport const A = () => <div><UploadForm /></div>\n"],
+  [S09, "import { UploadForm } from '../parts/UploadForm'\nconst UPLOADS_ENABLED = true\nexport const A = () => <div>{UPLOADS_ENABLED ? <UploadForm /> : null}</div>\n"],
+  [S09, "import { UploadForm } from '../parts/UploadForm'\nconst Form = UploadForm\nexport const A = () => <Form />\n"],
+  // Item action labels.
+  ...['Hand over', 'Give away', 'Hide item', 'Archive listing', 'Mark collected', 'Approve listing', 'Cancel listing', 'Edit item', 'Delete item', 'Relist', 'Withdraw listing', 'Confirm collection', 'Unpublish'].map((label) => [S11, `export const A = () => <button type="button">${label}</button>\n`]),
+  [S11, 'export const A = () => <button type="button" aria-label="Hand over">x</button>\n'],
+  [S11, "export const A = () => <Button>{'Give away'}</Button>\n"],
+  ...['List item', 'Claim', 'Collect', 'Reserve item', 'Book collection', 'Mark as collected', 'Edit listing'].map((label) => [S11, `export const A = () => <button type="button">${label}</button>\n`]),
+  // A member called by a name that the check cannot read.
+  [S11, 'export function go(e: any, k: string) {\n  e.target.form[k]()\n}\n'],
+  // A CSS address built at run time (a GET to any host).
+  [S11, 'export const A = ({ u }: { u: string }) => <div style={{ backgroundImage: `url(${u})` }} />\n'],
+  [S11, "export const A = ({ u }: { u: string }) => <div style={{ background: 'url(' + u + ')' }} />\n"],
+]
+
+test('r23 (SF-2): each bypass of review 4 fails', () => {
+  for (const [file, text] of SF2_BYPASSES) assert.notDeepEqual(fileProblems(file, text), [], `${file}: ${text}`)
+})
+
+test('r23 (SF-2): the allowed patterns of the web app pass', () => {
+  const allowed = [
+    [DATA, "function dataUrl(path: string): string {\n  return `${import.meta.env.BASE_URL}data/${path}`\n}\nexport async function readJson(path: string, signal?: AbortSignal): Promise<unknown> {\n  const response = await fetch(dataUrl(path), {\n    credentials: 'same-origin',\n    cache: 'no-store',\n    headers: { accept: 'application/json' },\n    signal,\n  })\n  return response.json()\n}\n"],
+    ['web/src/screens/S10Exports.tsx', "export function saveText(text: string, name: string): void {\n  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }))\n  const link = document.createElement('a')\n  link.href = url\n  link.download = name\n  document.body.append(link)\n  link.click()\n  link.remove()\n}\n"],
+    [S11, "export const A = ({ id }: { id: string }) => <a href={`#${id}`}>Skip to main content</a>\n"],
+    [S11, 'export const A = () => <button type="button" aria-pressed={true}>Show the table</button>\n'],
+    [S11, "import logoSrc from '../assets/logo.svg'\nexport const A = () => <img src={logoSrc} alt=\"\" />\n"],
+    [S11, "export function A() {\n  document.title = 'Definitions'\n  return document.getElementById('x')\n}\n"],
+    [S09, "import { UPLOADS_ENABLED } from '../flags'\nimport { UploadForm } from '../parts/UploadForm'\nexport const A = () => <div>{UPLOADS_ENABLED ? <UploadForm /> : null}</div>\n"],
+    [S09, "export const A = () => { const base = import.meta.env.BASE_URL; return <a href={`${base}templates/a.csv`} download>Template</a> }\n"],
+    [S11, "export const A = () => <p>Handed over (recorded). Items listed in the week.</p>\n"],
+  ]
+  for (const [file, text] of allowed) assert.deepEqual(fileProblems(file, text), [], `${file}: ${text}`)
+})
+
+test('r23 (SF-2): the web app of this repo passes the whole check', () => {
+  const web = fileURLToPath(new URL('../web', import.meta.url))
+  assert.deepEqual(checkDirs([web]).problems, [])
+})
+
 test('r23 (Review 4): CRLF line endings strip comments cleanly', () => {
   const dir = mkdtempSync(join(tmpdir(), 'crlf-'))
   const file = join(dir, 'sample.ts')
@@ -486,4 +579,247 @@ test('r23 (Review 4): CRLF line endings strip comments cleanly', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('r23 (SF-2): CRLF files and Windows paths give the same result as LF and POSIX', () => {
+  const crlf = (t) => t.replaceAll('\n', '\r\n')
+  const win = (f) => `C:\\repo\\${f.replaceAll('/', '\\')}`
+  // Allowed code stays allowed: CRLF comments, CRLF code, a Windows path.
+  const upload = "// - No other method, path or header.\n// input (`<input type=\"file\" ... />` on one line).\nexport const ok = 1\n"
+  for (const file of ['web/src/data/upload.ts', win('web/src/data/upload.ts'), win(S11)]) {
+    assert.deepEqual(fileProblems(file, crlf(upload)), [], `${file} CRLF`)
+  }
+  const gated = "import { UPLOADS_ENABLED } from '../flags'\nimport { UploadForm } from '../parts/UploadForm'\nexport const A = () => <div>{UPLOADS_ENABLED ? <UploadForm /> : null}</div>\n"
+  assert.deepEqual(fileProblems(win(S09), crlf(gated)), [])
+  // A bypass still fails, on the same line, with CRLF and a Windows path.
+  for (const [file, text] of SF2_BYPASSES) {
+    const lf = fileProblems(file, text).map((p) => p.replace(/^[^:]+:/, ''))
+    const other = fileProblems(win(file), crlf(text)).map((p) => p.replace(/^.*?\.(?:tsx?|mjs):/, ''))
+    assert.notDeepEqual(other, [], `${win(file)} CRLF: ${text}`)
+    assert.deepEqual(other.map((p) => p.split(' ')[0]).sort(), lf.map((p) => p.split(' ')[0]).sort(), `lines of ${file}: ${text}`)
+  }
+})
+
+test('r23 (SF-2): each web file of this repo passes as a CRLF file with a Windows path', () => {
+  const web = fileURLToPath(new URL('../web', import.meta.url))
+  const { files } = listWebSources(web, WEB_EXTENSIONS)
+  for (const file of files) {
+    if (isTestFile(file) || /(^|[\\/])(tailwind|postcss)\.config\./.test(file)) continue
+    const rel = file.slice(file.replaceAll('\\', '/').lastIndexOf('web/'))
+    const text = readFileSync(file, 'utf8').replace(/\r?\n/g, '\r\n')
+    assert.deepEqual(findFileProblems(`C:\\repo\\${rel.replaceAll('/', '\\')}`, text), [], rel)
+  }
+})
+
+// --- Review round 5, SF-A: bypasses of the parsed R-23 check -----------------
+
+/** The module of plain name parts that the bypasses of review 5 import. Each part is harmless alone. */
+const R5_NAMES = [
+  "export const M = 'meth' as const",
+  "export const OD = 'od' as const",
+  "export const FE = 'fet'",
+  "export const CH = 'ch'",
+  "export const XA = 'XMLHttpReq'",
+  "export const XB = 'uest'",
+  "export const H1 = '//x'",
+  "export const H2 = '.example'",
+  "export const SB = 'sendBea'",
+  "export const CN = 'con'",
+  "export const VERBS = ['Coll', 'ect item']",
+  '',
+].join('\n')
+
+/** The bypasses of review 5 (B1 to B12), each a whole screen file: [name, text]. */
+const R5_BYPASSES = [
+  ['B1', "import { createElement as h } from 'react'\nimport { M, OD } from '../lib/names'\nexport function B1() {\n  const attrs = { [M + OD]: 'post', action: '/items/1' }\n  return h('form', attrs, h('button', null, 'Go'))\n}\n"],
+  ['B2', "import type { MouseEvent } from 'react'\nimport { CH, FE, M, OD } from '../lib/names'\nexport function B2() {\n  const onClick = (e: MouseEvent<HTMLElement>) => {\n    const view = e.view as unknown as Record<string, (u: string, i: object) => unknown>\n    const go = view[FE + CH]!\n    void go('/items/1', { [M + OD]: 'PATCH', body: '{\"state\":\"x\"}' })\n  }\n  return <p onClick={onClick}>Totals</p>\n}\n"],
+  ['B3', "import { CH, FE, M, OD } from '../lib/names'\nexport function b3(body: string): void {\n  const w = document.activeElement?.ownerDocument.defaultView as unknown as Record<string, (u: string, i: object) => unknown>\n  const go = w[FE + CH]!\n  void go('/items/2', { [M + OD]: 'PUT', body })\n}\n"],
+  ['B4', "import { SB, CN } from '../lib/names'\nexport function b4(nav: object, body: string): void {\n  const { [SB + CN]: beacon } = nav as Record<string, (this: object, u: string, b: string) => boolean>\n  beacon!.call(nav, '/items/3', body)\n}\n"],
+  ['B5', "import { XA, XB } from '../lib/names'\nexport function b5(owner: HTMLElement, body: string): void {\n  const view = owner.ownerDocument.defaultView as unknown as Record<string, new () => { open(m: string, u: string): void; send(b: string): void }>\n  const X = view[XA + XB]!\n  const x = new X()\n  x.open('PUT', '/items/4')\n  x.send(body)\n}\n"],
+  ['B6', "export function b6(): unknown {\n  const F = window.setTimeout.constructor as (code: string) => () => unknown\n  return F('return 1')()\n}\n"],
+  ['B7', "import { H1, H2 } from '../lib/names'\nexport function B7({ q }: { q: string }) {\n  return <div style={{ backgroundImage: `image-set(\"${H1}${H2}/p.png?q=${q}\" 1x)` }}>x</div>\n}\n"],
+  ['B8', "import { Button } from '../parts/Button'\nconst verbs = ['Coll', 'ect item']\nexport function B8() {\n  return <Button>{verbs.join('')}</Button>\n}\n"],
+  ['B9', "import { CH, FE } from '../lib/names'\nexport function b9(w: Record<string, (s: TemplateStringsArray) => unknown>): unknown {\n  const t = w[FE + CH]!\n  return t`/items/5`\n}\n"],
+  ['B10', "import { CH, FE, M, OD } from '../lib/names'\nconst holder = {\n  get go() {\n    const v = document.activeElement?.ownerDocument.defaultView as unknown as Record<string, unknown>\n    return v[FE + CH] as (u: string, i: object) => unknown\n  },\n}\nexport function b10(): void {\n  void holder.go('/items/6', { [M + OD]: 'POST' })\n}\n"],
+  ['B11', "import { Link } from 'react-router-dom'\nimport { FE } from '../lib/names'\nexport function B11({ q }: { q: string }) {\n  return <Link to={`${FE}:x/${q}`}>Definitions</Link>\n}\n"],
+  ['B12', "export function b12(u: string): void {\n  const R = window.getComputedStyle.constructor.prototype.constructor as unknown\n  void R\n  void u\n}\n"],
+]
+
+test('r23 (Review 5 SF-A): each bypass fails as a single file, with no other module', () => {
+  assert.deepEqual(findFileProblems('web/src/lib/names.ts', R5_NAMES), [])
+  for (const [name, text] of R5_BYPASSES) {
+    assert.notDeepEqual(findParsedProblems(`web/src/screens/${name}.tsx`, text), [], `${name} (parsed rules alone)`)
+    assert.notDeepEqual(findFileProblems(`web/src/screens/${name}.tsx`, text), [], name)
+  }
+})
+
+test('r23 (Review 5 SF-A): the whole check folds names across modules', () => {
+  const text = "import { CH, FE } from '../lib/names'\nexport const n = FE + CH\n"
+  assert.deepEqual(findFileProblems('web/src/screens/N.tsx', text), [], 'one file alone cannot fold the import')
+  const web = webTree({ 'src/lib/names.ts': R5_NAMES, 'src/screens/N.tsx': text })
+  try {
+    assert.ok(checkDirs([web]).problems.some((p) => p.endsWith('N.tsx:2 name built from strings: fetch')), checkDirs([web]).problems.join(' | '))
+  } finally {
+    rmSync(dirname(web), { recursive: true, force: true })
+  }
+})
+
+test('r23 (Review 5 SF-A): each bypass fails in a web folder, with its names module', () => {
+  for (const [name, text] of R5_BYPASSES) {
+    const web = webTree({ 'src/lib/names.ts': R5_NAMES, [`src/screens/${name}.tsx`]: text })
+    try {
+      const { problems } = checkDirs([web])
+      assert.ok(problems.some((p) => p.includes(`${name}.tsx`)), `${name}: ${problems.join(' | ')}`)
+      assert.ok(!problems.some((p) => p.includes('names.ts')), `names.ts alone passes: ${problems.join(' | ')}`)
+    } finally {
+      rmSync(dirname(web), { recursive: true, force: true })
+    }
+  }
+})
+
+/** The reasons of the parsed rules alone (no line rules), for one file. */
+function parsedReasons(file, text, project) {
+  return findParsedProblems(file, text, project).map((p) => p.reason)
+}
+const SCR = 'web/src/screens/S11Definitions.tsx'
+const DAT = 'web/src/data/boundary.ts'
+const UPL = 'web/src/data/upload.ts'
+
+test('r23 (Review 5 SF-A): React element factories are refused under any name', () => {
+  assert.ok(parsedReasons(SCR, "import { createElement as h } from 'react'\n").includes('element factory imported: createElement'))
+  assert.ok(parsedReasons(SCR, "import { cloneElement } from 'react'\n").includes('element factory imported: cloneElement'))
+  assert.ok(parsedReasons(SCR, "import * as R from 'react'\nconst { createElement: h } = R\nexport const x = h\n").includes('element factory imported: createElement'))
+  assert.ok(parsedReasons(SCR, "import * as R from 'react'\nexport const h = R.createElement\n").includes('element factory used other than as a direct call: createElement'))
+  assert.ok(parsedReasons(SCR, "export const make = document.createElement\n").includes('element factory used other than as a direct call: createElement'))
+  assert.ok(parsedReasons(SCR, "import { DomUtil } from 'leaflet'\nexport const f = () => DomUtil\n").includes('element factory imported: DomUtil'))
+  assert.ok(parsedReasons(SCR, "import * as L from 'leaflet'\nexport const f = () => L.DomUtil.create('form')\n").includes('element factory used other than as a direct call: DomUtil'))
+})
+
+test('r23 (Review 5 SF-A): a computed member key must be a literal or a local name', () => {
+  const bad = [
+    ["export const f = (o: any) => o['fe' + 'tch']\n", 'computed member key built from parts'],
+    ["import { K } from '../lib/names'\nexport const f = (o: any) => o[K]\n", 'computed member key from another module'],
+    ["import * as N from '../lib/names'\nexport const f = (o: any) => o[N.K]\n", 'computed member key from another module'],
+    ["import { A, B } from '../lib/names'\nconst k = A + B\nexport const f = (o: any) => o[k]\n", 'computed member key built from parts'],
+    ['export const f = (o: any) => o[name]\n', 'computed member key that is not declared in the file'],
+    ['export const f = (o: any, g: () => string) => o[g()]\n', 'computed member key that is not a name or a literal'],
+    ['export const f = (o: any, k: string) => o[`${k}`]\n', 'computed member key built from parts'],
+  ]
+  for (const [text, reason] of bad) assert.ok(parsedReasons(SCR, text).includes(reason), `${text} -> ${parsedReasons(SCR, text).join(' | ')}`)
+  const good = [
+    'const MONTHS = [1, 2]\nexport const f = (m: number) => MONTHS[m - 1]\n',
+    "const L: Record<string, string> = { a: 'A' }\nexport const f = (r: { id: string }) => L[r.id]\n",
+    'export const f = (xs: string[], i: number) => xs[i]\n',
+    "const KEYS: Record<string, string> = { a: 'b' }\nexport const f = (o: Record<string, string>, k: string) => o[KEYS[k]!]\n",
+    "export const f = (o: Record<string, string>) => o['a'] + o[0]\n",
+  ]
+  for (const text of good) assert.deepEqual(parsedReasons(SCR, text), [], text)
+})
+
+test('r23 (Review 5 SF-A): computed property names, getters, setters and tagged templates fail', () => {
+  assert.ok(parsedReasons(SCR, "export const f = (k: string) => ({ [k]: 1 })\n").includes('computed property name'))
+  assert.ok(parsedReasons(SCR, "export const f = (o: object, k: string) => { const { [k]: v } = o as Record<string, unknown>; return v }\n").includes('computed property name'))
+  assert.ok(parsedReasons(SCR, "export const o = { get x() { return 1 } }\n").includes('getter or setter'))
+  assert.ok(parsedReasons(SCR, "export class C { set x(v: number) { void v } }\n").includes('getter or setter'))
+  assert.ok(parsedReasons(SCR, 'export const f = (t: (s: TemplateStringsArray) => string) => t`x`\n').includes('tagged template'))
+  assert.deepEqual(parsedReasons(SCR, "export const o = { ['a']: 1, [2]: 'b' }\n"), [])
+})
+
+test('r23 (Review 5 SF-A): members that reach a window, a document, a constructor or another this fail', () => {
+  for (const member of ['view', 'defaultView', 'ownerDocument', 'contentWindow', 'getRootNode', 'constructor', 'prototype', '__proto__', 'call', 'apply', 'bind', 'defineProperty', 'getPrototypeOf', 'parent', 'top']) {
+    const text = `export const f = (o: any) => o.${member}\n`
+    assert.ok(parsedReasons(SCR, text).includes(`member not allowed: ${member}`), `${member}: ${parsedReasons(SCR, text).join(' | ')}`)
+    const quoted = `export const f = (o: any) => o['${member}']\n`
+    assert.ok(parsedReasons(SCR, quoted).includes(`member not allowed: ${member}`), `['${member}']`)
+  }
+  assert.ok(parsedReasons(SCR, "export const f = (x: any) => x.open('GET', '/a')\n").includes('open() call'))
+})
+
+test('r23 (Review 5 SF-A): a global path must be an exact entry of the list', () => {
+  assert.ok(parsedReasons(SCR, 'export const f = () => document.activeElement?.ownerDocument\n').includes('global path not on the R-23 list: document.activeElement.ownerDocument'))
+  assert.ok(parsedReasons(SCR, 'export const f = () => window.setTimeout.constructor\n').includes('global path not on the R-23 list: window.setTimeout.constructor'))
+  assert.ok(parsedReasons(SCR, 'export const f = () => document.title.length\n').includes('global path not on the R-23 list: document.title.length'))
+  assert.deepEqual(parsedReasons(SCR, "export const f = () => { document.title = 'x'; return document.getElementById('a') }\n"), [])
+})
+
+test('r23 (Review 5 SF-A): a write method name fails outside the upload module', () => {
+  for (const m of ['POST', 'post', 'PUT', 'Patch', 'DELETE']) assert.ok(parsedReasons(SCR, `export const m = '${m}'\n`).includes('write method name'), m)
+  assert.deepEqual(parsedReasons(SCR, "export const m = 'GET'\n"), [])
+})
+
+test('r23 (Review 5 SF-A): a CSS address must be a fixed relative path', () => {
+  const bad = [
+    "export const s = (u: string) => ({ backgroundImage: `image-set(\"${u}\" 1x)` })\n",
+    "export const s = (u: string) => ({ backgroundImage: '-webkit-image-set(' + u + ')' })\n",
+    "export const s = (u: string) => ({ maskImage: `cross-fade(${u}, ${u})` })\n",
+    "export const s = { backgroundImage: 'image-set(\"//cdn.test/x.png\" 1x)' }\n",
+    "export const s = { backgroundImage: 'url(https://cdn.test/x.png)' }\n",
+  ]
+  for (const text of bad) assert.ok(parsedReasons(SCR, text).some((r) => /CSS/.test(r)), `${text} -> ${parsedReasons(SCR, text).join(' | ')}`)
+  for (const line of ['  background: image-set("//cdn.test/x.png" 1x);', '  background: url(//cdn.test/x.png);', "  background: url('https://cdn.test/x.png');"]) {
+    assert.ok(findR23Problems('web/src/index.css', line).includes('CSS address that is not a relative path'), line)
+  }
+  assert.deepEqual(findR23Problems('web/src/index.css', '  background: url(./logo.svg);'), [])
+})
+
+test('r23 (Review 5 SF-A): labels built with join, concat or templates are folded, across modules too', () => {
+  assert.ok(parsedReasons(SCR, "const v = ['Coll', 'ect item']\nexport const A = () => <button type=\"button\">{v.join('')}</button>\n").some((r) => r.startsWith('item action word')))
+  assert.ok(parsedReasons(SCR, "const a = 'Coll'\nexport const A = () => <button type=\"button\">{a.concat('ect')}</button>\n").some((r) => r.startsWith('item action word')))
+  const project = collectConstants([['web/src/lib/names.ts', R5_NAMES]])
+  const text = "import { VERBS } from '../lib/names'\nimport { Button } from '../parts/Button'\nexport const A = () => <Button>{VERBS.join('')}</Button>\n"
+  assert.deepEqual(parsedReasons(SCR, text).filter((r) => r.startsWith('item action word')), [])
+  assert.ok(parsedReasons(SCR, text, project).some((r) => r.startsWith('item action word')))
+  const name = "import { FE, CH } from '../lib/names'\nexport const n = FE + CH\n"
+  assert.ok(parsedReasons(SCR, name, project).includes('name built from strings: fetch'))  // A label joined at run time cannot be read, so it fails in a control.
+  assert.ok(parsedReasons(SCR, "export const A = ({ v }: { v: string[] }) => <button type=\"button\">{v.map((x) => x).join('')}</button>\n").includes('control label built at run time'))
+  assert.ok(parsedReasons(SCR, "import { Button } from '../parts/Button'\nexport const A = ({ v }: { v: string[] }) => <Button>{v.join('')}</Button>\n").includes('control label built at run time'))
+  assert.deepEqual(parsedReasons(SCR, "export const A = ({ v }: { v: string[] }) => <p>{v.join(', ')}</p>\n"), [])
+})
+
+test('r23 (Review 5 SF-A): a route must be a fixed same-origin path', () => {
+  assert.ok(parsedReasons(SCR, "import { Link } from 'react-router-dom'\nexport const A = ({ q }: { q: string }) => <Link to={`${q}:x/`}>Go</Link>\n").includes('route to an address that is not a fixed path'))
+  assert.ok(parsedReasons(SCR, "import { Link } from 'react-router-dom'\nexport const A = ({ q }: { q: string }) => <Link to={'//' + q}>Go</Link>\n").includes('route to an address that is not a fixed path'))
+  assert.deepEqual(parsedReasons(SCR, "import { Link } from 'react-router-dom'\nexport const A = ({ q }: { q: string }) => <Link to={`/zones/${q}`}>Zones</Link>\n"), [])
+})
+
+// --- Review round 5, SF-B: each parsed rule alone (kills mutants R01 to R12) ---
+
+test('r23 (Review 5 SF-B): each parsed rule gives its own reason, with no line rule', () => {
+  const cases = [
+    // R01: computed access to a global object.
+    [SCR, 'export const f = (k: string) => window[k]\n', 'computed access to a global object'],
+    // R02: sendUpload imported outside UploadForm.
+    [SCR, "import { sendUpload } from '../data/upload'\nexport const g = sendUpload\n", 'sendUpload used outside parts/UploadForm.tsx'],
+    // R03: UploadForm outside a check of the flag.
+    ['web/src/screens/S09CouncilData.tsx', "import { UploadForm } from '../parts/UploadForm'\nexport const A = () => <div><UploadForm /></div>\n", 'UploadForm rendered without a check of UPLOADS_ENABLED'],
+    // R04: a member called by a name that is not fixed.
+    [SCR, 'export const f = (o: any, k: string) => o[k]()\n', 'member called by a name that is not fixed'],
+    // R05: the init keys of a GET in the data module.
+    [DAT, "export const f = (s: AbortSignal) => fetch('/data/a.json', { method: 'GET', signal: s })\n", 'request init key not allowed: method'],
+    [DAT, "export const f = () => fetch('/data/a.json', { keepalive: true })\n", 'request init key not allowed: keepalive'],
+    // R06: window.open is not on the list.
+    [SCR, "export const f = () => window.open\n", 'global path not on the R-23 list: window.open'],
+    // R07: an action verb in the children of a control.
+    [SCR, 'export const A = () => <button type="button">Hand over</button>\n', 'item action word in a control: Hand over'],
+    // R08: createElement may make only the tags of CREATE_TAGS.
+    [SCR, "export const f = () => document.createElement('form')\n", 'element made in code: form'],
+    // R09: a name built from strings.
+    [SCR, "export const n = 'fe' + 'tch'\n", 'name built from strings: fetch'],
+    [SCR, "export const n = 'XMLHttp' + 'Request'\n", 'name built from strings: XMLHttpRequest'],
+    // R10: the upload module may POST only.
+    [UPL, "export const f = (dataset: string, csv: string, signal: AbortSignal) => fetch(`/upload/${dataset}`, { method: 'PUT', headers: { 'Content-Type': 'text/csv' }, body: csv, credentials: 'same-origin', signal })\n", 'request in the upload module other than the one POST'],
+    // R11: a spread of props on an element.
+    [SCR, 'export const A = (p: object) => <div {...p} />\n', 'spread of props on an element'],
+    // R12: Reflect.
+    [SCR, 'export const f = (g: () => void) => Reflect.apply(g, undefined, [])\n', 'request API or hidden code: Reflect'],
+  ]
+  for (const [file, text, reason] of cases) {
+    const reasons = parsedReasons(file, text)
+    assert.ok(reasons.includes(reason), `${file}: ${text}\n  want: ${reason}\n  got: ${reasons.join(' | ')}`)
+  }
+  // The one upload POST passes the parsed rule.
+  assert.deepEqual(
+    parsedReasons(UPL, "export const f = (dataset: string, csv: string, signal: AbortSignal) => fetch(`/upload/${dataset}`, { method: 'POST', headers: { 'Content-Type': 'text/csv' }, body: csv, credentials: 'same-origin', signal })\n"),
+    [],
+  )
 })

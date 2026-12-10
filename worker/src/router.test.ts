@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AUD, harness, req, tokenFor } from './test/helpers'
+import { AUD, harness, req, tokenFor, uploadHarness } from './test/helpers'
 
 const METHODS = ['PUT', 'PATCH', 'DELETE', 'OPTIONS', 'TRACE', 'CONNECT', 'PROPFIND', 'FOO']
 
@@ -20,8 +20,8 @@ describe('router: methods', () => {
 
   for (const method of ['GET', 'HEAD', ...METHODS]) {
     if (method === 'TRACE' || method === 'CONNECT') continue
-    it(`${method} /upload/bulky_waste_collections → 405 with Allow: POST`, async () => {
-      const h = harness()
+    it(`${method} /upload/bulky_waste_collections → 405 with Allow: POST (upload flag on)`, async () => {
+      const h = uploadHarness()
       const res = await h.call(req('/upload/bulky_waste_collections', { method, token: await tokenFor() }))
       expect(res.status).toBe(405)
       expect(res.headers.get('allow')).toBe('POST')
@@ -63,6 +63,19 @@ describe('router: app route', () => {
       await h.call(req(path, { token }))
     }
     expect(h.env.ASSETS.calls).toEqual([])
+  })
+
+  it('serves the S9 CSV templates through ASSETS, after the token check (review 4 SF-5)', async () => {
+    const h = harness()
+    expect((await h.call(req('/templates/bulky_waste_collections.csv'))).status).toBe(401)
+    expect(h.env.ASSETS.calls).toEqual([])
+    const token = await tokenFor()
+    const res = await h.call(req('/templates/bulky_waste_collections.csv', { token }))
+    expect(res.status).toBe(200)
+    expect(h.env.ASSETS.calls).toEqual(['/templates/bulky_waste_collections.csv'])
+    const other = await h.call(req('/templates/resident_list.csv', { token }))
+    expect(other.status).toBe(404)
+    expect(h.env.ASSETS.calls).toHaveLength(1)
   })
 
   it('replaces a 404 from ASSETS with the plain 404', async () => {
