@@ -25,7 +25,7 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 ---
 
 
-## 2026-12-10 — Codex continuation — KG, KQ, KA with K0 coordination (IN PROGRESS)
+## 2026-12-10 — Codex continuation — KG, KQ, KA, KH with K0 coordination (VERIFIED LOCALLY)
 
 **Linear:** KG DEP-337; KQ DEP-339; KA DEP-332; K0 DEP-345.
 **Baseline:** `0ef339e` on `codex/silo-k0-assessment` (already pushed). Owner asked to continue ward labels, remaining acceptance, and the timeout with subagents.
@@ -41,8 +41,18 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Coordination:** shared branch; no agent switches branches or commits/pushes. Only K0 updates HANDOFF.md. No concurrent app edits outside these ownership areas. Agents report before expanding scope. Heavy tests are coordinated to avoid CPU contention.
 
 **Resumed team (same authorised work):** `kg_finish` now owns the two ZoneMap files for mobile label layout; `kq_finish` owns `tests/e2e/` and browser/reference evidence; `timeout_review` has read-only review of timeout logs, K0 configuration and the KQ runner. K0 retains shared records, package/CI/configuration and combined checks. Previous subagent work remains attributed above. The interrupted combined run finished with six five-second timeouts and one S17 heading-wait failure (1,100 passed / 1,107); the optimized fixture validation was not a failing test. Run the full suite without simultaneous browser/build/typecheck load before drawing a product conclusion.
+
+**Reconciliation and current ownership:** The exclusive unit run passed all 1,107 tests in 60 files (111.58 s), with the five-second limits unchanged. GitHub now has main at `a81b925` and open `CD#2` at `b9f1ca9`; that PR independently incorporated earlier work and overlapping labels/acceptance. K0 merged that head into this continuation as `f503849`, preserving both handoffs. `kg_finish` also owns `web/src/parts/zoneMap.css`, `web/src/screens/screensKg.test.tsx` and `web/e2e/kg-map.e2e.mjs` if selector adaptation is needed, to retain the existing PR's grouped label markup while adding mobile wrapping and name-update safety. `kq_finish` reconciles and strengthens the durable runner, README and 16-screen reference ledger. K0 owns the merged CI workflow: one separate e2e job using locked dev dependencies. No main merge or deployment is authorised here.
+
+**Final verification owner:** K0 took over `web/src/parts/zoneMap.css` and `tests/e2e/acceptance.e2e.mjs` when the subagents reached their usage limit. The first full rebuilt run passed all 32 screen/viewport cases and 40 of 43 tests overall. K0 fixed two browser timing assertions and the remaining 1 px mobile label overlap. The next complete run is in progress. The original PRD images have been recovered and compared for all 16 screens. See the KQ visual ledger for differences still open under G5.
+
+**Next silo task (KH, DEP-338):** K0 owns `web/src/screens/S11Definitions.tsx` and `web/src/screens/kh.test.tsx` for a local metric index using existing definition anchors. This addresses the findability gap recorded by KQ. Method selection and the wider reference layout remain separately tracked.
+
+**Final results:** KG `fcb28ce` keeps complete ward names and published values visible with no label intersections at 390 px or 1440 px across all four measures. KH `1b903cb` adds the metric index and focus navigation. KQ `3f192e6` records the 16-screen reference comparison and saves CI screenshots/results. `npm run check` passed 1,108 unit tests and 43 checker tests. Built palette/bundle checks passed. `npm run test:e2e` passed 44/44, including 32 screen/viewport scans, S2/S7/S9 interactions, S10 downloads, S11 mobile index navigation and simulated officer/staff display. Local evidence is in `../kq-evidence/run-complete/` beside the checkout. These are synthetic-preview results. G5 still has reference differences, and G6 still requires live staging verification.
+
+**Repository state:** `CD#2` was merged separately at `f3f8dd5`. This continuation includes its head and adds the verified follow-ups above. The continuation is published on `codex/silo-k0-assessment` for review. No merge to main or deployment was performed for this continuation.
 **State:** KG fix committed `4bbda09`; 70 focused tests pass and independent review passes. KA optimization committed `3363a44`; 31 fixture tests pass and independent review passes (509 ms for the formerly slow validation). Merged upstream integration `b5cf6e1` via `4bcc80f`, keeping both handoff records; corrected a duplicate import from the automatic merge. All 43 script tests pass. KQ runner and reference-image comparisons are running. K0 limits unit workers to two without changing timeouts or test coverage. Synthetic data only; upload and accounts flags remain off. No production/DNS/Access/data change is part of this continuation.
-**Next 3 actions:** 1. Reproduce map and timeout failures. 2. Fix narrowly and run KQ against the built result. 3. Independently review and verify the combined branch, record results and push.
+**Next actions:** Review the continuation against main. Use the visual ledger to decide which remaining reference differences need implementation or acceptance. Verify the authenticated staging Worker after its Access and storage configuration is ready.
 **Waiting on owner:** none for this authorised local continuation. Existing merge/deploy and real-data gates remain.
 
 

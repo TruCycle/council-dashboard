@@ -1,5 +1,7 @@
 # KQ acceptance assessment — 10 December 2026
 
+This is the initial assessment at `185db25`. The follow-up record in [HANDOFF.md](../../HANDOFF.md) gives the later executed results. The [visual reference ledger](KQ-VISUAL-LEDGER-2026-12-10.md) records the recovered PRD images and the differences still open under G5.
+
 **Package:** [DEP-339](https://linear.app/macaddy/issue/DEP-339).
 **Source baseline:** `185db25f8a145864ad2848c1e03cd165c40e8094`, branch `codex/silo-k0-assessment`.
 **Working area:** `tests/e2e/` only. K0 owns the shared handoff and coordinates changes from the other silos.
