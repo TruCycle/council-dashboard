@@ -1,0 +1,14 @@
+{
+  "name": "@council/builder",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "snapshot": "vite-node src/cli.ts --",
+    "snapshot:fixtures": "vite-node src/build-fixtures.ts --"
+  },
+  "dependencies": { "@council/contracts": "*" },
+  "devDependencies": { "@council/fixtures": "*" }
+}

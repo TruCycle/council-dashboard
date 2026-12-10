@@ -36,7 +36,7 @@ These files are pointers. The plan and the backlog live outside the repo.
 ## 4. Working rules
 
 - **Silos.** K0 (integration), KA to KH (build), KQ (acceptance). Each silo owns its folders (see the Linear package). Work only in your silo. Ask integration (K0) before you change `contracts/`, a shared part, CI or an environment variable.
-- **Contract first.** `contracts/` is frozen at v1. A change to it is a K0 PR, and every silo is told.
+- **Contract first.** `contracts/` is frozen (`contracts/src/index.ts`, version in `CONTRACT_VERSION`). Design tokens are in `design/tokens.json`. A change to it is a K0 PR, and every silo is told.
 - **Names.** Branch: `silo-k<letter>/<short-name>`. PR title: `[K<letter>] <what changes> (<screen, rule or test id>)`. Label: `silo:k<letter>`. Write `CD#` for PRs of this repo, `BE#` for backend-api and `FE#` for web-frontend. Never write a bare `#`.
 - **Small PRs.** One concern for each PR. Keep it a draft until the merge gate passes.
 - **Tests first.** Write the test, see it fail, then fix.
@@ -48,6 +48,8 @@ These files are pointers. The plan and the backlog live outside the repo.
 - **No secrets** in code, logs, chat, PR text or these files. The owner enters all secrets himself. Tests use a local test key made at run time.
 - **No real data.** No real resident, council, address, postcode or place name in fixtures, tests, screenshots or logs.
 - **Read only (R-23).** No screen, route or call lets a council user list, claim, collect, edit or remove an item. CI searches for this.
+- **Suppression.** Use `cellFromCount`, `protectTable` and `findRecoverableCells` from `contracts`. Do not write a second suppression rule. A hidden figure must not be found by subtraction, in one file or across files. The web app does no arithmetic on published figures.
+- **Network code.** In `web/`, network code lives only in `web/src/data/`, and it only reads.
 - **Tenant isolation.** The council comes from the verified token only. Never from a path, a query or the page. Tests ISO-01 to ISO-06 must pass.
 - **No resident API calls.** This repo does not call `backend-api` and does not use resident sign-in.
 - **Design match (R-24).** Tokens and `logo.svg` come from `web-frontend`. Do not add a colour or change the logo.
@@ -60,19 +62,25 @@ These files are pointers. The plan and the backlog live outside the repo.
 
 ## 6. Commands
 
-Silo K0 defines the commands when it scaffolds the repo. Until then this table is empty on purpose. Do not guess a command.
-
 | Task | Command |
 |---|---|
-| Install | set by K0 |
-| Typecheck | set by K0 |
-| Lint | set by K0 |
-| Unit tests | set by K0 |
-| Isolation tests | set by K0 |
-| End-to-end tests | set by K0 |
-| Build | set by K0 |
+| Install | `npm ci` |
+| Typecheck | `npm run typecheck` |
+| Lint | `npm run lint` |
+| Unit tests | `npm run test:unit` |
+| Check-script tests | `npm run test:scripts` |
+| Palette check, source (R-24) | `npm run check:palette` |
+| Read-only check (R-23) | `npm run check:r23` |
+| Build | `npm run build` |
+| All of the above | `npm run check` |
+| Built CSS palette and bundle leak checks (after a build) | `npm run check:dist` |
+| Deploy build of the Worker assets (web/dist, no showcase data) | `npm run build:deploy` |
+| No data in the Worker assets (after `build:deploy`) | `npm run check:deploy` |
+| Audit of shipped packages | `npm run audit:prod` |
 
-Run all of these before you push. CI runs the same checks.
+Isolation tests (KC) and end-to-end tests (KQ) get their commands when those silos start.
+
+Run all of these before you push. CI runs the same checks. Before a deploy, run `npm run build:deploy` and `npm run check:deploy`: `npm run build` puts the showcase data in web/dist for the preview.
 
 ## 7. Merge gate ("green")
 
