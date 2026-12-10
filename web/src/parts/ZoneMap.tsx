@@ -1,7 +1,7 @@
 import type { Cell } from '@council/contracts'
 import { geoJSON, type LatLngBounds, type Layer, type PathOptions } from 'leaflet'
 import { useEffect, useMemo } from 'react'
-import { GeoJSON, MapContainer, useMap } from 'react-leaflet'
+import { GeoJSON, MapContainer, ScaleControl, useMap } from 'react-leaflet'
 import type { Boundary, BoundaryFeature } from '../data/boundary'
 import { classNames } from '../lib/classNames'
 import { formatCount } from '../lib/format'
@@ -77,6 +77,8 @@ interface ZoneMapProps {
  * The ward map of S7, on Leaflet. Ward polygons only: no tile layer, no
  * marker, no pin, no address, no item. It makes no request: the polygons come
  * from the boundary file that data/boundary.ts has read and checked.
+ * It has a metric scale bar (Leaflet's own control, text only) and a north
+ * arrow drawn in the page. The map is Web Mercator, so north is up.
  *
  * The map is a picture of the table next to it. It has no tab stop and is
  * hidden from screen readers; the table is the keyboard path. A click on a
@@ -141,6 +143,7 @@ export function ZoneMap({ boundary, wards, measureLabel, selected, onSelect, cla
         className="h-[380px] w-full rounded-tc-md sm:h-[440px]"
       >
         <FitWards bounds={bounds} />
+        <ScaleControl position="bottomleft" metric imperial={false} />
         <GeoJSON
           key={key}
           data={boundary as never}
@@ -149,6 +152,23 @@ export function ZoneMap({ boundary, wards, measureLabel, selected, onSelect, cla
           onEachFeature={onEachFeature as never}
         />
       </MapContainer>
+      <NorthArrow />
+    </div>
+  )
+}
+
+/** A north arrow over the top right corner of the map. Drawn in the page: no image, no request. */
+function NorthArrow() {
+  return (
+    <div
+      data-north-arrow
+      className="pointer-events-none absolute top-3 right-3 z-[1000] flex flex-col items-center rounded-tc-sm border border-tc-brand-line bg-tc-brand-surface px-1.5 pt-1 pb-0.5"
+    >
+      <svg focusable="false" viewBox="0 0 16 20" className="h-5 w-4">
+        <path d="M8 0 16 20 8 15 0 20z" className="fill-tc-brand-deep" />
+        <path d="M8 0 8 15 0 20z" className="fill-tc-brand-control" />
+      </svg>
+      <span className="text-[11px] leading-4 font-semibold text-tc-brand-ink">N</span>
     </div>
   )
 }

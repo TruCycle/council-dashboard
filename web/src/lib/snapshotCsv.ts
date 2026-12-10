@@ -20,6 +20,21 @@ export const SNAPSHOT_CSV_HEADER = ['section', 'line', 'measure', 'figure'] as c
 
 export const HIDDEN = 'Hidden on this view'
 
+/** The tables that the file can hold (the content picker of S10). */
+export type ExportContent = 'all' | 'counts' | 'outcomes' | 'zones'
+
+export const EXPORT_CONTENTS: readonly { value: ExportContent; label: string }[] = [
+  { value: 'all', label: 'All tables' },
+  { value: 'counts', label: 'Counts' },
+  { value: 'outcomes', label: 'Outcomes by item type' },
+  { value: 'zones', label: 'Zones' },
+]
+
+/** The content of a value of the address (`?content=`). Any other value is "all". */
+export function exportContent(value: string | null): ExportContent {
+  return EXPORT_CONTENTS.find((c) => c.value === value)?.value ?? 'all'
+}
+
 export interface ExportGuard {
   /** The screens whose figures are hidden. */
   screens: ReadonlySet<GuardedScreen>
@@ -68,8 +83,12 @@ function hidden(section: string): Row[] {
   return [[section, '', '', HIDDEN]]
 }
 
-/** The rows of the export, header row first. */
-export function snapshotRows(data: Showcase, guard: ExportGuard = exportGuard(data)): Row[] {
+/**
+ * The rows of the export, header row first. `content` keeps the About rows
+ * and the rows of one table: the same rows as in the full file, no other.
+ */
+export function snapshotRows(data: Showcase, guard: ExportGuard = exportGuard(data), content: ExportContent = 'all'): Row[] {
+  const has = (table: Exclude<ExportContent, 'all'>) => content === 'all' || content === table
   const { manifest, overview, outcomes, zones } = data
   const rows: Row[] = [
     SNAPSHOT_CSV_HEADER,
@@ -88,15 +107,17 @@ export function snapshotRows(data: Showcase, guard: ExportGuard = exportGuard(da
   ]
 
   const counts = 'Counts this week'
-  rows.push(...(guard.screens.has('S2') ? hidden(counts) : countRows(counts, overview.counts)))
+  if (has('counts')) rows.push(...(guard.screens.has('S2') ? hidden(counts) : countRows(counts, overview.counts)))
 
-  if (overview.previous_week) {
+  if (has('counts') && overview.previous_week) {
     const before = 'Counts the week before'
     rows.push(...(guard.screens.has('S4') ? hidden(before) : countRows(before, overview.previous_week)))
   }
 
   const byType = 'Outcomes by item type'
-  if (guard.screens.has('S3')) rows.push(...hidden(byType))
+  if (!has('outcomes')) {
+    // Not in this file.
+  } else if (guard.screens.has('S3')) rows.push(...hidden(byType))
   else {
     for (const row of [...outcomes.rows, outcomes.total]) {
       rows.push([byType, row.category, COUNT_LABELS.C1, cellText(row.listed)])
@@ -109,7 +130,7 @@ export function snapshotRows(data: Showcase, guard: ExportGuard = exportGuard(da
     ['handed_over', 'Handed over'],
   ]
   const zoneLines = [...zones.zones.map((z) => [z.name, z.measures] as const), ['Area not known', zones.unknown_area] as const]
-  for (const [name, measures] of zoneLines) {
+  for (const [name, measures] of has('zones') ? zoneLines : []) {
     for (const [measure, label] of zoneMeasures) {
       rows.push(['Zones', name, label, guard.zoneColumns.has(measure) ? HIDDEN : cellText(measures[measure])])
     }
@@ -118,11 +139,11 @@ export function snapshotRows(data: Showcase, guard: ExportGuard = exportGuard(da
 }
 
 /** The CSV text: UTF-8 with a byte order mark (for spreadsheets), CRLF line ends. */
-export function snapshotCsv(data: Showcase, guard?: ExportGuard): string {
-  const lines = snapshotRows(data, guard).map((row) => row.map(csvField).join(','))
+export function snapshotCsv(data: Showcase, guard?: ExportGuard, content: ExportContent = 'all'): string {
+  const lines = snapshotRows(data, guard, content).map((row) => row.map(csvField).join(','))
   return `\uFEFF${lines.join('\r\n')}\r\n`
 }
 
-export function snapshotFileName(data: Showcase): string {
-  return `trucycle-council-snapshot_${data.manifest.snapshot_id}.csv`
+export function snapshotFileName(data: Showcase, content: ExportContent = 'all'): string {
+  return `trucycle-council-snapshot_${data.manifest.snapshot_id}${content === 'all' ? '' : `_${content}`}.csv`
 }

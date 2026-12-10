@@ -1,9 +1,12 @@
 import type { Exports } from '@council/contracts'
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import type { Showcase } from '../data/source'
-import { formatDateTime } from '../lib/format'
-import { snapshotCsv, snapshotFileName } from '../lib/snapshotCsv'
-import { Button, CAPTION, Card, DataTable, type Column } from '../parts'
+import { useShowcase, useSnapshotList } from '../data/useShowcase'
+import { formatDateTime, formatWeek } from '../lib/format'
+import { EXPORT_CONTENTS, exportContent, snapshotCsv, snapshotFileName, type ExportContent } from '../lib/snapshotCsv'
+import { Button, CAPTION, Card, DataTable, LoadingState, type Column } from '../parts'
+import { Picker, type PickerOption } from './Picker'
 import { roleLabel } from './S09CouncilData'
 import { Screen } from './Screen'
 
@@ -32,28 +35,85 @@ function saveText(text: string, name: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
+/** The name of a snapshot in the picker: its week and revision. */
+function snapshotLabel(week: string, revision: number, newest: boolean): string {
+  return `${formatWeek(week)}, revision ${revision}${newest ? ' (newest)' : ''}`
+}
+
+const CONTENT_TEXT: Record<ExportContent, string> = {
+  all: 'counts this week, counts the week before, outcomes by item type, and zones',
+  counts: 'counts this week and counts the week before',
+  outcomes: 'outcomes by item type',
+  zones: 'zones (listed and handed over, by ward)',
+}
+
 function Body({ data }: { data: Showcase }) {
+  const [params] = useSearchParams()
+  const [content, setContent] = useState<ExportContent>(() => exportContent(params.get('content')))
+  const newestId = data.manifest.snapshot_id
+  const [picked, setPicked] = useState(newestId)
   const [saved, setSaved] = useState<string | null>(null)
-  const name = snapshotFileName(data)
+  const list = useSnapshotList()
+  // A picked older snapshot is loaded with the same checks as the newest.
+  const other = useShowcase(picked !== newestId, picked === newestId ? undefined : picked)
+  const shown = picked === newestId ? data : other.state.status === 'ready' ? other.state.data : null
   const { history } = data.exports
+
+  // Only the snapshots of the loaded index. Until it loads, the snapshot of this page.
+  const snapshots: PickerOption[] =
+    list.status === 'ready'
+      ? list.snapshots.map((s, i) => ({ value: s.snapshot_id, label: snapshotLabel(s.week_start, s.revision, i === 0) }))
+      : [{ value: newestId, label: snapshotLabel(data.manifest.week_start, data.manifest.revision, true) }]
 
   return (
     <>
       <Card
         title="Export this snapshot"
-        caption={`Snapshot ${data.manifest.snapshot_id}. A CSV file of the published figures: counts this week, counts the week before, outcomes by item type, and zones.`}
+        caption={`Snapshot ${shown?.manifest.snapshot_id ?? picked}. A CSV file of the published figures: ${CONTENT_TEXT[content]}.`}
       >
+        <div className="mt-3 flex flex-wrap gap-x-6 gap-y-3">
+          <Picker
+            label="Snapshot"
+            options={snapshots}
+            value={picked}
+            onPick={(id) => {
+              setPicked(id)
+              setSaved(null)
+            }}
+          />
+          <Picker
+            label="Table"
+            options={EXPORT_CONTENTS}
+            value={content}
+            onPick={(value) => {
+              setContent(exportContent(value))
+              setSaved(null)
+            }}
+          />
+        </div>
         <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm leading-6 text-tc-brand-body">
-          <li>Your browser makes the file from the data on this page. Nothing is sent.</li>
+          <li>Your browser makes the file from the published files of the snapshot. Nothing is sent.</li>
           <li>Published figures only. A suppressed figure shows the word “Suppressed”, never a number.</li>
           <li>A figure that a screen hides shows “Hidden on this view”.</li>
           <li>Council-supplied figures are not in this file. They are on the Council data screen.</li>
         </ul>
+        {picked !== newestId && other.state.status === 'loading' ? <LoadingState label="Loading the snapshot" /> : null}
+        {picked !== newestId && other.state.status === 'error' ? (
+          <div role="alert" className="mt-3 font-semibold text-tc-brand-ink">
+            The files of this snapshot did not load. Nothing is shown as zero.{' '}
+            <Button variant="secondary" className="mt-2" onClick={other.retry}>
+              Try again
+            </Button>
+          </div>
+        ) : null}
         <Button
           variant="primary"
           className="mt-4"
+          disabled={shown === null}
           onClick={() => {
-            saveText(snapshotCsv(data), name)
+            if (!shown) return
+            const name = snapshotFileName(shown, content)
+            saveText(snapshotCsv(shown, undefined, content), name)
             setSaved(name)
           }}
         >
@@ -78,7 +138,7 @@ function Body({ data }: { data: Showcase }) {
 /** S10 Exports. */
 export function S10Exports() {
   return (
-    <Screen title="Exports" lead="Download the published figures of this snapshot as a CSV file.">
+    <Screen title="Exports" lead="Download the published figures of a snapshot as a CSV file.">
       {(data) => <Body data={data} />}
     </Screen>
   )

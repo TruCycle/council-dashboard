@@ -1,9 +1,9 @@
-import { cell, CONTRACT_VERSION, SNAPSHOT_FILES } from '@council/contracts'
+import { cell, CONTRACT_VERSION, SNAPSHOT_FILES, type SnapshotIndex } from '@council/contracts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { filePath, serveSnapshot, snapshotFiles } from '../test/serveSnapshot'
 import { standin } from '../test/standin'
 import type { Showcase } from './showcase'
-import { loadShowcase, SnapshotError, SNAPSHOT_KEYS } from './source'
+import { loadShowcase, loadSnapshotList, SnapshotError, SNAPSHOT_KEYS } from './source'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -303,5 +303,59 @@ describe('loadShowcase', () => {
     })
     await expect(loadShowcase(controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
     expect(spy.mock.calls.length).toBeLessThanOrEqual(13)
+  })
+})
+
+describe('KQ-03 gap 5: the snapshots of the index, and a picked snapshot', () => {
+  const OLDER = '2026-11-23-r1'
+  const older = changed((d) => {
+    d.manifest.snapshot_id = OLDER
+    d.manifest.week_start = '2026-11-23'
+  })
+  /** The index of two snapshots, newest first, and the files of both. */
+  function serveTwo() {
+    const files = snapshotFiles(older)
+    const index = structuredClone(snapshotFiles(standin)['/data/index.json']) as SnapshotIndex
+    index.snapshots.push({ snapshot_id: OLDER, week_start: '2026-11-23', revision: 1, published_at: '2026-11-30T06:00:00Z' })
+    const overrides: Record<string, { body: unknown }> = { '/data/index.json': { body: index } }
+    for (const [path, value] of Object.entries(files)) if (path !== '/data/index.json') overrides[path] = { body: value }
+    return serveSnapshot(standin, overrides)
+  }
+
+  it('lists the snapshots of the index, newest first, and reads index.json only', async () => {
+    const spy = serveTwo()
+    const list = await loadSnapshotList()
+    expect(list.map((s) => s.snapshot_id)).toEqual(['2026-11-30-r1', OLDER])
+    expect(list[1]).toEqual({ snapshot_id: OLDER, week_start: '2026-11-23', revision: 1, published_at: '2026-11-30T06:00:00Z' })
+    expect(spy.mock.calls.map(([input]) => String(input))).toEqual(['/data/index.json'])
+  })
+
+  it('fails on an index entry with a bad id, a week that is not a Monday or a bad revision', async () => {
+    for (const bad of [
+      { snapshot_id: '../x', week_start: '2026-11-23', revision: 1, published_at: '2026-11-30T06:00:00Z' },
+      { snapshot_id: OLDER, week_start: '2026-11-24', revision: 1, published_at: '2026-11-30T06:00:00Z' },
+      { snapshot_id: OLDER, week_start: '2026-11-23', revision: 0, published_at: '2026-11-30T06:00:00Z' },
+      { snapshot_id: OLDER, week_start: '2026-11-23', revision: 1 },
+    ]) {
+      vi.restoreAllMocks()
+      serveSnapshot(standin, { '/data/index.json': { body: { council_id: 'x', snapshots: [bad] } } })
+      await expect(loadSnapshotList()).rejects.toBeInstanceOf(SnapshotError)
+    }
+  })
+
+  it('loads the files of a snapshot that the index names, with the same checks', async () => {
+    const spy = serveTwo()
+    const data = await loadShowcase(undefined, OLDER)
+    expect(data.manifest.snapshot_id).toBe(OLDER)
+    const urls = spy.mock.calls.map(([input]) => String(input))
+    expect(urls[0]).toBe('/data/index.json')
+    for (const url of urls.slice(1)) expect(url.startsWith(`/data/${OLDER}/`)).toBe(true)
+  })
+
+  it('refuses a snapshot id that the index does not name, and reads no file with it', async () => {
+    const spy = serveTwo()
+    await expect(loadShowcase(undefined, '2026-11-16-r1')).rejects.toBeInstanceOf(SnapshotError)
+    await expect(loadShowcase(undefined, '../other')).rejects.toBeInstanceOf(SnapshotError)
+    expect(spy.mock.calls.every(([input]) => String(input) === '/data/index.json')).toBe(true)
   })
 })
