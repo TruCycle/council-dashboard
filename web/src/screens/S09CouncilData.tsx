@@ -16,7 +16,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 /** A calendar date ("2026-11-01") as "1 Nov 2026". */
 function formatDate(date: string): string {
   const [y, m, d] = date.split('-')
-  return `${Number(d)} ${MONTHS[Number(m) - 1] ?? ''} ${y}`
+  const month = Number(m) - 1
+  return `${Number(d)} ${MONTHS[month] ?? ''} ${y}`
 }
 
 export function roleLabel(role: string): string {

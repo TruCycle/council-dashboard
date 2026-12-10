@@ -31,6 +31,26 @@
 // - Calls. A member is called only by a fixed name: `form[k]()` fails.
 // - Labels. The text of a control (button, link, role=button, aria-label,
 //   title) may not hold an item action verb (CONTROL_VERB).
+//
+// Review 5 (SF-A) closes whole classes, not single patterns:
+// - Computed keys. The key of `o[k]` is a string or number literal, a name
+//   declared in the file (not an import, not a constant built from parts), a
+//   member chain of such a name (`L[r.id]`), another such access, or number
+//   arithmetic (`xs[i - 1]`). Nothing else. A computed property name
+//   (`{ [k]: v }`, also in destructuring) must be a literal.
+// - Members. FORBIDDEN_MEMBERS reach a window, a document, a constructor or a
+//   prototype, or call a function with another `this` (`.call`, `.apply`,
+//   `.bind`). They fail as `.name` and as `['name']`. `x.open()` fails.
+// - Global paths match an entry of GLOBAL_PATHS exactly.
+// - No getter or setter, no tagged template.
+// - Element factories. `createElement`, `cloneElement`, `jsx` and similar may
+//   not be imported, destructured or used other than as a direct call.
+// - A write method name (`'post'`, `'PUT'`, ...) fails outside the upload module.
+// - CSS. A string with url(), image-set(), image() or cross-fade() must be a
+//   fixed relative address. Built at run time, it fails.
+// - Folding reads `const` arrays (`parts.join('')`) and, when the whole web
+//   folder is checked, exported constants of other modules (collectConstants).
+// - A `to` route built at run time starts with `/` (not `//`) or `#`.
 import { posix } from 'node:path'
 import ts from 'typescript'
 
@@ -39,8 +59,9 @@ const GLOBALS = new Set(['window', 'document', 'navigator', 'location', 'globalT
 const GLOBAL_OBJECTS = new Set(['window', 'globalThis', 'self'])
 
 /**
- * The global paths that app code may use. A path may go on after an entry
- * (`document.body.append`) only when the entry ends in `.`.
+ * The global paths that app code may use. A path must be an entry exactly
+ * (`document.activeElement.ownerDocument` fails). A path may go on after an
+ * entry only when the entry ends in `.`.
  */
 const GLOBAL_PATHS = new Set([
   'document.title',
@@ -185,6 +206,54 @@ const REQUEST_TAGS = new Set([
   'feimage',
   'area',
 ])
+/**
+ * Member names that reach a window or a document, a constructor or a
+ * prototype, change an object at run time, or call a function with another
+ * `this`. App code uses none of them.
+ */
+const FORBIDDEN_MEMBERS = new Set([
+  'view',
+  'defaultView',
+  'ownerDocument',
+  'contentWindow',
+  'contentDocument',
+  'frameElement',
+  'getRootNode',
+  'opener',
+  'parent',
+  'top',
+  'frames',
+  'self',
+  'window',
+  'globalThis',
+  'document',
+  'constructor',
+  'prototype',
+  '__proto__',
+  'call',
+  'apply',
+  'bind',
+  'defineProperty',
+  'defineProperties',
+  'getOwnPropertyDescriptor',
+  'getOwnPropertyDescriptors',
+  'getPrototypeOf',
+  'setPrototypeOf',
+  '__defineGetter__',
+  '__defineSetter__',
+  '__lookupGetter__',
+  '__lookupSetter__',
+])
+/** Functions that make React (or Leaflet `DomUtil`) elements. Only `document.createElement` is called, directly, with a fixed tag. */
+const ELEMENT_FACTORIES = new Set(['createElement', 'createElementNS', 'cloneElement', 'createFactory', 'jsx', 'jsxs', 'jsxDEV', 'DomUtil'])
+/** A request method that writes. */
+const WRITE_METHOD = /^(?:post|put|patch|delete)$/i
+/** A CSS function that loads an address. */
+const CSS_LOAD = /(?:\burl|\bimage-set|\bimage|\bcross-fade|\belement|\bsrc)\s*\(|@import\b/i
+/** A CSS function whose address is not a relative path (a scheme, `//` or `\`). */
+const CSS_ABSOLUTE = /(?:\burl|\bimage-set|\bimage|\bcross-fade|\bsrc)\s*\(\s*['"]?\s*(?:[a-z][\w+.-]*:|\/\/|\\)/i
+/** Operators of number arithmetic in a computed key (`xs[i - 1]`). `+` also joins strings, so it is not one. */
+const KEY_ARITHMETIC = new Set([ts.SyntaxKind.MinusToken, ts.SyntaxKind.AsteriskToken, ts.SyntaxKind.SlashToken, ts.SyntaxKind.PercentToken])
 /** Tags that `document.createElement` may make. */
 const CREATE_TAGS = new Set(['a', 'span', 'div', 'p', 'strong', 'em'])
 /** Package imports that app code may use. Everything else is a relative path. */
@@ -305,22 +374,21 @@ function fold(node, ctx, depth = 0) {
     }
     return out
   }
+  if (ts.isIdentifier(n) || ts.isPropertyAccessExpression(n)) {
+    const imported = importedValue(n, ctx)
+    if (imported !== undefined) return typeof imported === 'string' ? imported : undefined
+  }
   if (ts.isIdentifier(n)) {
-    const decls = ctx.declared.get(n.text) ?? []
-    if (decls.length !== 1) return undefined
-    const d = decls[0]
-    if (ts.isVariableDeclaration(d) && d.initializer && ts.isVariableDeclarationList(d.parent) && d.parent.flags & ts.NodeFlags.Const) {
-      return fold(d.initializer, ctx, depth + 1)
-    }
-    return undefined
+    const init = constInitializer(n, ctx)
+    return init ? fold(init, ctx, depth + 1) : undefined
   }
   if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression)) {
     const name = n.expression.name.text
     const target = strip(n.expression.expression)
-    if (name === 'join' && ts.isArrayLiteralExpression(target)) {
-      const parts = target.elements.map((e) => fold(e, ctx, depth + 1))
+    if (name === 'join') {
+      const parts = foldArray(target, ctx, depth + 1)
       const sep = n.arguments.length ? fold(n.arguments[0], ctx, depth + 1) : ','
-      return parts.every((p) => p !== undefined) && sep !== undefined ? parts.join(sep) : undefined
+      return parts !== undefined && sep !== undefined ? parts.join(sep) : undefined
     }
     if (name === 'concat') {
       const parts = [target, ...n.arguments].map((e) => fold(e, ctx, depth + 1))
@@ -328,6 +396,107 @@ function fold(node, ctx, depth = 0) {
     }
   }
   return undefined
+}
+
+/** The initializer of a `const` declared once in the file, or undefined. */
+function constInitializer(id, ctx) {
+  const decls = ctx.declared.get(id.text) ?? []
+  if (decls.length !== 1) return undefined
+  const d = decls[0]
+  if (ts.isVariableDeclaration(d) && d.initializer && ts.isVariableDeclarationList(d.parent) && d.parent.flags & ts.NodeFlags.Const) return d.initializer
+  return undefined
+}
+
+/** The strings of an array built only from strings (a literal, a file constant or an imported constant), or undefined. */
+function foldArray(node, ctx, depth = 0) {
+  const n = strip(node)
+  if (!n || depth > 20) return undefined
+  if (ts.isArrayLiteralExpression(n)) {
+    const parts = n.elements.map((e) => fold(e, ctx, depth + 1))
+    return parts.every((p) => p !== undefined) ? parts : undefined
+  }
+  if (ts.isIdentifier(n) || ts.isPropertyAccessExpression(n)) {
+    const imported = importedValue(n, ctx)
+    if (imported !== undefined) return Array.isArray(imported) ? imported : undefined
+  }
+  if (ts.isIdentifier(n)) {
+    const init = constInitializer(n, ctx)
+    return init ? foldArray(init, ctx, depth + 1) : undefined
+  }
+  return undefined
+}
+
+/**
+ * The value of an imported constant (`import { A } from './m'`, or `N.A` of
+ * `import * as N`), from the constants of the other modules (collectConstants).
+ * Undefined when the check reads one file alone.
+ */
+function importedValue(node, ctx) {
+  if (!ctx.project) return undefined
+  let module
+  let name
+  if (ts.isIdentifier(node)) {
+    const link = ctx.imports.get(node.text)
+    if (!link || link.name === '*' || (ctx.declared.get(node.text) ?? []).length !== 1) return undefined
+    ;({ module, name } = link)
+  } else if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(strip(node.expression))) {
+    const link = ctx.imports.get(strip(node.expression).text)
+    if (!link || link.name !== '*') return undefined
+    module = link.module
+    name = node.name.text
+  } else return undefined
+  const values = ctx.project.get(module) ?? ctx.project.get(`${module}/index`)
+  return values?.get(name)
+}
+
+/** The named and namespace imports of a file: local name to `{ module, name }` (`*` for a namespace). */
+function importLinks(sf, path) {
+  const links = new Map()
+  for (const st of sf.statements) {
+    if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier) || st.importClause?.isTypeOnly) continue
+    const module = resolveImport(path, st.moduleSpecifier.text)
+    const named = st.importClause?.namedBindings
+    if (named && ts.isNamespaceImport(named)) links.set(named.name.text, { module, name: '*' })
+    if (named && ts.isNamedImports(named)) {
+      for (const e of named.elements) if (!e.isTypeOnly) links.set(e.name.text, { module, name: (e.propertyName ?? e.name).text })
+    }
+  }
+  return links
+}
+
+/**
+ * The exported constants of the script files under web/src that fold to a
+ * string or to an array of strings: module path (no extension) to name to
+ * value. `files` is a list of `[file, text]`. Used to fold names and labels
+ * across modules.
+ */
+export function collectConstants(files) {
+  const parsed = files
+    .map(([file, text]) => [norm(file), text])
+    .filter(([path]) => isParsedFile(path))
+    .map(([path, text]) => {
+      const sf = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, /x$/.test(path) ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
+      return { path, sf, declared: declaredNames(sf), imports: importLinks(sf, path) }
+    })
+  const project = new Map()
+  // Three passes: a constant may be built from a constant of another module.
+  for (let pass = 0; pass < 3; pass++) {
+    for (const { path, sf, declared, imports } of parsed) {
+      const ctx = { declared, imports, project }
+      const values = new Map()
+      for (const st of sf.statements) {
+        if (!ts.isVariableStatement(st) || !(st.declarationList.flags & ts.NodeFlags.Const)) continue
+        if (!st.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) continue
+        for (const d of st.declarationList.declarations) {
+          if (!ts.isIdentifier(d.name) || !d.initializer) continue
+          const value = fold(d.initializer, ctx) ?? foldArray(d.initializer, ctx)
+          if (value !== undefined) values.set(d.name.text, value)
+        }
+      }
+      project.set(path.replace(SCRIPT_EXTENSIONS, ''), values)
+    }
+  }
+  return project
 }
 
 /** The text of the string literals of a built string (`'url(' + u + ')'` gives `url()`). */
@@ -354,6 +523,48 @@ function memberName(node, ctx) {
   if (ts.isPropertyAccessExpression(node)) return node.name.text
   if (ts.isElementAccessExpression(node)) return fold(node.argumentExpression, ctx)
   return undefined
+}
+
+/** True when `id` is declared in the file by an import. */
+function isImported(id, ctx) {
+  return (ctx.declared.get(id.text) ?? []).some((d) => ts.isImportSpecifier(d) || ts.isImportClause(d) || ts.isNamespaceImport(d) || ts.isImportEqualsDeclaration(d))
+}
+
+/**
+ * Why the key of a computed member access (`o[k]`) is not allowed, or
+ * undefined. Allowed: a string or number literal, a name declared in the
+ * file that is not an import or a constant built from parts, a member chain of
+ * such a name (`r.id`), an allowed access (`KEYS[k]`, KEYS not imported), or number arithmetic
+ * (`i - 1`).
+ */
+function keyProblem(node, ctx, depth = 0) {
+  const k = strip(node)
+  if (!k || depth > 20) return 'computed member key that is not a name or a literal'
+  if (ts.isStringLiteral(k) || ts.isNoSubstitutionTemplateLiteral(k) || ts.isNumericLiteral(k)) return undefined
+  if (isBuilt(k)) return 'computed member key built from parts'
+  if (ts.isIdentifier(k)) {
+    if (!ctx.declared.has(k.text)) return 'computed member key that is not declared in the file'
+    if (isImported(k, ctx)) return 'computed member key from another module'
+    const init = constInitializer(k, ctx)
+    if (init && (isBuilt(init) || (ts.isIdentifier(strip(init)) && isImported(strip(init), ctx)))) return keyProblem(init, ctx, depth + 1)
+    return undefined
+  }
+  if (ts.isPropertyAccessExpression(k) || ts.isElementAccessExpression(k)) {
+    if (ts.isElementAccessExpression(k)) {
+      const inner = keyProblem(k.argumentExpression, ctx, depth + 1)
+      if (inner) return inner
+    }
+    let root = strip(k.expression)
+    while (isMember(root)) root = strip(root.expression)
+    if (!ts.isIdentifier(root)) return 'computed member key that is not a name or a literal'
+    if (!ctx.declared.has(root.text)) return 'computed member key that is not declared in the file'
+    if (isImported(root, ctx)) return 'computed member key from another module'
+    return undefined
+  }
+  if (ts.isBinaryExpression(k) && KEY_ARITHMETIC.has(k.operatorToken.kind)) {
+    return keyProblem(k.left, ctx, depth + 1) ?? keyProblem(k.right, ctx, depth + 1)
+  }
+  return 'computed member key that is not a name or a literal'
 }
 
 function isMember(node) {
@@ -386,8 +597,10 @@ function globalPath(node, ctx) {
 
 function pathAllowed(names) {
   if (names.some((n) => n === undefined)) return false
-  for (let i = names.length; i >= 2; i--) {
-    if (GLOBAL_PATHS.has(names.slice(0, i).join('.'))) return true
+  if (GLOBAL_PATHS.has(names.join('.'))) return true
+  // Only an entry that ends in `.` may go on (there is none today).
+  for (let i = names.length - 1; i >= 1; i--) {
+    if (GLOBAL_PATHS.has(`${names.slice(0, i).join('.')}.`)) return true
   }
   return false
 }
@@ -576,6 +789,25 @@ function jsxChildText(element, ctx) {
   return out
 }
 
+/**
+ * True when a child of a control is a string joined at run time
+ * (`parts.join('')`, `a.concat(b)`) that the check cannot fold. The verb
+ * check reads only folded text, so such a label could hide a verb.
+ */
+function hasBuiltLabel(element, ctx) {
+  for (const child of element.children ?? []) {
+    if (ts.isJsxElement(child) && hasBuiltLabel(child, ctx)) return true
+    if (!ts.isJsxExpression(child) || !child.expression) continue
+    const e = strip(child.expression)
+    const sides = ts.isConditionalExpression(e) ? [e.whenTrue, e.whenFalse] : ts.isBinaryExpression(e) && e.operatorToken.kind !== ts.SyntaxKind.PlusToken ? [e.left, e.right] : [e]
+    for (const side of sides) {
+      const x = strip(side)
+      if (ts.isCallExpression(x) && ts.isPropertyAccessExpression(x.expression) && ['join', 'concat'].includes(x.expression.name.text) && fold(x, ctx) === undefined) return true
+    }
+  }
+  return false
+}
+
 /** Decodes HTML entities and JS escapes in JSX text. */
 function decode(text) {
   return text
@@ -588,8 +820,12 @@ function decode(text) {
 
 const CONTROL_ROLES = new Set(['button', 'link', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'tab', 'option', 'switch'])
 
-/** The R-23 problems of one parsed script file. Each is `{ line, reason }`. */
-export function findParsedProblems(file, text) {
+/**
+ * The R-23 problems of one parsed script file. Each is `{ line, reason }`.
+ * `project` (from collectConstants) lets the check fold constants that the
+ * file imports. Without it, each file is read alone.
+ */
+export function findParsedProblems(file, text, project) {
   const path = norm(file)
   if (!isParsedFile(path)) return []
   const kind = /\.[cm]?[jt]sx$/.test(path) || /\.[cm]?js$/.test(path) ? ts.ScriptKind.TSX : ts.ScriptKind.TS
@@ -597,7 +833,7 @@ export function findParsedProblems(file, text) {
   const testHelper = path.startsWith('web/src/test/')
   const dataModule = path.startsWith('web/src/data/')
   const isUploadModule = path === UPLOAD_MODULE
-  const ctx = { declared: declaredNames(sf), flagImported: false }
+  const ctx = { declared: declaredNames(sf), imports: importLinks(sf, path), project, flagImported: false }
   const problems = []
   const add = (node, reason) => problems.push({ line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, reason })
 
@@ -633,7 +869,23 @@ export function findParsedProblems(file, text) {
         add(node, 'sendUpload used outside parts/UploadForm.tsx')
       }
       if (target === 'web/src/parts/UploadForm' && (ts.isExportDeclaration(node) || whole)) add(node, 'UploadForm exported again or imported as a whole')
+      for (const n of names) if (ELEMENT_FACTORIES.has(n)) add(node, `element factory imported: ${n}`)
     }
+    // A factory taken from an object: `const { createElement: h } = React`.
+    if (ts.isBindingElement(node)) {
+      const key = node.propertyName ?? node.name
+      const k = ts.isIdentifier(key) || ts.isStringLiteral(key) ? key.text : undefined
+      if (k !== undefined && ELEMENT_FACTORIES.has(k)) add(node, `element factory imported: ${k}`)
+    }
+
+    // --- Shapes that hide a name or a call (review 5) ------------------------
+    // Test helpers (web/src/test/) are not bundled: app code may not import them.
+    if (ts.isComputedPropertyName(node) && !inType(node) && !testHelper) {
+      const e = strip(node.expression)
+      if (!(ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e) || ts.isNumericLiteral(e))) add(node, 'computed property name')
+    }
+    if ((ts.isGetAccessorDeclaration(node) || ts.isSetAccessorDeclaration(node)) && !testHelper) add(node, 'getter or setter')
+    if (ts.isTaggedTemplateExpression(node) && !testHelper) add(node, 'tagged template')
     if (ts.isExportSpecifier(node) && !node.parent.parent.moduleSpecifier) {
       const name = (node.propertyName ?? node.name).text
       if ((name === 'sendUpload' && !isUploadModule) || (name === 'UploadForm' && path !== UPLOAD_FORM)) add(node, `${name} exported again`)
@@ -718,6 +970,20 @@ export function findParsedProblems(file, text) {
         if (!blob) add(node, 'link address set in code')
       }
       if (ts.isElementAccessExpression(node) && isBuilt(node.argumentExpression) && name !== undefined) add(node, 'computed access by a built name')
+      if (ts.isElementAccessExpression(node) && !path2) {
+        const why = keyProblem(node.argumentExpression, ctx)
+        if (why) add(node, why)
+      }
+      // `window.document` is the global `document`: a global path is checked above.
+      if (name !== undefined && FORBIDDEN_MEMBERS.has(name) && !(path2 && path2.length === 1)) add(node, `member not allowed: ${name}`)
+      if (name !== undefined && ELEMENT_FACTORIES.has(name)) {
+        const p = o.parent
+        if (!(p && ts.isCallExpression(p) && p.expression === o)) add(node, `element factory used other than as a direct call: ${name}`)
+      }
+      if (name === 'open') {
+        const p = o.parent
+        if (p && ts.isCallExpression(p) && p.expression === o) add(node, 'open() call')
+      }
       // A member called by a name that is not fixed: `form[k]()`.
       if (ts.isElementAccessExpression(node) && name === undefined) {
         const p = o.parent
@@ -759,7 +1025,9 @@ export function findParsedProblems(file, text) {
             if (OUTSIDE.test(value)) add(node, 'outside address built from strings')
           }
           if (/\/upload\b/i.test(value) && !isUploadModule) add(node, 'upload path outside the upload module')
-        } else if (/\burl\s*\(/i.test(literalText(node))) {
+          if (WRITE_METHOD.test(value.trim()) && !isUploadModule) add(node, 'write method name')
+          if (CSS_ABSOLUTE.test(value)) add(node, 'CSS address that is not a relative path')
+        } else if (CSS_LOAD.test(literalText(node))) {
           // A CSS address that is made at run time can name any host.
           add(node, 'CSS url() built at run time')
         }
@@ -830,6 +1098,15 @@ export function findParsedProblems(file, text) {
       if (name === 'to') {
         const v = literal(a)
         if (v !== undefined && !(v.startsWith('/') && !v.startsWith('//')) && !v.startsWith('#') && !/^\.{0,2}\/?[\w-]*$/.test(v)) add(a, 'route to an address that is not a fixed path')
+        // A route built at run time starts with a fixed `/` (not `//`) or `#`.
+        const value = valueOf(a) && strip(valueOf(a))
+        if (v === undefined && value && isBuilt(value)) {
+          const head = literalText(value)
+          const first = ts.isTemplateExpression(value) ? value.head.text : ts.isBinaryExpression(value) ? fold(leftmost(value), ctx) : undefined
+          if (first === undefined || !((first.startsWith('/') && !first.startsWith('//')) || first.startsWith('#')) || head.includes('//') || head.includes('\\')) {
+            add(a, 'route to an address that is not a fixed path')
+          }
+        }
       }
       if (!intrinsic) continue
       if (name === 'type') {
@@ -880,6 +1157,7 @@ export function findParsedProblems(file, text) {
       if (v !== undefined && CONTROL_VERB.test(decode(v)) && (control || key === 'aria-label')) add(el, `item action word in a label: ${decode(v).trim()}`)
     }
     if (control && ts.isJsxOpeningElement(el)) {
+      if (hasBuiltLabel(el.parent, ctx)) add(el, 'control label built at run time')
       const t = decode(jsxChildText(el.parent, ctx))
       if (CONTROL_VERB.test(t)) add(el, `item action word in a control: ${t.trim()}`)
     }
@@ -890,6 +1168,7 @@ export function findParsedProblems(file, text) {
     if (ts.isJsxElement(node)) {
       const tag = jsxTagName(node.openingElement.tagName)
       if (tag && /^[A-Z]/.test(tag) && /(Button|Link)$/.test(tag)) {
+        if (hasBuiltLabel(node, ctx)) add(node, 'control label built at run time')
         const t = decode(jsxChildText(node, ctx))
         if (CONTROL_VERB.test(t)) add(node, `item action word in a control: ${t.trim()}`)
       }
@@ -916,4 +1195,11 @@ export function findParsedProblems(file, text) {
     seen.add(k)
     return true
   })
+}
+
+/** The first operand of a chain of `+`. */
+function leftmost(node) {
+  let n = strip(node)
+  while (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.PlusToken) n = strip(n.left)
+  return n
 }

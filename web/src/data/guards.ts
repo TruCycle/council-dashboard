@@ -45,6 +45,18 @@
 //   need not have a configured partner, so the partners add up to it or less.
 // A line whose published figures disagree is a finding of the audit too
 // (review 4 minor 1): the screen shows the load error card, never a number.
+//
+// Category groups (contract 1.4, review 5 BLK-A). The category of an item can
+// fix its material, so the outcomes table (S3) and the flows table (S5) are
+// linked. The builder works out the groups from the true data and publishes
+// them in flows.json (`category_groups`); the guard cannot see the data, so
+// it reads them. For each group and each of its `links`, two lines share a
+// sum that is published nowhere (`category group <index> <link>`):
+// - handed_over: C3 and C8 of the categories; the totals of the materials;
+// - p2p: C3 of the categories; the p2p cells of the materials;
+// - partner_channels: C8 of the categories; the b2c, b2b and recycling point
+//   cells of the materials.
+// A 1.3 file has no groups, so it has no such lines (as before).
 import { auditLines, cell, EXCHANGE_CHANNELS, OUTCOME_COUNT_IDS } from '@council/contracts'
 import type { Cell, ComparisonFigure, CountId, Line, RankRow, ZoneMeasure } from '@council/contracts'
 import type { Showcase } from './showcase'
@@ -249,6 +261,51 @@ export function flowLines(data: Showcase): Line[] {
   return lines
 }
 
+/**
+ * The lines of the category groups (contract 1.4, review 5 BLK-A). They are
+ * on S3 and on S5. `assertSnapshot` has checked that each category is a row
+ * of outcomes.json and each material a row of flows.json.
+ */
+export function categoryGroupLines(data: Showcase): Line[] {
+  const rowIndex = new Map(data.outcomes.rows.map((row, r) => [row.category, r]))
+  const materialRow = new Map(data.flows.by_material.map((row) => [row.material as string, row]))
+  const outcome = (category: string, id: 'C3' | 'C8'): Part => {
+    const r = rowIndex.get(category)
+    const row = r === undefined ? undefined : data.outcomes.rows[r]
+    return [r === undefined ? undefined : `outcomes ${r} ${id}`, row ? row.outcomes[id] : cell.noFigure()]
+  }
+  const flow = (material: string, ch: string): Part => {
+    const row = materialRow.get(material)
+    const found = row ? EXCHANGE_CHANNELS.find((c) => c === ch) : undefined
+    return [row ? `flows ${material} ${ch}` : undefined, row && found ? row.by_channel[found] : cell.noFigure()]
+  }
+  const total = (material: string): Part => {
+    const row = materialRow.get(material)
+    return [row ? `flows material ${material}` : undefined, row ? row.total : cell.noFigure()]
+  }
+  const lines: Line[] = []
+  ;(data.flows.category_groups ?? []).forEach((group, i) => {
+    for (const link of group.links) {
+      const sum: Part = [`category group ${i} ${link}`, cell.noFigure()]
+      let categories: Part[]
+      let materials: Part[]
+      if (link === 'p2p') {
+        categories = group.categories.map((c) => outcome(c, 'C3'))
+        materials = group.materials.map((m) => flow(m, 'p2p'))
+      } else if (link === 'partner_channels') {
+        categories = group.categories.map((c) => outcome(c, 'C8'))
+        materials = group.materials.flatMap((m) => [flow(m, 'b2c'), flow(m, 'b2b'), flow(m, 'recycling_point')])
+      } else {
+        categories = group.categories.flatMap((c) => [outcome(c, 'C3'), outcome(c, 'C8')])
+        materials = group.materials.map(total)
+      }
+      lines.push(line(`category group ${i} ${link}: categories`, categories, sum))
+      lines.push(line(`category group ${i} ${link}: materials`, materials, sum))
+    }
+  })
+  return lines
+}
+
 /** The lines of S8: the TruCycle reports of each ward and of "Area not known" against the reports of the week. */
 export function flytippingLines(data: Showcase): Line[] {
   const index = new Map(data.zones.zones.map((z, i) => [z.zone_code, i]))
@@ -350,13 +407,14 @@ export function screenLines(data: Showcase): Record<GuardedScreen, Line[]> {
   )
 
   const zones = [...zoneLines(data), ...moreZoneLines(data)]
+  const groups = categoryGroupLines(data)
   return {
     S2: [...overview, ...zoneLines(data)],
-    S3: [...overview, ...outcomes],
+    S3: [...overview, ...outcomes, ...groups],
     S4: [...overview, ...previous, ...funnel],
     // S17 shows the ranked wards: the ward lines of S2 are its lines too.
     S17: [...zoneLines(data), ...leaderboardLines(data)],
-    S5: flowLines(data),
+    S5: [...flowLines(data), ...groups],
     S6: overview,
     S7: zones,
     S8: [...flytippingLines(data), ...zones.filter((l) => l.name === 'zones flytipping_reports')],

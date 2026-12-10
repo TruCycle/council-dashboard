@@ -41,9 +41,29 @@
  *   metric dictionary: C2 <= C1 and C7 <= C1 (each week); in each ward and
  *   in the unknown area, handed_over <= listed and recycling_point_use <=
  *   handed_over; the partners together <= b2c + b2b.
+ *
+ * CHANGES IN 1.4.0 (review 5 BLK-A)
+ * - `Flows.category_groups` (optional; a 1.4 builder always writes it): the
+ *   groups of categories and materials that link the outcomes table to the
+ *   flows table. The category of an item can fix or narrow its material (for
+ *   example White goods are metal), so a reader can learn that C3 + C8 of
+ *   some categories is the flows of some materials. Each group is a
+ *   connected part of the category and material pairs of the handed-over
+ *   items of the week (the true data; no map is assumed, see D-39). Its
+ *   `links` are the lines that hold:
+ *   - `handed_over` (always): the C3 and C8 cells of the categories (outcomes
+ *     rows) add up to the totals of the materials (flows rows);
+ *   - `p2p`: the C3 cells of the categories add up to the p2p cells of the
+ *     materials;
+ *   - `partner_channels`: the C8 cells of the categories add up to the b2c,
+ *     b2b and recycling point cells of the materials.
+ *   Each line pair shares one sum that no file publishes (`no_figure`), so
+ *   every audit (builder, web guard) can name the figures by their ids.
+ * - `categoryGroups` makes the groups from the exchanges.
+ * - A 1.3 file has no groups: the guard reads it as before.
  */
 
-export const CONTRACT_VERSION = '1.3.0'
+export const CONTRACT_VERSION = '1.4.0'
 
 /** A count below this threshold is never published. */
 export const SUPPRESSION_K = 5
@@ -1046,6 +1066,88 @@ export interface Flows {
     total: Cell
   }[]
   frequency: { week_start: string; exchanges: Cell }[]
+  /** Contract 1.4: the category and material groups of the week (see `categoryGroups`). Not in a 1.3 file. */
+  category_groups?: CategoryGroup[]
+}
+
+/** The lines that link a group of categories to a group of materials (contract 1.4). */
+export const CATEGORY_GROUP_LINKS = ['handed_over', 'p2p', 'partner_channels'] as const
+export type CategoryGroupLink = (typeof CATEGORY_GROUP_LINKS)[number]
+
+/**
+ * A group of categories (labels of `outcomes.rows`) and materials (of
+ * `flows.by_material`): every handed-over item of the categories has one of
+ * the materials, and every handed-over item of the materials has one of the
+ * categories. `links` says which lines hold (see CHANGES IN 1.4.0).
+ */
+export interface CategoryGroup {
+  /** Sorted. */
+  categories: string[]
+  /** In the order of MATERIAL_TYPES. */
+  materials: MaterialType[]
+  /** In the order of CATEGORY_GROUP_LINKS. Always has `handed_over`. */
+  links: CategoryGroupLink[]
+}
+
+/** One kind of handed-over item and how many there are (default 1). */
+export interface ExchangeFact {
+  category: string
+  material: MaterialType
+  channel: ExchangeChannel
+  outcome: 'C3' | 'C8'
+  count?: number
+}
+
+/**
+ * The category groups of the exchanges of a week: the connected parts of the
+ * pairs (category, material) with a count above 0. Groups are sorted by their
+ * first category. `p2p` and `partner_channels` are linked when, in the group,
+ * the C3 items are as many as the p2p items (then C8 is the other channels).
+ * A group is a fact of the data, not of a map: a category with two materials
+ * in the week joins the groups of both.
+ */
+export function categoryGroups(exchanges: readonly ExchangeFact[]): CategoryGroup[] {
+  const parent = new Map<string, string>()
+  const root = (x: string): string => {
+    let r = x
+    while (parent.get(r) !== r) r = parent.get(r)!
+    parent.set(x, r)
+    return r
+  }
+  const node = (x: string) => {
+    if (!parent.has(x)) parent.set(x, x)
+    return x
+  }
+  const used = exchanges.filter((e) => {
+    const n = e.count ?? 1
+    if (!Number.isSafeInteger(n) || n < 0) throw new RangeError(`Bad exchange count: ${n}`)
+    return n > 0
+  })
+  for (const e of used) {
+    const a = root(node(`c\u0000${e.category}`))
+    const b = root(node(`m\u0000${e.material}`))
+    if (a !== b) parent.set(b, a)
+  }
+  const groups = new Map<string, { categories: Set<string>; materials: Set<MaterialType>; c3: number; p2p: number; c8: number; other: number }>()
+  for (const e of used) {
+    const key = root(`c\u0000${e.category}`)
+    const g = groups.get(key) ?? { categories: new Set<string>(), materials: new Set<MaterialType>(), c3: 0, p2p: 0, c8: 0, other: 0 }
+    const n = e.count ?? 1
+    g.categories.add(e.category)
+    g.materials.add(e.material)
+    if (e.outcome === 'C3') g.c3 += n
+    else g.c8 += n
+    if (e.channel === 'p2p') g.p2p += n
+    else g.other += n
+    groups.set(key, g)
+  }
+  return [...groups.values()]
+    .map((g) => ({
+      categories: [...g.categories].sort(),
+      materials: MATERIAL_TYPES.filter((m) => g.materials.has(m)),
+      links: CATEGORY_GROUP_LINKS.filter((l) => l === 'handed_over' || (l === 'p2p' ? g.c3 === g.p2p : g.c8 === g.other)),
+    }))
+    .sort((a, b) => (a.categories[0]! < b.categories[0]! ? -1 : a.categories[0]! > b.categories[0]! ? 1 : 0))
 }
 
 export interface ZoneRow {

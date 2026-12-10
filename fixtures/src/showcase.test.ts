@@ -150,6 +150,27 @@ function showcaseLines(s: ShowcaseSnapshot): Line[] {
   add('flows p2p = C3', [channel('p2p')], count('C3'))
   add('flows other channels = C8', [channel('b2c'), channel('b2b'), channel('recycling_point')], count('C8'))
 
+  // Category groups (contract 1.4, review 5 BLK-A): the categories of a group
+  // have only the materials of the group, so C3 + C8 of the categories is the
+  // flows of the materials (and C3 the p2p cells, C8 the other channels).
+  const rowOf = (category: string) => rows.findIndex((row) => row.category === category)
+  const materialOf = (m: string) => s.flows.by_material.findIndex((row) => row.material === m)
+  ;(s.flows.category_groups ?? []).forEach((g, i) => {
+    const o = (c: string, id: 'C3' | 'C8'): [string, Cell] => [`outcomes ${rowOf(c)} ${id}`, must(rows[rowOf(c)], c).outcomes[id]]
+    const f = (m: string, ch: (typeof EXCHANGE_CHANNELS)[number]): [string, Cell] => [`flows ${materialOf(m)} ${ch}`, must(s.flows.by_material[materialOf(m)], m).by_channel[ch]]
+    const t = (m: string): [string, Cell] => [`flows ${materialOf(m)} total`, must(s.flows.by_material[materialOf(m)], m).total]
+    const sides: Record<string, [[string, Cell][], [string, Cell][]]> = {
+      handed_over: [g.categories.flatMap((c) => [o(c, 'C3'), o(c, 'C8')]), g.materials.map(t)],
+      p2p: [g.categories.map((c) => o(c, 'C3')), g.materials.map((m) => f(m, 'p2p'))],
+      partner_channels: [g.categories.map((c) => o(c, 'C8')), g.materials.flatMap((m) => [f(m, 'b2c'), f(m, 'b2b'), f(m, 'recycling_point')])],
+    }
+    for (const link of g.links) {
+      const [left, right] = sides[link]!
+      add(`group ${i} ${link} categories`, left, [`group ${i} ${link}`, none])
+      add(`group ${i} ${link} materials`, right, [`group ${i} ${link}`, none])
+    }
+  })
+
   // Zones: the wards and the unknown area of each measure against the count of the council.
   const zoneTotals: Record<(typeof ZONE_MEASURES)[number], [string, Cell]> = {
     listed: count('C1'),
@@ -429,7 +450,7 @@ describe('showcase', () => {
       recycling_point_use: { state: 'suppressed' },
     })
     expect(showcase.zones.zones[9]?.measures.listed).toEqual({ state: 'suppressed' })
-    expect(showcase.outcomes.rows.map((r) => r.listed)).toEqual([188, 74, 61, 38, 51].map(value))
+    expect(showcase.outcomes.rows.map((r) => r.listed)).toEqual([188, 79, 61, 38, 46].map(value))
     expect(showcase.chain.stages.map((s) => s.cell)).toEqual([412, 166, 540, 31].map(value))
   })
 
@@ -480,10 +501,46 @@ describe('showcase', () => {
     // 2. Show the complement in the outcomes: Mattresses C3 (4) is then pinned by the C3 column.
     const leaky2 = copy()
     const hidden = leaky2.outcomes.rows.filter((r) => r.outcomes.C3.state === 'suppressed')
-    expect(hidden.map((r) => r.category)).toEqual(['White goods', 'Mattresses'])
-    must(hidden[0], 'White goods').outcomes.C3 = cell.value(must(showcaseRaw.by_category[1], 'row').counts.C3)
+    expect(hidden.map((r) => r.category)).toEqual(['Mattresses', 'Other bulky'])
+    must(hidden[1], 'Other bulky').outcomes.C3 = cell.value(must(showcaseRaw.by_category[4], 'row').counts.C3)
     findings = auditLines(showcaseLines(leaky2))
-    expect(findings.map((f) => [f.id, f.reason, f.lower])).toEqual([['outcomes 3 C3', 'pinned', 4]])
+    // Through the category groups (contract 1.4) the flows of textiles and "other" are pinned too.
+    expect(findings.map((f) => [f.id, f.reason, f.lower])).toEqual([
+      ['outcomes 3 C3', 'pinned', 4],
+      ['flows 2 p2p', 'pinned', 4],
+      ['flows 2 total', 'pinned', 4],
+      ['flows 7 p2p', 'pinned', 3],
+      ['flows 7 total', 'pinned', 3],
+    ])
+
+    // Review 5 BLK-A, Repro A: the cells that the showcase published before
+    // contract 1.4 (White goods C3 hidden, Mattresses C3 hidden, textiles and
+    // "other" hidden in flows). With the category groups, "other" is pinned
+    // at 3 by its group, textiles p2p by the p2p column, then Mattresses C3.
+    const leakyA = copy()
+    const byName = (name: string) => must(leakyA.outcomes.rows.find((r) => r.category === name), name)
+    byName('White goods').outcomes.C3 = cell.suppressed()
+    byName('Other bulky').outcomes.C3 = cell.value(16)
+    byName('Other bulky').listed = cell.value(51)
+    byName('White goods').listed = cell.value(74)
+    const metal = must(leakyA.flows.by_material.find((m) => m.material === 'metal'), 'metal')
+    metal.by_channel.p2p = cell.value(11)
+    metal.total = cell.value(28)
+    const mixed = must(leakyA.flows.by_material.find((m) => m.material === 'mixed'), 'mixed')
+    mixed.by_channel.p2p = cell.value(13)
+    mixed.total = cell.value(19)
+    leakyA.flows.category_groups = [
+      { categories: ['Furniture'], materials: ['furniture', 'wood'], links: ['handed_over', 'p2p', 'partner_channels'] },
+      { categories: ['Mattresses'], materials: ['textiles'], links: ['handed_over', 'p2p', 'partner_channels'] },
+      { categories: ['Other bulky'], materials: ['plastics', 'mixed', 'other'], links: ['handed_over', 'p2p', 'partner_channels'] },
+      { categories: ['Small electricals'], materials: ['electricals'], links: ['handed_over', 'p2p', 'partner_channels'] },
+      { categories: ['White goods'], materials: ['metal'], links: ['handed_over', 'p2p', 'partner_channels'] },
+    ]
+    const pinned = auditLines(showcaseLines(leakyA)).map((f) => [f.id, f.reason, f.lower])
+    expect(pinned).toEqual(expect.arrayContaining([['outcomes 1 C3', 'pinned', 11], ['outcomes 3 C3', 'pinned', 4]]))
+    // Without the groups (contract 1.3) the same cells pass: the lines are needed.
+    leakyA.flows.category_groups = []
+    expect(auditLines(showcaseLines(leakyA))).toEqual([])
 
     // 3. Show a hidden ward of one file in another file: the same id has two states.
     const leaky3 = copy()
