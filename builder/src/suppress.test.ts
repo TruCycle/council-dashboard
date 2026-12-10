@@ -242,6 +242,81 @@ describe('SuppressionPlan (the one boundary)', () => {
   it('refuses a threshold below k', () => {
     expect(() => new SuppressionPlan(4)).toThrow(RangeError)
   })
+
+  it('the loop hides the smallest open figure of the line as the complement, not the largest (SF-7)', () => {
+    // Figures added one by one: no helper picks a complement, the loop does.
+    const plan = new SuppressionPlan()
+    plan.figure('T', 38, { locked: true, file: 'x' })
+    plan.figure('a', 3, { file: 'x' })
+    plan.figure('d', 20, { file: 'x' })
+    plan.figure('c', 9, { file: 'x' })
+    plan.figure('b', 6, { file: 'x' })
+    plan.line('line', ['a', 'd', 'c', 'b'], 'T')
+    const result = plan.protect()
+    expect(result.cell('a')).toEqual(cell.suppressed())
+    expect(result.extraHidden).toEqual(['b'])
+    expect(result.cell('b')).toEqual(cell.suppressed())
+    expect(result.cell('c')).toEqual(cell.value(9))
+    expect(result.cell('d')).toEqual(cell.value(20))
+  })
+
+  it('a fixed figure keeps the cell it is given, and is never hidden or shown by the loop', () => {
+    const plan = new SuppressionPlan()
+    plan.fixed('E', cell.suppressed(), { file: 'trend' })
+    plan.fixed('F', cell.value(12), { file: 'trend' })
+    plan.figure('W', 40, { file: 'chain' })
+    const result = plan.protect()
+    expect(result.cell('E')).toEqual(cell.suppressed())
+    expect(result.cell('F')).toEqual(cell.value(12))
+    expect(result.cell('W')).toEqual(cell.value(40))
+    expect(() => plan.line('raw line', ['F'], 'W')).toThrow(RangeError)
+  })
+
+  it('audits context lines with the plan: a fixed figure that a context line gives away fails closed', () => {
+    const plan = new SuppressionPlan()
+    plan.fixed('FT@E', cell.value(6))
+    plan.context([
+      {
+        name: 'earlier wards',
+        parts: [cell.suppressed(), cell.suppressed(), cell.value(5)],
+        partIds: ['z1@E', 'z2@E', 'z3@E'],
+        total: cell.value(6),
+        totalId: 'FT@E',
+      },
+    ])
+    expect(() => plan.protect()).toThrow(SuppressionError)
+  })
+
+  it('a forced figure stays hidden even when it is k or more, and is not shown again by the clean-up', () => {
+    const plan = new SuppressionPlan()
+    plan.figure('T', 40, { locked: true, file: 'x' })
+    plan.figure('a', 10, { file: 'x' })
+    plan.figure('b', 30, { file: 'x' })
+    plan.line('line', ['a', 'b'], 'T')
+    plan.forceHide('a')
+    const result = plan.protect()
+    expect(result.cell('a')).toEqual(cell.suppressed())
+    expect(result.cell('b')).toEqual(cell.suppressed())
+    expect(result.forcedHidden).toEqual(['a'])
+    expect(auditLines(plan.contractLines())).toEqual([])
+  })
+
+  it('a prior (an exact figure of an earlier revision) is known to the reader while the figure is hidden', () => {
+    // a = 10 was shown before. Hiding a now does not protect b = 3: the reader
+    // still knows a = 10. So a is shown again and c is hidden instead.
+    const plan = new SuppressionPlan()
+    plan.figure('T', 43, { locked: true, file: 'x' })
+    plan.figure('b', 3, { file: 'x' })
+    plan.figure('a', 10, { file: 'x' })
+    plan.figure('c', 30, { file: 'x' })
+    plan.line('line', ['b', 'a', 'c'], 'T')
+    plan.prior('a', cell.value(10))
+    const result = plan.protect()
+    expect(result.cell('a')).toEqual(cell.value(10))
+    expect(result.cell('b')).toEqual(cell.suppressed())
+    expect(result.cell('c')).toEqual(cell.suppressed())
+    expect(auditLines(plan.contractLines())).toEqual([])
+  })
 })
 
 /**

@@ -6,7 +6,8 @@
  * Usage: npx vite-node builder/src/build-fixtures.ts <out dir>
  *
  * Each week is cut off at the next Monday 00:00 in London and published at
- * 06:00 UTC that day.
+ * 06:00 UTC that day. The weeks are built oldest first, so each build reads
+ * the snapshots of the weeks before it (history rule, build.ts).
  */
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -53,7 +54,7 @@ if (isMain()) {
     // The fixture job still ends normally: its output is test data.
     for (const { week, results } of buildFixtureSnapshots(resolve(out))) {
       for (const r of results) {
-        console.log(`${week} ${r.councilId}: ${r.error ? `NO SNAPSHOT (${r.error})` : `${r.publish!.status} ${r.publish!.snapshotId}, cells hidden by the helpers ${r.report!.helperHidden.length}, extra cells hidden by the cross-file loop ${r.report!.extraHidden.length}`}`)
+        console.log(`${week} ${r.councilId}: ${r.error ? `NO SNAPSHOT (${r.error})` : `${r.publish!.status} ${r.publish!.snapshotId}, cells hidden by the helpers ${r.report!.helperHidden.length}, extra cells hidden by the cross-file loop ${r.report!.extraHidden.length}, kept hidden for an earlier revision ${r.report!.forcedHidden.length}`}`)
       }
     }
   }

@@ -7,14 +7,21 @@
  * published percent, the second builds with the percents of the others.
  * A council whose build throws gets no snapshot (fail closed). The other
  * councils go on.
+ *
+ * `runWeek` reads the published snapshots of each council from the output
+ * folder first (history.ts), so the build agrees with the earlier weeks and
+ * with the earlier revisions of the week.
  */
 import { MIN_COUNCILS_FOR_POSITION } from '@council/contracts'
-import { buildSnapshotWithReport, type BuildOptions, type BuildReport, type SnapshotFiles } from './build'
+import { buildSnapshotWithReport, type BuildOptions, type BuildReport, type History, type SnapshotFiles } from './build'
+import { readHistory } from './history'
 import { publishSnapshot, type PublishResult } from './publish'
 
-export type RunOptions = Omit<BuildOptions, 'councilId' | 'peerRates'> & {
+export type RunOptions = Omit<BuildOptions, 'councilId' | 'peerRates' | 'history'> & {
   /** Default: every council of `councils`. */
   councilIds?: readonly string[]
+  /** The published snapshots of a council. Default: none (every earlier week is `no_figure`). */
+  historyOf?: (councilId: string) => History
 }
 
 export interface CouncilRunResult {
@@ -27,11 +34,12 @@ export interface CouncilRunResult {
 
 export function buildAll(events: readonly unknown[], options: RunOptions): { councilId: string; files?: SnapshotFiles; report?: BuildReport; error?: string }[] {
   const ids = options.councilIds ?? options.councils.map((c) => c.id)
-  const { councilIds: _ignored, ...base } = options
+  const { councilIds: _ignored, historyOf, ...base } = options
   void _ignored
   const build = (councilId: string, peerRates?: (number | null)[]) => {
     try {
-      const { files, report } = buildSnapshotWithReport(events, { ...base, councilId, peerRates })
+      const history = historyOf?.(councilId)
+      const { files, report } = buildSnapshotWithReport(events, { ...base, councilId, peerRates, ...(history ? { history } : {}) })
       return { councilId, files, report }
     } catch (error) {
       return { councilId, error: error instanceof Error ? `${error.name}: ${error.message}` : String(error) }
@@ -49,8 +57,13 @@ export function buildAll(events: readonly unknown[], options: RunOptions): { cou
 }
 
 export function runWeek(events: readonly unknown[], outDir: string, options: RunOptions): CouncilRunResult[] {
-  return buildAll(events, options).map((r) => {
+  const historyOf = (councilId: string) => readHistory(outDir, councilId, options.weekStart)
+  return buildAll(events, { ...options, historyOf }).map((r) => {
     if (!r.files) return { councilId: r.councilId, error: r.error }
-    return { councilId: r.councilId, report: r.report, publish: publishSnapshot(outDir, r.councilId, r.files) }
+    try {
+      return { councilId: r.councilId, report: r.report, publish: publishSnapshot(outDir, r.councilId, r.files) }
+    } catch (error) {
+      return { councilId: r.councilId, error: error instanceof Error ? `${error.name}: ${error.message}` : String(error) }
+    }
   })
 }
