@@ -1,6 +1,7 @@
 // KQ synthetic-preview acceptance. Missing dependencies or Chromium fail this
 // run; they never turn acceptance into skipped tests. Build first: npm run build.
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { after, before, test as nodeTest } from 'node:test'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -61,20 +62,37 @@ after(async () => {
   evidence.allTestsPassed = evidence.completeRun && evidence.testResults.every((result) => result.result === 'pass')
   evidence.screenCasesReached = evidence.screens.length
   writeFileSync(join(artifacts, 'results.json'), `${JSON.stringify(evidence, null, 2)}\n`)
+  if (process.env.KQ_REPORT) {
+    const report = resolve(process.env.KQ_REPORT)
+    mkdirSync(dirname(report), { recursive: true })
+    const lines = ['# KQ browser run', '', `Complete run: ${evidence.completeRun}. All selected checks passed: ${evidence.allTestsPassed}.`, `Executed ${evidence.testResults.length} of ${evidence.plannedTests.length} registered tests; screen cases reached: ${evidence.screenCasesReached}/${evidence.expectedScreenCases}.`, '', '| Check | Result |', '|---|---|', ...evidence.testResults.map((result) => `| ${result.name.replaceAll('|', '/')} | ${result.result} |`), '', 'Synthetic preview only. Automated axe results do not establish full WCAG conformance. Visual fidelity and deployed Worker isolation have separate evidence.']
+    writeFileSync(report, `${lines.join('\n')}\n`)
+  }
 })
 
-async function open(path, viewport = cases.viewports[0], { officer = false } = {}) {
+async function open(path, viewport = cases.viewports[0], { officer = false, smallCouncil = false } = {}) {
   const page = await browser.newPage({ viewport, reducedMotion: 'reduce' })
   const requests = []
   const errors = []
   page.on('request', (request) => requests.push({ url: request.url(), method: request.method(), type: request.resourceType() }))
   page.on('pageerror', (error) => errors.push(error.message))
+  page.on('response', (response) => {
+    if (response.status() < 400) return
+    if (officer && new URL(response.url()).pathname.endsWith('/operations.json') && response.status() === 404) return
+    errors.push(`HTTP ${response.status()}: ${response.url()}`)
+  })
   page.on('console', (message) => {
     if (!['error', 'warning'].includes(message.type())) return
     if (officer && message.location().url.endsWith('/operations.json') && message.text().includes('404')) return
     errors.push(`${message.type()}: ${message.text()} @ ${message.location().url}`)
   })
   if (officer) await page.route('**/data/*/operations.json', (route) => route.fulfill({ status: 404, body: 'Not found\n' }))
+  if (smallCouncil) await page.route('**/data/*/leaderboard.json', async (route) => {
+    const response = await route.fetch()
+    const json = await response.json()
+    json.council_position = null
+    await route.fulfill({ response, json })
+  })
   try {
   await page.goto(`${origin}${path}`)
   await page.waitForLoadState('networkidle')
@@ -93,10 +111,16 @@ function assertRequests(requests) {
   for (const request of requests) {
     assert.equal(new URL(request.url).origin, origin, `Outside request: ${request.url}`)
     assert.equal(request.method, 'GET', `Write request: ${request.url}`)
+    assert.doesNotMatch(new URL(request.url).pathname, /^\/api(?:\/|$)/, 'The dashboard must not call a resident API')
   }
 }
 
 async function assertNoLabelOverlap(page, width) {
+  // Leaflet positions new tooltips after the measure's layer is mounted.
+  await page.waitForFunction(() => {
+    const boxes = [...document.querySelectorAll('.tc-ward-tooltip')].map((label) => label.getBoundingClientRect())
+    return boxes.length === 12 && new Set(boxes.map(({ x, y }) => `${x},${y}`)).size === boxes.length
+  })
   const overlaps = await page.locator('.tc-ward-tooltip').evaluateAll((elements) => {
     const boxes = elements.map((element) => ({ name: element.querySelector('.tc-ward-name')?.textContent, box: element.getBoundingClientRect() }))
     const pairs = []
@@ -122,6 +146,10 @@ for (const viewport of cases.viewports) {
         assert.equal(await page.getByRole('heading', { level: 1 }).innerText(), screen.heading)
         assert.ok(await page.getByText(/Synthetic data/).first().isVisible())
         assert.ok(await page.getByText(/read.only/i).first().isVisible())
+        const controls = await page.locator('button,[role="button"]').evaluateAll((buttons) =>
+          buttons.flatMap((button) => [button.textContent ?? '', button.getAttribute('aria-label') ?? '']),
+        )
+        for (const label of controls) assert.doesNotMatch(label, /\b(list an item|claim|collect|reserve|book|delete|remove)\b/i, `${screen.id}: item-action control`)
         const dimensions = await page.evaluate(() => ({ viewport: innerWidth, page: document.documentElement.scrollWidth }))
         assert.ok(dimensions.page <= dimensions.viewport + 1, `${screen.id}: page overflow ${JSON.stringify(dimensions)}`)
         assertRequests(requests)
@@ -147,12 +175,29 @@ test('S2 keyboard: definition link opens and focuses the named entry', async () 
     await definition.focus()
     await page.keyboard.press('Enter')
     await page.waitForURL(`**${href}`)
+    await page.waitForFunction((id) => document.activeElement?.id === id, href.split('#')[1])
     const focus = await page.evaluate(() => ({ id: document.activeElement?.id, tag: document.activeElement?.tagName, heading: document.activeElement?.querySelector('h3')?.textContent }))
     assert.equal(focus.id, href.split('#')[1])
     assert.equal(focus.tag, 'ARTICLE')
     assert.ok(focus.heading?.trim(), 'The focus target contains the named definition heading')
     assertHealth(requests, errors)
     evidence.interactions.push({ id: 'S2-keyboard-definition', result: 'pass' })
+  } catch (error) { await saveFailure(page, error); throw error } finally { await page.close() }
+})
+
+test('S11 mobile: the metric index jumps to the chosen definition', async () => {
+  const { page, requests, errors } = await open('/definitions', cases.viewports[1])
+  try {
+    const index = page.getByRole('navigation', { name: 'Metric index' })
+    const link = index.getByRole('link').last()
+    const href = await link.getAttribute('href')
+    assert.ok(href?.startsWith('/definitions#'))
+    await link.focus()
+    await page.keyboard.press('Enter')
+    await page.waitForURL(`**${href}`)
+    await page.waitForFunction((id) => document.activeElement?.id === id, href.split('#')[1])
+    assertHealth(requests, errors)
+    evidence.interactions.push({ id: 'S11-mobile-metric-index', result: 'pass' })
   } catch (error) { await saveFailure(page, error); throw error } finally { await page.close() }
 })
 
@@ -182,15 +227,16 @@ for (const viewport of cases.viewports) {
           const column = headings.indexOf(label)
           const rows = new Map([...table.querySelectorAll('tbody tr')].map((tr) => [tr.querySelector('th').textContent, tr.children[column].querySelector('[data-visible]')?.textContent]))
           return [...document.querySelectorAll('.tc-ward-label')].map((el) => {
-            const name = el.parentElement.querySelector('.tc-ward-name')?.textContent
-            return { name, value: el.textContent, table: rows.get(name) }
+            const name = el.querySelector('.tc-ward-name')?.textContent
+            return { name, value: el.querySelector('.tc-ward-value')?.textContent, table: rows.get(name) }
           })
         }, measure)
         await assertNoLabelOverlap(page, viewport.width)
         assert.equal(labels.length, 12)
         for (const ward of labels) assert.equal(ward.value, ward.table, `${measure}: ${ward.name}`)
       }
-      assert.equal(await page.locator('.leaflet-marker-icon, .leaflet-tile, .leaflet-popup, .leaflet-container img, .leaflet-control-attribution').count(), 0)
+      assert.equal(await page.locator('.leaflet-marker-icon, .leaflet-marker-shadow, .leaflet-tile, .leaflet-popup, .leaflet-container img, .leaflet-container image, .leaflet-container circle, .leaflet-container canvas, .leaflet-control-attribution').count(), 0)
+      assert.equal(await page.locator('.leaflet-marker-pane > *, .leaflet-tile-pane > *, .leaflet-container a').count(), 0)
       const mapTabStops = await page.locator('.leaflet-container').evaluate((el) => [...el.querySelectorAll('[tabindex],a,button,input')].filter((node) => node.tabIndex >= 0).length + (el.tabIndex >= 0 ? 1 : 0))
       assert.equal(mapTabStops, 0, 'The table is the keyboard path')
       await page.screenshot({ path: join(artifacts, `S7-labels-selected-${viewport.width}.png`), fullPage: true })
@@ -230,6 +276,8 @@ test('S9 keyboard: template downloads; upload control remains absent', async () 
   const { page, requests, errors } = await open('/council-data')
   try {
     assert.equal(await page.locator('input[type="file"],form').count(), 0)
+    assert.equal(await page.getByRole('columnheader', { name: 'Council-supplied, not verified by TruCycle' }).count(), 1)
+    assert.ok(await page.getByText('Uploads are not open in the pilot yet. The rules and the templates are here so that you can prepare your files.', { exact: true }).isVisible())
     const templates = page.locator('a[download][href^="/templates/"]')
     assert.equal(await templates.count(), 3)
     for (let i = 0; i < 3; i++) {
@@ -251,6 +299,7 @@ test('S9 keyboard: template downloads; upload control remains absent', async () 
 test('S10: CSV download contains published suppression and provenance', async () => {
   const { page, requests, errors } = await open('/exports')
   try {
+    const requestsBeforeDownload = requests.length
     const downloadEvent = page.waitForEvent('download')
     await page.getByRole('button', { name: 'Download CSV', exact: true }).click()
     const download = await downloadEvent
@@ -258,6 +307,7 @@ test('S10: CSV download contains published suppression and provenance', async ()
     const content = readFileSync(await download.path(), 'utf8')
     assert.match(content, /Suppressed/)
     assert.match(content, /snapshot|source|TruCycle/i)
+    assert.equal(requests.length, requestsBeforeDownload, 'The in-browser CSV download must not send a request')
     assert.ok(await page.getByRole('status').filter({ hasText: 'Downloaded' }).isVisible())
     assertRequests(requests)
     assert.deepEqual(errors, [])
@@ -294,11 +344,32 @@ test('S1: council continue navigation opens Overview; no password control', asyn
 test('S17: accounts board stays off and council position is hidden below five councils', async () => {
   const { page, requests, errors } = await open('/leaderboard')
   try {
-    assert.ok(await page.getByText('Shown when 5 or more councils take part', { exact: true }).isVisible())
+    assert.ok(await page.getByText('7 of 12 councils', { exact: true }).isVisible())
+    assert.ok(await page.getByText('Quartile 3 of 4', { exact: true }).isVisible())
     assert.equal(await page.getByRole('heading', { name: 'Accounts', exact: true }).count(), 0)
     assert.equal(await page.getByRole('table', { name: 'Accounts', exact: true }).count(), 0)
-    assert.equal(await page.getByText(/Quartile \d of 4/).count(), 0)
     assertHealth(requests, errors)
-    evidence.interactions.push({ id: 'S17-flags-cohort', result: 'pass' })
+  } catch (error) { await saveFailure(page, error); throw error } finally { await page.close() }
+  const small = await open('/leaderboard', cases.viewports[0], { smallCouncil: true })
+  try {
+    assert.ok(await small.page.getByText('Shown when 5 or more councils take part', { exact: true }).isVisible())
+    assert.equal(await small.page.getByText(/Quartile \d of 4/).count(), 0)
+    assert.equal(await small.page.getByText(/\d+ of \d+ councils/).count(), 0)
+    assertHealth(small.requests, small.errors)
+    evidence.interactions.push({ id: 'S17-flags-cohort', result: 'pass', note: 'Small-cohort UI response simulation; builder threshold is tested separately.' })
+  } catch (error) { await saveFailure(small.page, error); throw error } finally { await small.page.close() }
+})
+
+test('R-24: source logo matches the live asset provenance', async () => {
+  const logo = readFileSync(join(web, 'src/assets/logo.svg'), 'utf8').replace(/\r\n/g, '\n')
+  assert.equal(createHash('sha256').update(logo).digest('hex'), 'fd767c2b3a35e199be46409fea2f25dbc31c1cdce3eb54f5ba8ab9f1c535b1e1')
+})
+
+test('R-27: fly-tipping states weekly and not for dispatch', async () => {
+  const { page, requests, errors } = await open('/fly-tipping')
+  try {
+    assert.ok(await page.getByText('Weekly, not live. Not for dispatch.', { exact: true }).isVisible())
+    assertHealth(requests, errors)
+    evidence.interactions.push({ id: 'R27-weekly-not-dispatch', result: 'pass' })
   } catch (error) { await saveFailure(page, error); throw error } finally { await page.close() }
 })

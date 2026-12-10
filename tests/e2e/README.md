@@ -1,20 +1,43 @@
-# Silo KQ — Acceptance End-to-End Suite (`DEP-339`)
+# KQ browser acceptance — DEP-339
 
-Runs browser acceptance checks against the built app (`web/dist`) using Playwright and `axe-core`, driven by `tests/e2e/acceptance-cases.json`.
+The suite runs against a built **synthetic preview**, using locked development dependencies Playwright and axe-core. It does not sign into a deployed Worker or prove live tenant isolation.
 
-## What it checks
-
-1. **All 16 screens at `1440x1100`:** single `h1`, zero horizontal overflow, zero console/page/HTTP errors, same-origin `GET` only, no forbidden item-action buttons (`R-23`), and zero `axe-core` WCAG 2.2 AA violations.
-2. **All 16 screens at `390x900`:** zero horizontal overflow (`scrollWidth <= innerWidth`) and same-origin `GET` only.
-3. **Keyboard navigation (`S2`, `S7`, `S9`):** `Definition` link navigation, `S7` map skipped by `Tab` + keyboard `Table only`/measure/ward selection, `S9` template download links and disabled upload state.
-4. **Leaflet map (`S7`, `KQ-01`, `R-28`):** ward names and values rendered on every polygon matching the table, `"Suppressed"` hatched wards with no digits, zero tiles/markers/popups/outside requests, and bounded zoom.
-5. **Rules `R-24`, `R-25`, `R-26`, `R-27`, and staff `404` guard:** live `logo.svg` SHA-256 check, in-browser `S10` CSV export without network requests, `< 5` councils position hide rule, `S8` non-dispatch banner, and officer `404` on `/staff/operations` and `/staff/admin`.
-
-## Run locally or in CI
+## Run
 
 ```sh
+npm ci
+npx playwright install chromium
 npm run build
-KQ_TOOLS_DIR=/tmp/e2e-tools KQ_REPORT=/tmp/kq-report.md npm run test:e2e
+npm run test:e2e
 ```
 
-In CI (`CI=true`), missing Playwright or `axe-core` fails the run rather than skipping. Outside CI, tests skip cleanly when Playwright is not installed.
+CI uses `npx playwright install --with-deps chromium`, then the same required test command. Run acceptance before `build:deploy`, which removes preview data. Missing dependencies, browser binaries or synthetic preview files fail locally and in CI; the suite does not silently skip.
+
+Optional environment variables:
+
+- `KQ_ARTIFACTS`: output folder for screenshots and detailed `results.json`; otherwise a unique OS-temp folder is created.
+- `KQ_REPORT`: optional Markdown summary path, used by CI.
+- `KQ_PORT`: local preview port, default 4183; the server binds only to `127.0.0.1` and fails if the port is occupied.
+
+PowerShell example:
+
+```powershell
+$env:KQ_ARTIFACTS = 'C:\path\outside-repo\kq-final'
+$env:KQ_REPORT = 'C:\path\outside-repo\kq-final\summary.md'
+npm run test:e2e
+```
+
+## Coverage
+
+- All 16 screen routes at 1440×1100 and 390×900: identity, one h1, meaningful content, no framework overlay, page overflow, same-origin GET requests, HTTP/console/page errors, forbidden item-action controls, screenshots and axe scans with WCAG A/AA tags through 2.2.
+- Keyboard definition navigation on S2; all four S7 measures, map/table parity, ward selection, table alternative, zero map tab stops, no tiles/markers/popups and bounded zoom; S9 header-only template downloads and upload-off UI.
+- On S11 mobile, the metric index link moves keyboard focus to the selected definition.
+- S7 tooltip intersection checks at both widths, initially and after each measure change. Full safe wording remains in the labels.
+- S10 CSV contents retain published suppression/provenance and download without a network request.
+- S17 accounts board stays off; the baseline position/quartile renders, and a simulated null-position response hides the council position.
+- Officer UI behaviour is checked with a simulated operations.json 404. Worker ISO-01–ISO-06 run separately through `npm run test:isolation`.
+- Source logo SHA matches the recorded live asset; S8 displays the required weekly/non-dispatch wording.
+
+`results.json` records every registered test name, every executed outcome, failures and failure screenshots, invocation/filter arguments, expected 32 screen cases and reached rows. `completeRun` is false for a filtered run; a targeted pass must never be reported as full acceptance. Screenshots and results are evidence artifacts, not application assets.
+
+Automated axe checks detect a subset of accessibility issues. They do not establish complete WCAG conformance or replace manual screen-reader testing. The separate visual ledger compares section-21 PRD images and keeps G5 open for unaccepted fidelity differences. A browser test PASS is not a production or merge approval.
