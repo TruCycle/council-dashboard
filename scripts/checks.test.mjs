@@ -199,3 +199,12 @@ test('palette (S6): mint as a text colour fails in source and in built CSS', () 
   const problems = checkCss([file]).map((p) => p.slice(file.length + 1))
   assert.deepEqual(problems.sort(), ['mint used as a text colour', 'named colour gold'])
 })
+
+test('r23 (KG): the boundary loader of S7 is on the allow-list, and only it', () => {
+  assert.deepEqual(findDataFileProblems(['web/src/data/boundary.ts', 'web/src/data/boundary.test.ts']), [])
+  assert.equal(findDataFileProblems(['web/src/data/boundaries.ts', 'web/src/data/map.ts']).length, 2)
+  const BOUNDARY = 'web/src/data/boundary.ts'
+  assert.deepEqual(findR23Problems(BOUNDARY, "  const response = await fetch(boundaryUrl(snapshotId), { credentials: 'same-origin', signal })"), [])
+  assert.deepEqual(findR23Problems(BOUNDARY, "  await fetch(url, { method: 'POST' })").length > 0, true)
+  assert.deepEqual(findR23Problems(BOUNDARY, "const tiles = 'https://tile.example.org/{z}/{x}/{y}.png'"), ['outside address'])
+})

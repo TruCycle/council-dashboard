@@ -129,11 +129,12 @@ export const standin: Showcase = {
       { count_id: 'C8', cell: counts.C8 },
     ],
   },
+  // C3 is the p2p channel. C8 is b2c + b2b + recycling point (16 + 7 + 23 = 46).
   flows: {
     by_channel: [
       { channel: 'p2p', exchanges: cell.value(97) },
-      { channel: 'b2c', exchanges: cell.value(34) },
-      { channel: 'b2b', exchanges: cell.value(12) },
+      { channel: 'b2c', exchanges: cell.value(16) },
+      { channel: 'b2b', exchanges: cell.value(7) },
       { channel: 'recycling_point', exchanges: zoneRecycling.total },
     ],
     by_material: [],

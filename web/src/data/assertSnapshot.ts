@@ -1,7 +1,17 @@
 // The run-time guard of a snapshot. The web app trusts no file before this
 // check passes. A bad file is an error for the user ("The data did not
 // load"), never a zero and never a guess.
-import { CELL_STATES, CONTRACT_VERSION, COUNT_IDS, SNAPSHOT_FILES, SUPPRESSION_K } from '@council/contracts'
+import {
+  CELL_STATES,
+  CONTRACT_VERSION,
+  COUNT_IDS,
+  EXCHANGE_CHANNELS,
+  isMonday,
+  MATERIAL_TYPES,
+  SNAPSHOT_FILES,
+  SUPPRESSION_K,
+  UNKNOWN_ZONE,
+} from '@council/contracts'
 import type { SnapshotFile } from '@council/contracts'
 import type { Showcase } from './showcase'
 
@@ -98,6 +108,104 @@ function cells(file: string, where: string, record: unknown, keys: readonly stri
   for (const key of keys) assertCell(file, `${where}.${key}`, (record as Json)[key], k)
 }
 
+function isMondayDate(value: unknown): value is string {
+  return typeof value === 'string' && isMonday(value)
+}
+
+function uniqueOf(file: string, values: unknown[], what: string): void {
+  need(file, new Set(values).size === values.length, `a ${what} is there twice`)
+}
+
+/** A list of weeks: each a Monday and a cell, oldest first. */
+function weeks(file: string, list: unknown, key: string, k: number): void {
+  need(file, Array.isArray(list), `the weeks of ${key} are missing`)
+  const starts = (list as unknown[]).map((week) => {
+    need(file, isObject(week) && isMondayDate(week.week_start), 'a week does not start on a Monday')
+    assertCell(file, key, (week as Json)[key], k)
+    return (week as Json).week_start as string
+  })
+  need(file, starts.every((s, i) => i === 0 || s > starts[i - 1]!), 'the weeks are not oldest first')
+}
+
+/**
+ * The checks of silo KG: flows.json, zones.json, flytipping.json and
+ * chain.json, in the shapes of the contract, with the lists of the contract
+ * (channels, materials, source kinds). A council figure is a plain number
+ * of source `council_upload`, never a cell. It runs after the checks of the
+ * zones and of the trend above.
+ */
+function assertKgFiles(files: Record<SnapshotFile, unknown>, k: number): void {
+  const manifest = files['manifest.json'] as Json
+
+  const flows = files['flows.json'] as Json
+  need('flows.json', Array.isArray(flows.by_channel) && Array.isArray(flows.by_material), 'by_channel or by_material is missing')
+  const channels = (flows.by_channel as unknown[]).map((row) => {
+    need('flows.json', isObject(row) && (EXCHANGE_CHANNELS as readonly unknown[]).includes(row.channel), 'a channel is not of the contract')
+    assertCell('flows.json', 'exchanges', (row as Json).exchanges, k)
+    return (row as Json).channel
+  })
+  need('flows.json', channels.length === EXCHANGE_CHANNELS.length, 'by_channel needs each channel once')
+  uniqueOf('flows.json', channels, 'channel')
+  const materials = (flows.by_material as unknown[]).map((row) => {
+    need('flows.json', isObject(row) && (MATERIAL_TYPES as readonly unknown[]).includes(row.material), 'a material is not of the contract')
+    cells('flows.json', 'by_channel', (row as Json).by_channel, EXCHANGE_CHANNELS, k)
+    assertCell('flows.json', 'total', (row as Json).total, k)
+    return (row as Json).material
+  })
+  uniqueOf('flows.json', materials, 'material')
+  weeks('flows.json', flows.frequency, 'exchanges', k)
+
+  const zones = files['zones.json'] as Json
+  need('zones.json', zones.layer === 'ward', 'the layer is not "ward"')
+  need('zones.json', zones.boundary_version === manifest.boundary_version, 'the boundary version is not the one of the manifest')
+  const codes = (zones.zones as Json[]).map((zone) => {
+    need('zones.json', SAFE_ID.test(zone.zone_code as string), 'a ward code is not safe')
+    need('zones.json', zone.zone_code !== UNKNOWN_ZONE, 'a ward has the code of the unknown area')
+    return zone.zone_code
+  })
+  uniqueOf('zones.json', codes, 'ward code')
+
+  const flytipping = files['flytipping.json'] as Json
+  need('flytipping.json', Array.isArray(flytipping.reports_by_zone), 'reports_by_zone is missing')
+  const byZone = flytipping.reports_by_zone as unknown[]
+  need('flytipping.json', byZone.length === codes.length, 'reports_by_zone does not have one row for each ward of zones.json')
+  byZone.forEach((row, i) => {
+    const zone = (zones.zones as Json[])[i]!
+    need('flytipping.json', isObject(row) && row.zone_code === zone.zone_code, 'a row is not the ward of zones.json')
+    need('flytipping.json', (row as Json).name === zone.name, 'a ward name is not the name of zones.json')
+    assertCell('flytipping.json', 'reports', (row as Json).reports, k)
+  })
+  weeks('flytipping.json', flytipping.trend, 'reports', k)
+  const clearance = flytipping.clearance
+  need('flytipping.json', clearance === null || Array.isArray(clearance), 'clearance is not a list or null')
+  for (const figure of (clearance as unknown[] | null) ?? []) {
+    need('flytipping.json', isObject(figure) && figure.source === 'council_upload', 'a clearance figure is not of source council_upload')
+    const f = figure as Json
+    need('flytipping.json', typeof f.value === 'number' && Number.isFinite(f.value) && f.value >= 0, 'a clearance figure has a bad value')
+    need(
+      'flytipping.json',
+      typeof f.label === 'string' && typeof f.unit === 'string' && typeof f.upload_id === 'string',
+      'a clearance figure has no label, unit or upload',
+    )
+    need('flytipping.json', typeof f.version === 'number' && Number.isSafeInteger(f.version) && f.version >= 1, 'a clearance figure has a bad version')
+  }
+
+  const chain = files['chain.json'] as Json
+  need('chain.json', Array.isArray(chain.stages) && Array.isArray(chain.patterns), 'stages or patterns are missing')
+  const stageIds = (chain.stages as unknown[]).map((stage) => {
+    need('chain.json', isObject(stage) && typeof stage.id === 'string' && typeof stage.label === 'string', 'a stage has no id or label')
+    const source = (stage as Json).source
+    need('chain.json', source === 'trucycle' || source === 'council_upload', 'a stage has a source that is not of the contract')
+    assertCell('chain.json', 'stage', (stage as Json).cell, k)
+    return (stage as Json).id
+  })
+  uniqueOf('chain.json', stageIds, 'stage id')
+  for (const pattern of chain.patterns as unknown[]) {
+    need('chain.json', isObject(pattern) && typeof pattern.id === 'string' && typeof pattern.label === 'string', 'a pattern has no id or label')
+    assertCell('chain.json', 'pattern', (pattern as Json).cell, k)
+  }
+}
+
 /**
  * Checks the files of one snapshot and returns them as a showcase.
  * - Each file is an object.
@@ -170,6 +278,8 @@ export function assertSnapshot(snapshotId: string, files: Record<SnapshotFile, u
     need('flytipping.json', isObject(week), 'a week is not an object')
     assertCell('flytipping.json', 'reports', (week as Json).reports, k)
   }
+
+  assertKgFiles(files, k)
 
   // The checks above cover what the screens of silo KD read. Each screen
   // silo adds the checks of its own file here.
