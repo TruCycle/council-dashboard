@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { findBundleProblems, namesOfOtherCouncils } from './check-bundle.mjs'
+import { findDeployProblems } from './check-deploy.mjs'
 import { checkCss, findBadColours, findSourceProblems } from './check-palette.mjs'
 import { LABEL_WORD_ALLOWED, checkDirs, findDataCallProblems, findDataFileProblems, findR23Problems, findUploadModuleProblems } from './check-r23.mjs'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -437,4 +438,28 @@ test('r23 (SF-3): the allow-list of label words stays narrow', () => {
   assert.equal(LABEL_WORD_ALLOWED.length, 3)
   for (const text of LABEL_WORD_ALLOWED) assert.match(text, /\btake part\b|did not take the file/)
   assert.ok(findR23Problems(SCREEN, "caption: 'Take part'").includes('item action word'))
+})
+
+// --- Review round 3, minor: the Worker assets hold no showcase data ----------
+
+function distTree(files) {
+  const dir = mkdtempSync(join(tmpdir(), 'deploy-'))
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true })
+    writeFileSync(join(dir, path), text)
+  }
+  return dir
+}
+
+test('deploy: a build with no data folder and no JSON passes', () => {
+  const dir = distTree({ 'index.html': '<!doctype html>', 'assets/index-1.js': 'x', 'templates/a.csv': 'a,b\n' })
+  assert.deepEqual(findDeployProblems(dir), [])
+})
+
+test('deploy: a data folder, a JSON or GeoJSON file, or no build fails', () => {
+  assert.deepEqual(findDeployProblems(distTree({ 'index.html': 'x', 'data/index.json': '{}' })), ['data/ folder in the deploy build', 'data file data/index.json'])
+  assert.deepEqual(findDeployProblems(distTree({ 'index.html': 'x', 'data/.keep': '' })), ['data/ folder in the deploy build'])
+  assert.deepEqual(findDeployProblems(distTree({ 'index.html': 'x', 'assets/zones.geojson': '{}' })), ['data file assets/zones.geojson'])
+  assert.deepEqual(findDeployProblems(distTree({ 'assets/a.js': 'x' })), ['no index.html: run npm run build:deploy first'])
+  assert.deepEqual(findDeployProblems(join(tmpdir(), 'no-such-deploy-dir-7731')), ['no index.html: run npm run build:deploy first'])
 })
