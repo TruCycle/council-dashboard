@@ -7,8 +7,9 @@
  * - Cut-off. An event counts when it occurred at or before `cutoffAt`. A later
  *   event is ignored, also a later `item.listed`. With no `cutoffAt`, every
  *   event counts.
- * - Duplicates. An `event_id` counts once. Later events with the same id are
- *   ignored.
+ * - Duplicates. An event is the pair of `council_id` and `event_id`. It counts
+ *   once. Later events with the same pair are ignored. Two councils can use the
+ *   same event id.
  * - Items. An item is the pair of `council_id` and `item_id`. Two councils can
  *   use the same item id. An event for an item that its council did not list
  *   is ignored.
@@ -89,12 +90,13 @@ export function computeExpectedTotals(
 ): ExpectedTotals {
   const cutoff = options.cutoffAt === undefined ? Number.POSITIVE_INFINITY : parseTime(options.cutoffAt)
 
-  // The events that count: at or before the cut-off, each event id once.
+  // The events that count: at or before the cut-off, each council and event id once.
   const seen = new Set<string>()
   const counted: ReportingEvent[] = []
   for (const event of events) {
-    if (seen.has(event.event_id)) continue
-    seen.add(event.event_id)
+    const id = `${event.council_id}\u0000${event.event_id}`
+    if (seen.has(id)) continue
+    seen.add(id)
     if (parseTime(event.occurred_at) <= cutoff) counted.push(event)
   }
 
