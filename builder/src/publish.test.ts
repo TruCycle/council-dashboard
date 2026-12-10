@@ -2,9 +2,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { snapshotIndexPath, snapshotPath, SNAPSHOT_FILES, type ReportingEvent, type SnapshotIndex } from '@council/contracts'
+import { auditLines, cell, snapshotIndexPath, snapshotPath, SNAPSHOT_FILES, type ReportingEvent, type SnapshotIndex } from '@council/contracts'
 import { COUNCILS, DEFAULT_CUTOFF_AT, getDefaultEvents } from '@council/fixtures'
-import { buildSnapshot, type BuildOptions } from './build'
+import { buildSnapshot, publishedLines, type BuildOptions, type SnapshotFiles } from './build'
 import { publishSnapshot } from './publish'
 import { METHOD_V1_CAPTURED } from './reconcile'
 
@@ -111,3 +111,72 @@ describe('publishSnapshot', () => {
     ])
   })
 })
+
+describe('publishSnapshot: self-audit before any write (review 6 m-1)', () => {
+  /** Synthetic items of council-a, ward a-w01: `n` handed over p2p, or listed only. */
+  let serial = 0
+  const items = (n: number, category: string, material: ReportingEvent['material'], handedOver = true): ReportingEvent[] =>
+    Array.from({ length: n }, () => {
+      serial += 1
+      const item = { council_id: 'council-a', zone_code: 'a-w01', item_id: `m1-${serial}`, actor_class: 'resident' as const, material, category }
+      const listed: ReportingEvent = { ...item, event_id: `m1-${serial}-l`, type: 'item.listed', occurred_at: '2026-12-01T09:00:00Z' }
+      const handover: ReportingEvent = { ...item, event_id: `m1-${serial}-h`, type: 'handover.recorded', occurred_at: '2026-12-01T12:00:00Z', channel: 'p2p', partner_route: false }
+      return handedOver ? [listed, handover] : [listed]
+    }).flat()
+  // Category groups: Furniture (wood); Mattresses (textiles); Other bulky + Small electricals (electricals, plastics, other).
+  const events = [
+    ...items(30, 'Furniture', 'wood'),
+    ...items(4, 'Mattresses', 'textiles'),
+    ...items(25, 'Small electricals', 'electricals'),
+    ...items(1, 'Other bulky', 'electricals'),
+    ...items(2, 'Other bulky', 'other'),
+    ...items(3, 'Other bulky', 'plastics'),
+    ...items(15, 'Furniture', 'wood', false),
+  ]
+
+  /**
+   * A leaky output: the textiles flows (4) shown. The category group
+   * Mattresses = textiles then gives Mattresses C3 (4) away. A builder whose
+   * plan left out the group lines could publish such a file.
+   */
+  function leaky(): SnapshotFiles {
+    const files = structuredClone(buildSnapshot(events, base))
+    const textiles = files['flows.json'].by_material.find((m) => m.material === 'textiles')!
+    textiles.total = cell.value(4)
+    textiles.by_channel.p2p = cell.value(4)
+    return files
+  }
+
+  it('the built output passes the self-audit and is written', () => {
+    const files = buildSnapshot(events, base)
+    expect(auditLines(publishedLines(files), files['manifest.json'].suppression_k)).toEqual([])
+    expect(publishSnapshot(tempDir(), 'council-a', files).status).toBe('written')
+  })
+
+  it('the injected output leaks: a category group line pins Mattresses C3', () => {
+    const files = leaky()
+    expect(files['flows.json'].category_groups?.map((g) => [g.categories, g.materials])).toContainEqual([['Mattresses'], ['textiles']])
+    const findings = auditLines(publishedLines(files), files['manifest.json'].suppression_k)
+    const mattresses = findings.find((f) => f.id === 'outcomes:Mattresses:C3')
+    expect(mattresses).toMatchObject({ reason: 'pinned', lower: 4, upper: 4 })
+    expect(mattresses!.lines.some((l) => l.startsWith('group '))).toBe(true)
+  })
+
+  it('refuses a leaky output and writes nothing: no folder, no file, no index', () => {
+    const out = tempDir()
+    expect(() => publishSnapshot(out, 'council-a', leaky())).toThrow(/Self-audit: .*nothing is written/)
+    expect(existsSync(join(out, 'snapshots'))).toBe(false)
+    expect(existsSync(join(out, snapshotIndexPath('council-a')))).toBe(false)
+  })
+
+  it('refuses a leaky revision and keeps the earlier revision and the index as they were', () => {
+    const out = tempDir()
+    publishSnapshot(out, 'council-a', buildSnapshot(events, base))
+    const index = readFileSync(join(out, snapshotIndexPath('council-a')), 'utf8')
+    expect(() => publishSnapshot(out, 'council-a', leaky())).toThrow(/Self-audit/)
+    expect(readFileSync(join(out, snapshotIndexPath('council-a')), 'utf8')).toBe(index)
+    expect(existsSync(join(out, snapshotPath('council-a', '2026-11-30-r2', 'manifest.json')))).toBe(false)
+    expect(existsSync(join(out, `${snapshotPath('council-a', '2026-11-30-r2', 'manifest.json').replace(/\/manifest\.json$/, '')}.partial`))).toBe(false)
+  })
+})
+

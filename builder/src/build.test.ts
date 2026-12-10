@@ -27,7 +27,7 @@ import {
 } from '@council/fixtures'
 import { assertSnapshot } from '../../web/src/data/assertSnapshot'
 import { allScreenLines } from '../../web/src/data/guards'
-import { buildSnapshot, buildSnapshotWithReport, type BuildOptions, type SnapshotFiles } from './build'
+import { buildSnapshot, buildSnapshotWithReport, publishedLines, type BuildOptions, type SnapshotFiles } from './build'
 import { METHOD_V1_CAPTURED, reconcile } from './reconcile'
 import { SuppressionError } from './suppress'
 
@@ -459,5 +459,64 @@ describe('builder sources', () => {
       const text = readFileSync(join(dir, f), 'utf8')
       expect(/Date\.now|new Date\(\)|Math\.random|toLocale|Intl\.|localeCompare/.test(text), f).toBe(false)
     }
+  })
+})
+
+describe('buildSnapshot: an item with no material (review 6 SF-2, mutant G08)', () => {
+  /** Handed-over items with no `material` field at all (the field is optional in the contract). */
+  const noMaterial = (n: number, outcome: Outcome, category: string) =>
+    many(n, outcome, { category }).map((e) => {
+      const copy = { ...e } as Partial<ReportingEvent>
+      delete copy.material
+      return copy as ReportingEvent
+    })
+
+  it('puts the item in the same default material in the flows and in its category group', () => {
+    const events = [...many(30, 'p2p', { category: 'Furniture', material: 'wood' }), ...noMaterial(20, 'p2p', 'Other bulky'), ...many(15, 'open')]
+    expect(events.filter((e) => e.category === 'Other bulky').every((e) => !('material' in e))).toBe(true)
+    const files = buildSnapshot(events, options())
+    const flows = files['flows.json']
+    const material = (m: string) => flows.by_material.find((r) => r.material === m)!.total
+    // The flows table counts the item as 'other'.
+    expect(material('other')).toEqual({ state: 'value', value: 20 })
+    expect(material('mixed').state).toBe('zero')
+    // Its group names the same material.
+    const groups = (flows.category_groups ?? []).map((g) => ({ categories: g.categories, materials: g.materials }))
+    expect(groups).toEqual([
+      { categories: ['Furniture'], materials: ['wood'] },
+      { categories: ['Other bulky'], materials: ['other'] },
+    ])
+    // The group lines hold on the published cells, and the guard accepts the file.
+    expect(auditLines(publishedLines(files))).toEqual([])
+    expect(() => assertSnapshot('2026-11-30-r1', files)).not.toThrow()
+  })
+})
+
+describe('buildSnapshot: the sum of a category group is published nowhere (review 6 SF-2, mutant N07)', () => {
+  // Two groups, each with a hidden cell on both sides. The sum of a group is
+  // not published, so the reader does not know it: the shown wood (32) gives
+  // nothing away. A plan that treats the sum as a known figure hides wood
+  // for no reason, and "hides" the sums, which are never shown.
+  it('does not treat the group sum as a known figure, and never hides it', () => {
+    const events = [
+      ...many(30, 'p2p', { category: 'Furniture', material: 'wood' }),
+      ...many(2, 'p2p', { category: 'Mattresses', material: 'wood' }),
+      ...many(2, 'p2p', { category: 'Mattresses', material: 'textiles' }),
+      ...many(25, 'p2p', { category: 'Small electricals', material: 'electricals' }),
+      ...many(1, 'p2p', { category: 'Other bulky', material: 'electricals' }),
+      ...many(2, 'p2p', { category: 'Other bulky', material: 'other' }),
+      ...many(15, 'open'),
+    ]
+    const { files, report } = buildSnapshotWithReport(events, options())
+    expect((files['flows.json'].category_groups ?? []).map((g) => [g.categories, g.materials])).toEqual([
+      [['Furniture', 'Mattresses'], ['textiles', 'wood']],
+      [['Other bulky', 'Small electricals'], ['electricals', 'other']],
+    ])
+    const wood = files['flows.json'].by_material.find((m) => m.material === 'wood')!
+    expect(wood.total).toEqual({ state: 'value', value: 32 })
+    expect(wood.by_channel.p2p).toEqual({ state: 'value', value: 32 })
+    expect(report.extraHidden.filter((id) => id.startsWith('group:') || id.startsWith('flows:'))).toEqual([])
+    expect(auditLines(publishedLines(files))).toEqual([])
+    expect(() => assertSnapshot('2026-11-30-r1', files)).not.toThrow()
   })
 })
