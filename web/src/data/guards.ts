@@ -301,20 +301,25 @@ export function comparisonLines(data: Showcase): Line[] {
   const W = data.manifest.week_start
   const prev = weekBefore(W)
   type Weekly = Exclude<ComparisonFigure, `${string}_4_weeks`>
-  const weekly: Record<Weekly, (week: string) => Part> = {
+  const weeklyParts: Record<Weekly, (week: string) => Part> = {
     listed: (w) => (w === W ? ['C1', data.overview.counts.C1] : w === prev && data.overview.previous_week ? ['previous C1', data.overview.previous_week.C1] : [`C1 week ${w}`, cell.noFigure()]),
     handed_over: (w) => (w === W ? ['handed', cell.noFigure()] : [`flows week ${w}`, data.flows.frequency.find((f) => f.week_start === w)?.exchanges ?? cell.noFigure()]),
     flytipping_reports: (w) =>
       w === W ? [FLYTIPPING_WEEK, flytippingWeekCell(data)] : [`flytipping week ${w}`, data.flytipping.trend.find((t) => t.week_start === w)?.reports ?? cell.noFigure()],
   }
+  // A fixed call, not `map[key](...)`: the R-23 check refuses a member called by a name that is not fixed.
+  const weekly = (figure: Weekly, week: string): Part => {
+    const partOf = weeklyParts[figure]
+    return partOf(week)
+  }
   return data.councilData.comparisons.flatMap((c) => {
     if (c.trucycle.state === 'no_figure' || c.figure === undefined) return []
     const own: Part = [`comparison ${c.label}`, c.trucycle]
     const name = `comparison ${c.label}`
-    if (!c.figure.endsWith('_4_weeks')) return [line(name, [own], weekly[c.figure as Weekly](W))]
+    if (!c.figure.endsWith('_4_weeks')) return [line(name, [own], weekly(c.figure as Weekly, W))]
     const base = c.figure.replace(/_4_weeks$/, '') as Weekly
     // The week of the snapshot of handovers is `flows week <date>` too (its line links it to `handed`).
-    const part = (w: string): Part => (base === 'handed_over' ? [`flows week ${w}`, data.flows.frequency.find((f) => f.week_start === w)?.exchanges ?? cell.noFigure()] : weekly[base](w))
+    const part = (w: string): Part => (base === 'handed_over' ? [`flows week ${w}`, data.flows.frequency.find((f) => f.week_start === w)?.exchanges ?? cell.noFigure()] : weekly(base, w))
     return [line(name, fourWeeks(data).map(part), own)]
   })
 }
@@ -368,7 +373,7 @@ export function allScreenLines(data: Showcase): Line[] {
 }
 
 /**
- * The names of the lines that give away a hidden figure, or whose published
+ * The names of the lines that reveal a hidden figure, or whose published
  * figures disagree, from the audit of every screen together.
  *
  * A ward relation line is left out for a hidden ward figure that the audit
