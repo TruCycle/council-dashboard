@@ -24,27 +24,38 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
-## 2026-12-10 12:22 (UK) — Antigravity — silo KH
+## 2026-12-10 12:27 (UK) — Antigravity — silo KH
 
 **Linear:** DEP-342 (L3), DEP-343 (L4)
 
 **Done:**
-- Authored four owner/legal review drafts under `doc/governance/` (`silo-kh/l3-l4-governance-drafts` stacked on `CD#3` `silo-k0/integration` @ `94a85eb`):
+- Authored four owner/legal review drafts under `doc/governance/` (`silo-kh/l3-l4-governance-drafts` stacked on `CD#3` `silo-k0/integration` @ `7e3e99e`):
   - `doc/governance/l3-cloudflare-access-mfa-runbook-DRAFT.md`: Cloudflare Access MFA setup, R2 snapshot path (`snapshots/<council_id>/<snapshot_id>/boundary.geojson`), top-level JWT claim check (`worker/src/claims.ts` L3 open item), `ISO-01`–`ISO-06` live checklist matching `worker/src/iso-*.test.ts`, and Official Accreditation Register template.
   - `doc/governance/l4-dpia-full-draft-DRAFT.md`: Full UK GDPR DPIA update grounded in Contract `1.3.0`, AST R-23 (`check-r23.mjs`), `UPLOADS_ENABLED`, and `DEP-340`/`DEP-341` in-API ward lookup, listing open `D-25`, `D-33`, `D-36`, `D-41`, `D-35`, `D-38`, `D-27`, `D-39` decisions and owner/DPO sign-off table.
   - `doc/governance/l4-council-data-sharing-agreement-DRAFT.md` & `doc/governance/l4-resident-privacy-notice-update-DRAFT.md`: Pilot DSA schedule and plain-English Privacy Notice addendum.
 
-**State:** Stacked PR `CD#4` open against `silo-k0/integration` (`checks` & `e2e` passing; awaiting governance review R2 pass; `node_modules` kept absent locally).
+**State:** Synced `silo-kh/l3-l4-governance-drafts` with `origin/silo-k0/integration` (`7e3e99e`); Governance Review R2 PASS; `node_modules` kept absent locally.
 
-**Open PRs:** `CD#3` (`silo-k0/integration` -> `main`, ready for review, CI `48543541496` green, Review R5 PASS), `CD#4` (`silo-kh/l3-l4-governance-drafts` -> `silo-k0/integration`).
+**Open PRs:** `CD#3` (`silo-k0/integration` -> `main`, returned to Draft awaiting Round 5 `BLK-A` / `SF-A` / `SF-B` + Round 6), `CD#4` (`silo-kh/l3-l4-governance-drafts` -> `silo-k0/integration`, Ready for review).
 
-**Blockers:** Owner decisions (`D-25`, `D-33`, `D-36`, `D-38`, `D-39`, `D-41`) and legal/DPO sign-off on L4 drafts before opening Gate B.
+**Blockers:** Owner decisions (`D-25`, `D-33`, `D-36`, `D-38`, `D-39`, `D-41`), legal/DPO sign-off on L4 drafts, and `CD#3` Round 6 pass before `main` merge.
 
-**Next 3 actions:** 1. Merge `CD#3` after Ade's named approval. 2. Merge `CD#4` after governance review R2 + Ade's named approval. 3. Trim `HANDOFF.md` to 5 entries at integration merge.
+**Next 3 actions:** 1. Merge `CD#3` once Claude finishes `BLK-A` (`silo-k0/r5-category-material`) + `silo-k0/r5-r23-gaps`, Round 6 passes, and Ade approves by name. 2. Merge `CD#4` after Ade's named approval. 3. Trim `HANDOFF.md` to 5 entries at integration merge.
 
-**Waiting on the owner:** Sign-off on L3/L4 drafts and named merge approvals for `CD#3` and `CD#4`.
+**Waiting on the owner:** Sign-off on L3/L4 drafts and named merge approvals after Round 6 passes.
 
----
+## 2026-12-10 12:25 (UK) — Claude Code (builder subagent) — silo KC
+
+**Linear:** DEP-331 (review round 5 Worker minors: m-A, m-B, mutant K09)
+**Done:** Branch `silo-kc/r5-upload-404`, based on `94a85eb`. Only `worker/` and this file changed.
+- 029ce4e K09: tests that a truncated day list gives 429 with nothing stored (fail closed; the code already did this). Mutant K09 is now killed.
+- 5339227 m-A: with the upload flag off, an `/upload` path is routed like any unknown path outside `/data/` (405 with Allow, 401, 503, 403, then ASSETS). `upload-off-parity.test.ts` compares 10 `/upload` paths with their `/uploadx` twins for 8 methods and 10 token states: status, all headers and body are equal; the upload store is not touched. Old flag-off 404 tests changed to the new rule.
+- dafa0d9 m-B: a trailing slash no longer hides a refused extension (`.csv/`, `.json/`). A path that the URL parser changed (dot segments, `%2e`, backslash) is 404 before ASSETS. `template-spelling.test.ts`.
+**State:** `npm run check` pass (1312 unit, 48 script), `check:dist` pass, `build:deploy` and `check:deploy` pass, `audit:prod` 0 vulnerabilities. Worker: 496 tests.
+**Open PRs:** none. Integration merges the branch into `silo-k0/integration`.
+**Blockers:** none.
+**Next 3 actions:** 1. Independent review of `silo-kc/r5-upload-404`. 2. Merge into integration. 3. Check on staging what `request.url` holds for a dot-segment path (the edge may resolve it first; then it is the same request as the exact path).
+**Waiting on the owner:** none for this branch.
 
 ## 2026-12-10 11:50 (UK) — Claude Code (integration session) — silo K0
 
