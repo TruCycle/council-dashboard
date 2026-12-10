@@ -1,0 +1,306 @@
+{
+  "method_version": "v1",
+  "entries": [
+    {
+      "id": "C1",
+      "label": "Listed",
+      "group": "Counts C1 to C8",
+      "meaning": "Items that residents listed in the TruCycle app in the listing week, in your council area. The week runs from Monday 00:00 to Sunday 23:59, UK time.",
+      "source": "trucycle_events",
+      "method_version": "v1",
+      "captured_v1": "captured",
+      "limits": [
+        "Drafts are not counted.",
+        "An item counts in the week it was listed, not the week of its outcome.",
+        "It counts items, not tonnes."
+      ]
+    },
+    {
+      "id": "C2",
+      "label": "Passed reuse check",
+      "group": "Counts C1 to C8",
+      "meaning": "Listed items that passed the reuse check in the app.",
+      "source": "trucycle_events",
+      "method_version": "v1",
+      "captured_v1": "not_captured",
+      "limits": [
+        "The resident app does not record this event in method v1.",
+        "The dashboard shows it as Not captured. It is never shown as zero."
+      ]
+    },
+    {
+      "id": "C3",
+      "label": "Handed over (recorded)",
+      "group": "Counts C1 to C8",
+      "meaning": "Listed items that one resident handed to another, and that one side confirmed in the app. No partner route was used.",
+      "source": "trucycle_events",
+      "method_version": "v1",
+      "captured_v1": "captured",
+      "limits": [
+        "Recorded means confirmed in the app. It is not proof of long-term reuse.",
+        "A handover that nobody confirmed in the app is not counted."
+      ]
+    },
+    {
+      "id": "C4",
+      "label": "Referred to council service",
+      "group": "Counts C1 to C8",
+      "meaning": "Listed items that the app referred to a council service, for example a bulky waste collection.",
+      "source": "trucycle_events",
+      "method_version": "v1",
+      "captured_v1": "not_captured",
+      "limits": [
+        "The resident app does not record this event in method v1.",
+        "The dashboard shows it as Not captured. It is never shown as zero."
+      ]
+    },
+    {
+      "id": "C5",
+      "label": "Stayed with owner",
+      "group": "Counts C1 to C8",
+      "meaning": "Listed items that the owner withdrew, or that expired with no handover.",
+      "source": "trucycle_events",
+      "method_version": "v1",
+      "captured_v1": "not_captured",
+      "limits": [
+        "Method v1 does not publish this count.",
+        "The dashboard shows it as Not captured. It is never shown as zero."
+      ]
+    },
+    {
+      "id": "C6",
+      "label": "Still open",
+      "group": "Counts C1 to C8",
+      "meaning": "Listed items that had no outcome at the weekly cut-off.",
+      "source": "trucycle_events",
+      "method_version": "v1",
+      "captured_v1": "captured",
+      "limits": [
+        "An open item can get an outcome later. A later snapshot of the same week can then show a different figure.",
+        "The cut-off time is in the scope line of each screen."
+      ]
+    },
+    {
+      "id": "C7",
+      "label": "Matched",
+      "group": "Counts C1 to C8",
+      "meaning": "Listed items that a resident or a partner asked for, and the owner accepted.",
+      "source": "trucycle_events",
+      "method_version": "v1",
+      "captured_v1": "captured",
+      "limits": [
+        "A match is a stage, not an outcome. A matched item can still stay with its owner.",
+        "C7 is not part of the sum rule."
+      ]
+    },
+    {
+      "id": "C8",
+      "label": "Handed over via partner route",
+      "group": "Counts C1 to C8",
+      "meaning": "Listed items handed over through a partner route: a donation, a drop-off, a partner shop or a recycling point.",
+      "source": "trucycle_events",
+      "method_version": "v1",
+      "captured_v1": "captured",
+      "limits": [
+        "Recorded means confirmed in the app. It is not proof of long-term reuse.",
+        "Partners are shown by code name only."
+      ]
+    },
+    {
+      "id": "pass_rate",
+      "label": "Pass rate",
+      "group": "Rates",
+      "meaning": "Passed reuse check (C2) as a share of Listed (C1).",
+      "source": "trucycle_events",
+      "method_version": "v1",
+      "captured_v1": "not_captured",
+      "limits": [
+        "C2 is not captured in method v1, so this rate has no figure.",
+        "A rate is shown only when both of its parts are published."
+      ]
+    },
+    {
+      "id": "peer_handover_rate",
+      "label": "Neighbour handover rate",
+      "group": "Rates",
+      "meaning": "Handed over (recorded, C3) as a share of Listed (C1).",
+      "source": "trucycle_events",
+      "method_version": "v1",
+      "captured_v1": "captured",
+      "limits": [
+        "A rate is shown only when both of its parts are published.",
+        "It is a whole-number percent. It is rounded."
+      ]
+    },
+    {
+      "id": "overall_handover_rate",
+      "label": "Handover rate (all routes)",
+      "group": "Rates",
+      "meaning": "Items handed over by any route (C3 plus C8) as a share of Listed (C1). The leaderboard uses the same rate for each ward.",
+      "source": "trucycle_events",
+      "method_version": "v1",
+      "captured_v1": "captured",
+      "limits": [
+        "A rate is shown only when both of its parts are published.",
+        "It is a whole-number percent. It is rounded.",
+        "The council position compares this rate with other councils only when five or more councils take part."
+      ]
+    },
+    {
+      "id": "listed",
+      "label": "Listed, by zone",
+      "group": "Zones",
+      "meaning": "Listed (C1) by the ward of the listing. The wards and Area not known add up to C1.",
+      "source": "trucycle_events",
+      "method_version": "v1",
+      "captured_v1": "captured",
+      "limits": [
+        "The ward comes from the listing area. It is never an address.",
+        "A listing with no ward, or a ward that is not in the boundary set, counts under Area not known."
+      ]
+    },
+    {
+      "id": "handed_over",
+      "label": "Handed over, by zone",
+      "group": "Zones",
+      "meaning": "Items handed over by any route (C3 plus C8), by the ward of the listing.",
+      "source": "trucycle_events",
+      "method_version": "v1",
+      "captured_v1": "captured",
+      "limits": [
+        "The ward is the ward of the listing, not of the person who took the item.",
+        "Recorded means confirmed in the app. It is not proof of long-term reuse."
+      ]
+    },
+    {
+      "id": "recycling_point_use",
+      "label": "Recycling point use, by zone",
+      "group": "Zones",
+      "meaning": "Handovers through the recycling point channel, by the ward of the listing.",
+      "source": "trucycle_events",
+      "method_version": "v1",
+      "captured_v1": "captured",
+      "limits": [
+        "A recycling point visit with no listed item is not counted.",
+        "It is part of C8."
+      ]
+    },
+    {
+      "id": "flytipping_reports",
+      "label": "Fly-tipping reports",
+      "group": "Fly-tipping",
+      "meaning": "Fly-tipping reports that residents made in the TruCycle app in the week, by the ward of the report.",
+      "source": "trucycle_events",
+      "method_version": "v1",
+      "captured_v1": "captured",
+      "limits": [
+        "These are TruCycle reports only. They are not the council's own fly-tipping records.",
+        "A report is not a confirmed incident.",
+        "A TruCycle report and a council figure are never added together."
+      ]
+    },
+    {
+      "id": "exchanges",
+      "label": "Exchanges",
+      "group": "Exchange flows",
+      "meaning": "The handover that gave a listed item its outcome. Every exchange is in C3 or in C8. Exchanges are shown by channel and by material.",
+      "source": "trucycle_events",
+      "method_version": "v1",
+      "captured_v1": "captured",
+      "limits": [
+        "One item gives one exchange at most.",
+        "The material comes from the listing. The material list is provisional and can change (owner decision D-39)."
+      ]
+    },
+    {
+      "id": "channel_p2p",
+      "label": "Resident to resident",
+      "group": "Exchange flows",
+      "meaning": "Exchanges from one resident to another resident. This channel is C3.",
+      "source": "trucycle_events",
+      "method_version": "v1",
+      "captured_v1": "captured",
+      "limits": [
+        "The channel comes from the handover record in the app."
+      ]
+    },
+    {
+      "id": "channel_b2c",
+      "label": "Business to resident",
+      "group": "Exchange flows",
+      "meaning": "Exchanges from a business or partner to a resident. This channel is part of C8.",
+      "source": "trucycle_events",
+      "method_version": "v1",
+      "captured_v1": "captured",
+      "limits": [
+        "Partners are shown by code name only."
+      ]
+    },
+    {
+      "id": "channel_b2b",
+      "label": "Business to business",
+      "group": "Exchange flows",
+      "meaning": "Exchanges from one business or partner to another. This channel is part of C8.",
+      "source": "trucycle_events",
+      "method_version": "v1",
+      "captured_v1": "captured",
+      "limits": [
+        "Partners are shown by code name only."
+      ]
+    },
+    {
+      "id": "channel_recycling_point",
+      "label": "Recycling point",
+      "group": "Exchange flows",
+      "meaning": "Exchanges at a recycling point. This channel is part of C8.",
+      "source": "trucycle_events",
+      "method_version": "v1",
+      "captured_v1": "captured",
+      "limits": [
+        "A recycling point visit with no listed item is not counted."
+      ]
+    },
+    {
+      "id": "bulky_waste_collections",
+      "label": "Bulky waste collections",
+      "group": "Council-supplied figures",
+      "meaning": "Bulky waste collections that the council uploaded from its own system. The dashboard shows them next to TruCycle counts.",
+      "source": "council_supplied",
+      "method_version": "v1",
+      "captured_v1": "captured",
+      "limits": [
+        "The council is the source. TruCycle does not check these figures.",
+        "They are shown only after the council uploads them.",
+        "A council figure and a TruCycle count are never added together."
+      ]
+    },
+    {
+      "id": "flytipping_clearance",
+      "label": "Fly-tipping clearance",
+      "group": "Council-supplied figures",
+      "meaning": "Fly-tipping incidents reported to and cleared by the council, from the council's own upload.",
+      "source": "council_supplied",
+      "method_version": "v1",
+      "captured_v1": "captured",
+      "limits": [
+        "The council is the source. TruCycle does not check these figures.",
+        "They are shown only after the council uploads them.",
+        "A council figure and a TruCycle count are never added together."
+      ]
+    },
+    {
+      "id": "reuse_shop_tonnage",
+      "label": "Reuse shop tonnage",
+      "group": "Council-supplied figures",
+      "meaning": "Tonnes received and reused at a reuse shop, from the council's own upload.",
+      "source": "council_supplied",
+      "method_version": "v1",
+      "captured_v1": "captured",
+      "limits": [
+        "The council is the source. TruCycle does not check these figures.",
+        "TruCycle publishes no tonnes of its own. No accepted weight method exists yet.",
+        "A council figure and a TruCycle count are never added together."
+      ]
+    }
+  ]
+}
