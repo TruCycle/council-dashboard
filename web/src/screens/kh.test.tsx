@@ -49,6 +49,18 @@ function noControls() {
 }
 
 describe('S11 Definitions', () => {
+  it('explains publication states even when the dictionary search has no results', () => {
+    show('/definitions')
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search metrics' }), { target: { value: 'zz-no-metric' } })
+    const states = within(screen.getByRole('region', { name: 'Publication states' }))
+    expect(states.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual([
+      'Not captured', 'Suppressed', 'No published snapshot',
+    ])
+    expect(states.getByText(/do not interpret it as zero/i)).toBeTruthy()
+    expect(states.getByText(/could reveal a figure below the threshold/i)).toBeTruthy()
+    expect(states.getByText(/last published snapshot stays visible if one is available/i)).toBeTruthy()
+  })
+
   it('filters the index by metric ID and keeps definition anchors available', () => {
     show('/definitions')
     const search = screen.getByRole('searchbox', { name: 'Search metrics' })

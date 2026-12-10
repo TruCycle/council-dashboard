@@ -144,6 +144,31 @@ for (const viewport of cases.viewports) {
         assert.match(await page.title(), screen.id === 'S12' || screen.id === 'S13' ? /TruCycle staff console/ : /TruCycle council dashboard/)
         assert.equal(await page.getByRole('heading', { level: 1 }).count(), 1)
         assert.equal(await page.getByRole('heading', { level: 1 }).innerText(), screen.heading)
+        if (screen.id === 'S11') {
+          const states = page.getByRole('region', { name: 'Publication states' })
+          const cards = await states.locator(':scope > section').all()
+          assert.deepEqual(await states.getByRole('heading', { level: 2 }).allTextContents(), [
+            'Not captured', 'Suppressed', 'No published snapshot',
+          ])
+          const bounds = []
+          for (const card of cards) {
+            assert.ok(await card.isVisible())
+            bounds.push(await card.boundingBox())
+          }
+          assert.equal(bounds.length, 3)
+          for (const [i, current] of bounds.entries()) {
+            assert.ok(current && current.x >= 0 && current.x + current.width <= viewport.width + 1)
+            if (i === 0) continue
+            const previous = bounds[i - 1]
+            if (viewport.width === 390) {
+              assert.ok(current.y >= previous.y + previous.height, 'Mobile state cards stack without overlap')
+            } else {
+              assert.equal(current.y, previous.y, 'Desktop state cards share one row')
+              assert.ok(current.x >= previous.x + previous.width)
+            }
+          }
+          await states.screenshot({ path: join(artifacts, `S11-states-${viewport.width}.png`) })
+        }
         assert.ok(await page.getByText(/Synthetic data/).first().isVisible())
         assert.ok(await page.getByText(/read.only/i).first().isVisible())
         const controls = await page.locator('button,[role="button"]').evaluateAll((buttons) =>

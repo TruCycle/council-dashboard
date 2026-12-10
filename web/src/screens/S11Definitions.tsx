@@ -137,6 +137,17 @@ export function S11Definitions() {
           <DataTable caption="Metric dictionary" columns={metricColumns} rows={matchingEntries} rowKey={(entry) => entry.id} className="mt-3" />
         )}
       </Card>
+      <section aria-label="Publication states" className="grid gap-4 md:grid-cols-3">
+        <Card eyebrow={<h2><Badge tone="notCaptured">Not captured</Badge></h2>}>
+          <p>The resident app does not record this yet. Do not interpret it as zero.</p>
+        </Card>
+        <Card eyebrow={<h2><Badge tone="suppressed">Suppressed</Badge></h2>}>
+          <p>The figure is below the publication threshold, or showing it could reveal a figure below the threshold.</p>
+        </Card>
+        <Card eyebrow={<h2><Badge tone="neutral">No published snapshot</Badge></h2>}>
+          <p>The latest snapshot is not ready to publish. The last published snapshot stays visible if one is available.</p>
+        </Card>
+      </section>
       {dictionaryGroups.map(([group, entries]) => (
         <Card key={group} title={group}>
           <div className="mt-3.5 flex flex-col gap-3">
