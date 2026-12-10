@@ -41,10 +41,20 @@ function show(path: string, overrides: Overrides = OFFICER) {
 
 const ITEM_ACTION = /\b(list|claim|collect|reserve|request|edit|remove|delete|withdraw)\s+(an?\s+|the\s+)?items?\b/i
 
-function noControls() {
+/**
+ * No form, no field and no item action. `buttons` is the exact list of the
+ * accessible names of the buttons that may be in main (default: none). S11
+ * has one: the Group picker of the summary table (KQ-03 gap 6), which only
+ * changes which rows show.
+ */
+function noControls(buttons: readonly string[] = []) {
   const main = screen.getByRole('main')
   expect(main.querySelectorAll('input, textarea, select, form, [contenteditable]').length).toBe(0)
-  expect(within(main).queryAllByRole('button')).toEqual([])
+  const name = (b: HTMLElement) => {
+    const ids = b.getAttribute('aria-labelledby')
+    return ids ? ids.split(' ').map((id) => document.getElementById(id)?.textContent?.trim()).join(' ') : b.textContent
+  }
+  expect(within(main).queryAllByRole('button').map(name)).toEqual(buttons)
   expect(main.textContent).not.toMatch(ITEM_ACTION)
 }
 
@@ -65,7 +75,7 @@ describe('S11 Definitions', () => {
     for (const group of new Set(METRIC_DICTIONARY.entries.map((e) => e.group))) {
       expect(screen.getByRole('heading', { level: 2, name: group })).toBeTruthy()
     }
-    noControls()
+    noControls(['Group All groups'])
   })
 
   it('reads no data file: the dictionary is in the bundle', async () => {
