@@ -93,6 +93,11 @@ function buildReportMarkdown() {
   for (const [id, verdict] of ruleRecords.entries()) {
     lines.push(`| ${id} | ${verdict} |`)
   }
+  const notRun = Array.isArray(cases.notAutomated) ? cases.notAutomated : []
+  if (notRun.length > 0) {
+    lines.push('', '| Check | Verdict |', '|---|---|')
+    for (const item of notRun) lines.push(`| ${item} | Not run |`)
+  }
   lines.push('')
   return lines.join('\n')
 }
@@ -401,11 +406,12 @@ test('S7 Leaflet map privacy, ward-name + value parity (KQ-01, R-28), suppressio
 })
 
 test('Rules R-24, R-25, R-26, R-27, S10 CSV export and officer 404 staff guard', { skip }, async () => {
-  // R-24: logo.svg SHA-256 (LF-normalised) matches live web-frontend token asset.
+  // R-24 here is the logo hash only. Palette is check:palette. Pixel comparison
+  // against PRD section 21 is KQ-03 and is listed under notAutomated.
   const logoLf = readFileSync(join(web, 'src', 'assets', 'logo.svg'), 'utf8').replace(/\r\n/g, '\n')
   const logoSha = createHash('sha256').update(logoLf).digest('hex')
   assert.equal(logoSha, EXPECTED_LOGO_SHA256)
-  ruleRecords.set('R-24', 'Pass')
+  ruleRecords.set('R-24', 'Pass (logo hash only)')
 
   // R-25: S10 CSV export happens in-browser without sending any request.
   {

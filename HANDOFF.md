@@ -24,6 +24,15 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 14:57 (UK) — Cursor Grok Build — silo KQ
+**Linear:** DEP-339
+**Done:** The acceptance suite no longer records R-24 as a full pass. The logo-hash check is "Pass (logo hash only)". KQ-03 (PRD section 21 pixel comparison) is listed under `notAutomated` and the suite report says Not run. `npm run build` then `npm run test:e2e`: 5 passed. The first attempt failed because `web/dist` had no `data/` folder after `build:deploy`. Rebuilding the showcase restored it.
+**State:** e2e 5 passed at 14:57 UK. CI on `e67f4c6` had already passed (`checks` and `e2e`, run 48570340281). This commit will start a new run.
+**Open PRs:** CD#8 (this branch, draft). CD#3, CD#6, CD#7, CD#4.
+**Blockers:** review round 6. KQ-03.
+**Next 3 actions:** 1. CI on this commit. 2. Integration answers the DEP-345 question. 3. Do not merge CD#3 or CD#8, and do not deploy `main`.
+**Waiting on the owner:** D-25, D-39, D-41.
+
 ## 2026-12-10 14:38 (UK) — Cursor Grok Build — silo KQ
 **Linear:** DEP-339
 **Done:** The leaderboard guard now rejects a whole percent that is not `Math.round(100 * numerator / denominator)` when both parts are published values. The test failed first, then the check was added in `assertRankRows`. A null percent is still allowed. This does not hide or reveal a count: both parts are already published. It stops a file from showing a share its parts do not support.
@@ -58,13 +67,4 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Open PRs:** CD#3, CD#6, CD#7, CD#4. No new PR from this run.
 **Blockers:** review round 6. KQ-03 still needs the PRD images, which are not in the repo.
 **Next 3 actions:** 1. Integration answers the DEP-345 question on round 6. 2. Owner names the merge of CD#3 after a pass. 3. Leave KQ-03 open until the images are available without copying the confidential PRD into the repo.
-**Waiting on the owner:** D-25, D-39, D-41. Do not deploy `main`.
-
-## 2026-12-10 14:20 (UK) — Cursor Grok Build — silo KQ
-**Linear:** DEP-339
-**Done:** On `silo-kq/r6-read`, the category-group reader now covers the twelve seeds named in the 15:10 UK entry. Seeds 4242, 512 and 101 were already tested. Seeds 2024, 23, 31337, 42, 7, 777, 9001, 99 and 1 were added and run: 9 passed, 0 findings. The reader is the in-repo one (`auditCouncil` plus the true groups and the guessed map). This is not the external xaudit5 run, and it is not a review round 6 pass.
-**State:** Those 9 tests passed (about 20 to 28 seconds each). `npm run check` was not re-run.
-**Open PRs:** CD#3, CD#6, CD#7, CD#4. No new PR.
-**Blockers:** review round 6. The questions on DEP-345 are still open.
-**Next 3 actions:** 1. Integration says whether these twelve seeds close round 6. 2. Act on that answer. 3. Owner names the merge of CD#3 after a pass.
 **Waiting on the owner:** D-25, D-39, D-41. Do not deploy `main`.

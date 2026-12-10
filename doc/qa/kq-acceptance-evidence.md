@@ -9,6 +9,8 @@ This file records the run on 10 December 2026, 14:22 UK. An older write-up of CD
 
 This run does not close review round 6, gate G2, or gate G6. It does not compare pixels with PRD section 21 (KQ-03). The PRD images are not in the repo, and the PRD is confidential, so they are not copied here. The three footer pages are on CD#7, not on this branch, so they are not in this table.
 
+A later run of the same suite, at 14:57 UK on the rebuilt snapshot `2026-11-30-r1`, also passed 5 tests. The suite report now says R-24 is "Pass (logo hash only)" and lists "KQ-03 PRD section 21 reference comparison" as Not run. The screen rows below are unchanged.
+
 ## Sixteen screens
 
 | Screen | Route | Heading | 1440px | 390px | WCAG 2.2 AA | Same-origin GET |
