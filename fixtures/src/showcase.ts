@@ -38,6 +38,7 @@
  *   file here. A mismatch stops the build of the fixtures.
  */
 import {
+  categoryGroups,
   cell,
   cellFromCount,
   CONTRACT_VERSION,
@@ -126,18 +127,20 @@ const channels = (p2p: number, b2c: number, b2b: number, recycling_point: number
 
 /**
  * Every recorded handover of the week, by item category, material and channel.
- * A category has more than one material, and a material more than one category.
+ * A category can have more than one material. As in the fixture events, the
+ * category fixes the material group (review 5 BLK-A): the published
+ * `category_groups` are Furniture (wood, furniture), White goods (metal),
+ * Small electricals (electricals), Mattresses (textiles) and Other bulky
+ * (mixed, other).
  */
 const exchanges: { category: string; material: MaterialType; by_channel: ChannelCounts }[] = [
   { category: 'Furniture', material: 'wood', by_channel: channels(38, 12, 5, 6) },
   { category: 'Furniture', material: 'furniture', by_channel: channels(14, 7, 0, 0) },
-  { category: 'White goods', material: 'metal', by_channel: channels(9, 9, 0, 8) },
-  { category: 'White goods', material: 'mixed', by_channel: channels(2, 0, 0, 0) },
+  { category: 'White goods', material: 'metal', by_channel: channels(16, 9, 0, 8) },
   { category: 'Small electricals', material: 'electricals', by_channel: channels(14, 0, 7, 9) },
   { category: 'Mattresses', material: 'textiles', by_channel: channels(4, 0, 0, 0) },
-  { category: 'Other bulky', material: 'mixed', by_channel: channels(11, 6, 0, 0) },
+  { category: 'Other bulky', material: 'mixed', by_channel: channels(8, 6, 0, 0) },
   { category: 'Other bulky', material: 'other', by_channel: channels(3, 0, 0, 0) },
-  { category: 'Other bulky', material: 'metal', by_channel: channels(2, 0, 0, 0) },
 ]
 
 /** The items of each category with no handover: C4, C5 and C6. */
@@ -389,6 +392,18 @@ const flows: Flows = {
   })),
   // Oldest first. Every exchange of the week: C3 + C8.
   frequency: byWeek.map((week) => ({ week_start: week.week_start, exchanges: cellFromCount(week.C3 + week.C8) })),
+  // Contract 1.4: the groups of the exchanges. C3 is the p2p channel, C8 the others.
+  category_groups: categoryGroups(
+    exchanges.flatMap((e) =>
+      EXCHANGE_CHANNELS.map((channel) => ({
+        category: e.category,
+        material: e.material,
+        channel,
+        outcome: channel === 'p2p' ? ('C3' as const) : ('C8' as const),
+        count: e.by_channel[channel],
+      })),
+    ),
+  ),
 }
 
 // ---------------------------------------------------------------------------

@@ -3,6 +3,7 @@
 // load"), never a zero and never a guess.
 import {
   ACCOUNT_BANDS,
+  CATEGORY_GROUP_LINKS,
   CELL_STATES,
   COMPARISON_FIGURES,
   CONTRACT_VERSION,
@@ -328,6 +329,60 @@ function weeks(file: string, list: unknown, key: string, k: number): void {
   need(file, starts.every((s, i) => i === 0 || s > starts[i - 1]!), 'the weeks are not oldest first')
 }
 
+/** True when the contract version of the manifest is 1.4.0 or later (the major version is checked before). */
+function hasCategoryGroups(version: unknown): boolean {
+  const m = typeof version === 'string' ? /^(\d+)\.(\d+)\.\d+$/.exec(version) : null
+  return m !== null && (Number(m[1]) > 1 || Number(m[2]) >= 4)
+}
+
+/**
+ * Contract 1.4 (review 5 BLK-A): `flows.category_groups`. A 1.4 file must
+ * have it; a 1.3 file may not have it (the guard then has no group lines, as
+ * before). Each group names rows of outcomes.json and of flows.json, each
+ * category and material is in one group at most, and `links` are of the
+ * contract and have `handed_over`. Fail closed: when flows are published,
+ * every material that is not zero, and every category whose C3 or C8 is not
+ * zero, is in a group (a builder that leaves one out would hide a link).
+ */
+function assertCategoryGroups(files: Record<CouncilFile, unknown>, materials: unknown[]): void {
+  const file = 'flows.json'
+  const manifest = files['manifest.json'] as Json
+  const flows = files['flows.json'] as Json
+  const groups = flows.category_groups
+  if (groups === undefined) {
+    need(file, !hasCategoryGroups(manifest.contract_version), 'category_groups is missing (contract 1.4)')
+    return
+  }
+  need(file, Array.isArray(groups), 'category_groups is not a list')
+  const rows = ((files['outcomes.json'] as Json).rows as Json[]).map((row) => row.category)
+  const seenCategories: unknown[] = []
+  const seenMaterials: unknown[] = []
+  for (const group of groups as unknown[]) {
+    need(file, isObject(group) && hasKeys(group, ['categories', 'materials', 'links']), 'a category group is bad')
+    const g = group as Json
+    need(file, Array.isArray(g.categories) && g.categories.length > 0, 'a category group has no categories')
+    need(file, Array.isArray(g.materials) && g.materials.length > 0, 'a category group has no materials')
+    need(file, Array.isArray(g.links) && g.links.includes('handed_over'), 'a category group has no handed_over link')
+    for (const c of g.categories as unknown[]) need(file, typeof c === 'string' && rows.includes(c), 'a category group names a category that is not a row of outcomes.json')
+    for (const m of g.materials as unknown[]) need(file, materials.includes(m), 'a category group names a material that is not a row of flows.json')
+    for (const l of g.links as unknown[]) need(file, (CATEGORY_GROUP_LINKS as readonly unknown[]).includes(l), 'a category group has a link that is not of the contract')
+    uniqueOf(file, g.links as unknown[], 'category group link')
+    seenCategories.push(...(g.categories as unknown[]))
+    seenMaterials.push(...(g.materials as unknown[]))
+  }
+  uniqueOf(file, seenCategories, 'category of a category group')
+  uniqueOf(file, seenMaterials, 'material of a category group')
+  if (materials.length === 0) return
+  const notZero = (c: unknown) => isObject(c) && c.state !== 'zero' && c.state !== 'not_captured'
+  for (const row of flows.by_material as Json[]) {
+    need(file, !notZero(row.total) || seenMaterials.includes(row.material), 'a material with exchanges is in no category group')
+  }
+  for (const row of (files['outcomes.json'] as Json).rows as Json[]) {
+    const o = row.outcomes as Json
+    need(file, !(notZero(o.C3) || notZero(o.C8)) || seenCategories.includes(row.category), 'a category with handovers is in no category group')
+  }
+}
+
 /**
  * The checks of silo KG: flows.json, zones.json, flytipping.json and
  * chain.json, in the shapes of the contract, with the lists of the contract
@@ -355,6 +410,7 @@ function assertKgFiles(files: Record<CouncilFile, unknown>, k: number): void {
   })
   uniqueOf('flows.json', materials, 'material')
   weeks('flows.json', flows.frequency, 'exchanges', k)
+  assertCategoryGroups(files, materials)
 
   const zones = files['zones.json'] as Json
   need('zones.json', zones.layer === 'ward', 'the layer is not "ward"')
