@@ -8,6 +8,7 @@ import {
   COUNT_IDS,
   EXCHANGE_CHANNELS,
   MATERIAL_TYPES,
+  MIN_ACCOUNTS_FOR_BOARD,
   OUTCOME_COUNT_IDS,
   SNAPSHOT_FILES,
   snapshotId,
@@ -18,7 +19,7 @@ import {
   type Cell,
   type CouncilFigure,
 } from '@council/contracts'
-import { CANARY, COUNCILS, showcase, showcaseFiles, showcaseRaw } from './index'
+import { CANARY, COUNCILS, showcase, showcaseAccountsBoard, showcaseFiles, showcaseRaw } from './index'
 
 const STATES: readonly string[] = CELL_STATES
 
@@ -152,7 +153,10 @@ describe('showcase', () => {
       expect(row.listed).toEqual(cellFromCount(raw?.counts.C1 ?? -1))
       expect(Object.keys(row.outcomes).sort()).toEqual([...OUTCOME_COUNT_IDS].sort())
       for (const id of ['C3', 'C6', 'C8'] as const) {
-        expect(row.outcomes[id]).toEqual(cellFromCount(raw?.counts[id] ?? -1))
+        // A cell is the cell of its raw count, or it is hidden to protect another cell.
+        if (row.outcomes[id].state !== 'suppressed') {
+          expect(row.outcomes[id]).toEqual(cellFromCount(raw?.counts[id] ?? -1))
+        }
       }
       expect(row.outcomes.C4.state).toBe('not_captured')
       expect(row.outcomes.C5.state).toBe('not_captured')
@@ -205,8 +209,72 @@ describe('showcase', () => {
     expect([...leaderboard.zones.map((r) => r.label)].sort()).toEqual(councilA.zones.map((z) => z.name).sort())
     expect(leaderboard.zones[0]?.label).toBe(councilA.zones[2]?.name)
     expect(leaderboard.partners.map((r) => r.rank)).toEqual([1, 2, 3, 4])
-    expect(leaderboard.council_position).toMatchObject({ position: 7, of: 12 })
-    for (const row of leaderboard.accounts.rows ?? []) expect(ACCOUNT_BANDS).toContain(row.band)
+  })
+
+  it('has a council position whose quartile follows from the position', () => {
+    const position = showcase.leaderboard.council_position
+    expect(position).toEqual({ position: 7, of: 12, quartile: 3 })
+    if (position !== null) {
+      expect(position.quartile).toBe(Math.ceil((position.position / position.of) * 4))
+    }
+  })
+
+  it('keeps the accounts board off in the showcase (owner decision D-35)', () => {
+    expect(showcase.leaderboard.accounts).toEqual({ enabled: false, rows: null })
+  })
+
+  it('has a separate synthetic accounts board for the flag of silo KE', () => {
+    expect(showcaseAccountsBoard.enabled).toBe(true)
+    const rows = showcaseAccountsBoard.rows
+    if (rows === null) throw new Error('The board has no rows')
+    expect(rows.length).toBeGreaterThanOrEqual(MIN_ACCOUNTS_FOR_BOARD)
+    expect(rows.map((r) => r.rank)).toEqual(rows.map((_, i) => i + 1))
+    expect(new Set(rows.map((r) => r.code_name)).size).toBe(rows.length)
+    const bandIndex = rows.map((r) => (ACCOUNT_BANDS as readonly string[]).indexOf(r.band))
+    for (const index of bandIndex) expect(index).toBeGreaterThanOrEqual(0)
+    // A higher rank never has a lower band.
+    expect(bandIndex).toEqual([...bandIndex].sort((a, b) => b - a))
+    expect(new Set(bandIndex).size).toBe(ACCOUNT_BANDS.length)
+    for (const row of rows) expect(row.code_name).toMatch(/^Resident · [A-Z][a-z]+ [A-Z][a-z]+$/)
+    expect(rows.slice(0, 4)).toEqual([
+      { rank: 1, code_name: 'Resident · Quiet Otter', band: '20 or more' },
+      { rank: 2, code_name: 'Resident · Tall Birch', band: '10 to 19' },
+      { rank: 3, code_name: 'Resident · Red Lantern', band: '10 to 19' },
+      { rank: 4, code_name: 'Resident · Soft Harbour', band: '5 to 9' },
+    ])
+    expect(JSON.stringify(showcaseAccountsBoard)).not.toContain('CANARY')
+    expect(JSON.stringify(showcase)).not.toContain('Quiet Otter')
+  })
+
+  it('lets no suppressed cell be found by subtraction from a published total', () => {
+    // A line with a `value` total must have zero suppressed parts, or two or more.
+    const check = (name: string, total: Cell, parts: Cell[]) => {
+      const hidden = parts.filter((c) => c.state === 'suppressed').length
+      if (total.state === 'value' && hidden === 1) throw new Error(`One suppressed cell can be found: ${name}`)
+      if (total.state === 'partial_total') {
+        expect(hidden).toBeGreaterThanOrEqual(1)
+        expect(total.at_least).toBe(parts.reduce((sum, c) => sum + (c.state === 'value' ? c.value : 0), 0))
+      }
+    }
+    const { rows, total } = showcase.outcomes
+    let lines = 0
+    for (const row of [...rows, total]) {
+      check(`row ${row.category}`, row.listed, OUTCOME_COUNT_IDS.map((id) => row.outcomes[id]))
+      lines += 1
+    }
+    check('column listed', total.listed, rows.map((r) => r.listed))
+    for (const id of OUTCOME_COUNT_IDS) {
+      check(`column ${id}`, total.outcomes[id], rows.map((r) => r.outcomes[id]))
+      lines += 1
+    }
+    for (const row of showcase.flows.by_material) {
+      check(`flows ${row.material}`, row.total, EXCHANGE_CHANNELS.map((ch) => row.by_channel[ch]))
+      lines += 1
+    }
+    expect(lines).toBe(rows.length + 1 + OUTCOME_COUNT_IDS.length + showcase.flows.by_material.length)
+    // The showcase keeps an example of the rule: a small count and the cells that protect it.
+    const hidden = rows.flatMap((r) => OUTCOME_COUNT_IDS.map((id) => r.outcomes[id])).filter((c) => c.state === 'suppressed')
+    expect(hidden.length).toBeGreaterThanOrEqual(4)
   })
 
   it('links every council figure to an upload, and never adds it to a TruCycle count', () => {

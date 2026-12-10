@@ -9,6 +9,10 @@
  * - The 58 items that the screens call "Outcome not captured" are the raw C5.
  *   The published C4 and C5 cells are `not_captured`.
  * - Every count below SUPPRESSION_K is suppressed, also where a screen draws it.
+ * - A suppressed cell in the outcomes table has a second suppressed cell in its
+ *   row and in its column, so that no total gives it away by subtraction.
+ * - The accounts board is off (owner decision D-35). `showcaseAccountsBoard` is
+ *   a separate synthetic board for the flag of silo KE.
  */
 import {
   cell,
@@ -18,6 +22,7 @@ import {
   SNAPSHOT_FILES,
   snapshotId,
   SUPPRESSION_K,
+  type AccountBand,
   type Cell,
   type Chain,
   type CouncilData,
@@ -143,17 +148,23 @@ const overview: Overview = {
   },
 }
 
+/**
+ * Complementary suppression. Mattresses C3 is 4, so it is suppressed. These
+ * three cells are hidden with it: each row and each column of the table then
+ * has no suppressed cell, or two. A total gives only the sum of the two.
+ */
+const HIDDEN_TO_PROTECT: Record<string, readonly OutcomeCountId[]> = {
+  Mattresses: ['C8'],
+  'Other bulky': ['C3', 'C8'],
+}
+
 function outcomeRow(category: string, c: CohortCounts): OutcomeRow {
+  const hidden = HIDDEN_TO_PROTECT[category] ?? []
+  const outcome = (id: OutcomeCountId): Cell => (hidden.includes(id) ? cell.suppressed() : published(id, c[id]))
   return {
     category,
     listed: cellFromCount(c.C1),
-    outcomes: {
-      C3: published('C3', c.C3),
-      C4: published('C4', c.C4),
-      C5: published('C5', c.C5),
-      C6: published('C6', c.C6),
-      C8: published('C8', c.C8),
-    },
+    outcomes: { C3: outcome('C3'), C4: outcome('C4'), C5: outcome('C5'), C6: outcome('C6'), C8: outcome('C8') },
   }
 }
 
@@ -309,7 +320,7 @@ const zoneRanks: RankRow[] = zones.zones
 const partnerHandovers = [34, 27, 12, 9]
 
 const leaderboard: Leaderboard = {
-  council_position: { position: 7, of: 12, quartile: 2 },
+  council_position: { position: 7, of: 12, quartile: 3 },
   zones: zoneRanks,
   partners: council.partners.map((partner, i) => ({
     rank: i + 1,
@@ -320,15 +331,41 @@ const leaderboard: Leaderboard = {
       handover_rate: cell.noFigure(),
     },
   })),
-  accounts: {
-    enabled: true,
-    rows: [
-      { rank: 1, code_name: 'Resident · Quiet Otter', band: '20 or more' },
-      { rank: 2, code_name: 'Resident · Tall Birch', band: '10 to 19' },
-      { rank: 3, code_name: 'Resident · Red Lantern', band: '10 to 19' },
-      { rank: 4, code_name: 'Resident · Soft Harbour', band: '5 to 9' },
-    ],
-  },
+  // Off until owner decision D-35 and the DPIA.
+  accounts: { enabled: false, rows: null },
+}
+
+const ACCOUNT_CODE_NAMES: readonly [string, AccountBand][] = [
+  ['Quiet Otter', '20 or more'],
+  ['Tall Birch', '10 to 19'],
+  ['Red Lantern', '10 to 19'],
+  ['Soft Harbour', '5 to 9'],
+  ['Pale Comet', '5 to 9'],
+  ['Brisk Lichen', '5 to 9'],
+  ['Calm Pebble', '5 to 9'],
+  ['Amber Thimble', '5 to 9'],
+  ['Still Lagoon', '5 to 9'],
+  ['Green Anvil', '1 to 4'],
+  ['Mild Sparrow', '1 to 4'],
+  ['Dusty Clover', '1 to 4'],
+  ['Plain Marble', '1 to 4'],
+  ['Late Willow', '1 to 4'],
+  ['Kind Beacon', '1 to 4'],
+  ['Grey Feather', '1 to 4'],
+  ['Slow Ember', '1 to 4'],
+  ['Round Acorn', '1 to 4'],
+  ['Bright Kettle', '1 to 4'],
+  ['Neat Compass', '1 to 4'],
+]
+
+/**
+ * A synthetic accounts board of 20 opted-in accounts (MIN_ACCOUNTS_FOR_BOARD).
+ * It is not part of `showcase`. Use it in place of `leaderboard.accounts` to
+ * draw the board behind its flag. The code names are invented.
+ */
+export const showcaseAccountsBoard: Leaderboard['accounts'] = {
+  enabled: true,
+  rows: ACCOUNT_CODE_NAMES.map(([name, band], i) => ({ rank: i + 1, code_name: `Resident · ${name}`, band })),
 }
 
 // ---------------------------------------------------------------------------
