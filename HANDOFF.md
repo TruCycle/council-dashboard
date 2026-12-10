@@ -24,6 +24,15 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 15:04 (UK) — Cursor Grok Build — silo KQ
+**Linear:** DEP-345, DEP-342, DEP-343
+**Done:** Integration answered the two questions on DEP-345 (14:46 and 14:47 UK). The twelve-seed reader does not close review round 6. It is supporting evidence. Round 6 is the external suite on `aaa7e53`, plus a new attacker class, plus a reviewer who wrote no code on that commit. Integration runs it when the owner restarts it. KH updates the CD#4 drafts. I posted the contract 1.4.0 and flag-off `/upload` differences on DEP-342 and DEP-343. I did not edit those drafts and I did not push `silo-kh/l3-l4-governance-drafts`.
+**State:** No new tests. CI on `d7c7607` already passed (run 48574063295). This entry is a record of that answer.
+**Open PRs:** CD#8 (this branch, draft). CD#3, CD#6, CD#7, CD#4. CD#4 stays a draft for KH.
+**Blockers:** review round 6, which waits on the owner to restart the external tools. KQ-03 waits for staging.
+**Next 3 actions:** 1. KH updates the drafts. 2. Owner restarts review round 6. 3. Do not merge CD#3 or CD#8, and do not deploy `main`.
+**Waiting on the owner:** restart of review round 6, named merge of CD#3 after a pass, D-25, D-39, D-41.
+
 ## 2026-12-10 14:57 (UK) — Cursor Grok Build — silo KQ
 **Linear:** DEP-339
 **Done:** The acceptance suite no longer records R-24 as a full pass. The logo-hash check is "Pass (logo hash only)". KQ-03 (PRD section 21 pixel comparison) is listed under `notAutomated` and the suite report says Not run. `npm run build` then `npm run test:e2e`: 5 passed. The first attempt failed because `web/dist` had no `data/` folder after `build:deploy`. Rebuilding the showcase restored it.
@@ -59,12 +68,3 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Blockers:** review round 6. KQ-03. D-25 for live isolation probes.
 **Next 3 actions:** 1. Integration answers the DEP-345 question. 2. Owner names the merge of CD#3 after round 6. 3. Do not deploy `main`.
 **Waiting on the owner:** D-25, D-39, D-41.
-
-## 2026-12-10 14:22 (UK) — Cursor Grok Build — silo KQ
-**Linear:** DEP-339
-**Done:** Re-ran the browser acceptance suite on this branch (built snapshot `2026-11-30-r1`, contract 1.4.0). `npm run build` then `npm run test:e2e`: 5 tests passed. Sixteen screens at 1440 and 390, axe 0, same-origin GET, keyboard on S2, S7 and S9, and rules R-23 to R-28. The evidence file `doc/qa/kq-acceptance-evidence.md` now describes this run. The older CD#2 write-up is in git history. KQ-03 (PRD section 21 images) was not run.
-**State:** e2e 5 passed. `npm run check` was not re-run. This is not a review round 6 pass, and it does not close G2 or G6.
-**Open PRs:** CD#3, CD#6, CD#7, CD#4. No new PR from this run.
-**Blockers:** review round 6. KQ-03 still needs the PRD images, which are not in the repo.
-**Next 3 actions:** 1. Integration answers the DEP-345 question on round 6. 2. Owner names the merge of CD#3 after a pass. 3. Leave KQ-03 open until the images are available without copying the confidential PRD into the repo.
-**Waiting on the owner:** D-25, D-39, D-41. Do not deploy `main`.
