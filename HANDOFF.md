@@ -24,6 +24,20 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 20:25 (UK) — Cursor (Grok) — silo KQ
+
+**Linear:** DEP-345
+**Done:** Follow-up package after CD#3 merged to `main` at `8c66573` (tree `115a651`, the reviewed commit `aaa7e53`). Branch `silo-kq/post-r6`. GitHub commits: `7ddf521` (R-23), `9d60d17` (builder audit and group tests), `a239543` (ward filter), `742ffce` (S5 to S8), `7f42659` (S9 to S11), `e1fe1a8` (S16 and S17). Did not push `silo-k0/integration`.
+- SF-1: the R-23 check treats `Object.assign`, `Object.defineProperty`, `Object.defineProperties`, and a spread of `ref.current` as a property set. A literal key that is a request property or an HTML sink fails. A copy whose key is not a literal fails.
+- SF-2: guard tests for a category with a handover value left out of the groups, a category whose only handover is suppressed, and a group name that is not an outcomes row. Builder test: a handed-over item with no material is in the `other` group.
+- m-1: `auditLines(publishedLines(files))` runs before a snapshot is returned.
+- The seven DEP-339 screen gaps, published data only. Ward buttons on the data screens (R-23 refuses a select), using the published ward list. S5: four channel tiles. S7: a north marker, a five-step scale note, and a CSV link. S8: one tile per published trend cell. S10: snapshot and content buttons, CSV only. S11: group buttons and a terms table; the full definitions stay (no text field). S16: an item-type table from the published outcomes.
+**State:** R-23 passed (69 files). Script tests 62 passed. Focused unit tests 229 passed, including the new cases. Typecheck of web, builder and contracts passed. `build:snapshots` wrote the showcase. Full `npm run check` was not run.
+**Open PRs:** none for this branch. CD#5, CD#6, CD#7 and CD#8 stay unmerged. CD#4 is the KH governance drafts.
+**Blockers:** none for this package.
+**Next 3 actions:** 1. CI on `silo-kq/post-r6`. 2. The owner names any later merge. 3. Leave the seven DEP-347 questions unanswered.
+**Waiting on the owner:** D-25, D-39, D-41, the seven questions on DEP-347, and a named merge of backend-api BE#47. Do not deploy `main`.
+
 ## 2026-12-10 15:30 (UK) — Claude Code (integration session) — silo K0
 
 **Linear:** DEP-345
@@ -80,13 +94,3 @@ Review 5 m-C: silo KB's sessions (`e023f0e`, `8452ca6`, cross-week history rule)
 **Blockers:** none.
 **Next 3 actions:** 1. Independent review of `silo-kc/r5-upload-404`. 2. Merge into integration. 3. Check on staging what `request.url` holds for a dot-segment path (the edge may resolve it first; then it is the same request as the exact path).
 **Waiting on the owner:** none for this branch.
-
-## 2026-12-10 11:50 (UK) — Claude Code (integration session) — silo K0
-
-**Linear:** DEP-345
-**Done:** Correction to the record. Independent review round 4 of `185db25` **FAILED**: blocker BLK-1 (a hidden ward count can be bounded below k), and should-fix SF-1, SF-2, SF-4 and SF-5. The 09:55 entry ("Review Round 4 passed, 0 blockers") describes a different, static review. `main` at `b5cf6e1` (PR 1) contains BLK-1. **Do not deploy from `main`.** The fixes are merged on this branch at `462f51d` (contract 1.3.0, server upload flag, parsed R-23 check, KQ acceptance).
-**State:** on `462f51d`, `npm run check` pass (1222 unit, 48 script), `check:dist` pass, `check:deploy` pass, audit 0. Independent review round 5 of `462f51d` is running. This entry is the only change after `462f51d`.
-**Open PRs:** none new. The owner opens the PR `silo-k0/integration` → `main` after round 5 passes.
-**Blockers:** review round 5.
-**Next 3 actions:** 1. Act on review round 5. 2. Give the owner the PR text. 3. Trim HANDOFF.md to five entries at that merge.
-**Waiting on the owner:** keep D-25 open (no Worker, subdomain or R2 bucket) until `main` is fixed; optional branch protection on `main` (required `checks`, PR only); D-41.
