@@ -9,6 +9,10 @@ Silo KQ. Base: `silo-k0/integration` at `aaa7e53`, contract 1.4.0. This note rec
 - `web/src/data/assertSnapshot.ts`: a 1.4 file must have `category_groups`. A material that is not zero, and a category whose C3 or C8 is not zero, must be in a group.
 - `worker/src/index.ts`: when `UPLOADS_ENABLED` is not exactly `"true"`, an `/upload` path is not special. It follows the same steps as any unknown path outside `/data/` (405, 401, 503, 403, then the app). No body is read.
 
+## What was run
+
+On this tree, 10 December 2026, 14:13 UK: `category-material.test.ts`, `guardsCategoryGroups.test.ts` and `upload-off-parity.test.ts` — 3 files, 91 tests, all passed.
+
 ## What was not done
 
 - `npm run check` was not re-run for this note.

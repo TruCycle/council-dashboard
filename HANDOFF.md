@@ -27,7 +27,7 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 ## 2026-12-10 14:12 (UK) — Cursor Grok Build — silo KQ
 **Linear:** DEP-339
 **Done:** Branch `silo-kq/r6-read` from `silo-k0/integration` at `aaa7e53` (contract 1.4.0). Read of the category-group path and of the flag-off upload route. No code change to the builder, the worker, or the screens. Question for integration is on DEP-345.
-**State:** `npm run check` not re-run on this commit. CI on `aaa7e53` was already green (`checks` and `e2e` on CD#3). This read is not a review round 6 pass.
+**State:** On this tree, three suites passed: `category-material.test.ts`, `guardsCategoryGroups.test.ts`, `upload-off-parity.test.ts` (91 tests). `npm run check` and xaudit5 were not re-run. This is not a review round 6 pass. CI on `aaa7e53` was already green (`checks` and `e2e` on CD#3).
 **Open PRs:** CD#3 (integration → `main`, draft). CD#6 and CD#7 are earlier drafts from this session. CD#4 is the L3/L4 drafts.
 **Blockers:** review round 6 is still open. Waiting on integration for the two questions in the DEP-345 comment.
 **Next 3 actions:** 1. Integration answers the DEP-345 question. 2. Act on that answer on this branch. 3. Owner names the merge of CD#3 after round 6.
