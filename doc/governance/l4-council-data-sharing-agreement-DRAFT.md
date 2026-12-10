@@ -4,7 +4,7 @@
 > Covers aggregated statistical reporting and optional council CSV uploads between TruCycle (`Platform Operator`) and each participating pilot council (`Receiving Council`), prepared for `DEP-343` (Council Later L4).
 
 - **Agreement Type:** Data Sharing Schedule (TruCycle -> Council aggregated statistics) + Optional Data Processing Clause (Council -> TruCycle quarantined CSV uploads under `D-38`).
-- **Technical baseline:** `main` at `8c66573` (CD#3 merged; same tree as integration `aaa7e53`), contract `1.4.0`. Category-group metadata is still an open privacy question. This draft is not a legal sign-off.
+- **Technical baseline:** `main` at `8c66573` (CD#3 merged; same tree as integration `aaa7e53`), contract `1.4.0`. Review round 6 (PASS on `aaa7e53`) assessed the category-group metadata with the external attack suite and found no leak. This draft is still not a legal sign-off.
 - **Pilot Scope:** Synthetic showcase until Gate B; real aggregated pilot metrics thereafter for `<COUNCIL_ID>` (`<BOUNDARY_VERSION>`).
 
 ---

@@ -4,7 +4,7 @@
 > Owner decisions `D-25` (production subdomain `council.trucycle.co.uk`) and `D-33` (named officer sign-in) must be decided/approved by the owner before any step here is executed. Only the owner creates production infrastructure, secrets, or Access rules.
 
 - **Linear package:** `DEP-342` (Council Later L3)
-- **Technical baseline:** `main` at `8c66573` (CD#3 merged; same tree as integration `aaa7e53`), contract `1.4.0`. Category-group metadata is still an open privacy question. This draft is not a legal sign-off.
+- **Technical baseline:** `main` at `8c66573` (CD#3 merged; same tree as integration `aaa7e53`), contract `1.4.0`. Review round 6 (PASS on `aaa7e53`) assessed the category-group metadata with the external attack suite and found no leak. This draft is still not a legal sign-off.
 - **Prerequisite:** CI (`checks` + `e2e`) passes on the release commit. Do not run this runbook until `D-25`, `D-33`, and owner sign-off of this draft.
 - **Scope:** Deploy the read-only Council Dashboard Worker on `council.trucycle.co.uk` behind Cloudflare Access with MFA, per-council group isolation, and an official accreditation log.
 
