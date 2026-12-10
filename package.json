@@ -20,12 +20,13 @@
     "test:scripts": "node --test scripts/checks.test.mjs",
     "check:palette": "node scripts/check-palette.mjs",
     "check:r23": "node scripts/check-r23.mjs",
-    "build": "npm run build --workspaces --if-present",
+    "build": "npm run build:snapshots && npm run build --workspaces --if-present",
     "check": "npm run typecheck && npm run lint && npm run test:unit && npm run test:scripts && npm run check:palette && npm run check:r23 && npm run build",
     "check:palette:css": "node scripts/check-palette.mjs --css",
     "check:bundle": "node scripts/check-bundle.mjs",
     "audit:prod": "npm audit --omit=dev",
-    "check:dist": "npm run check:palette:css && npm run check:bundle"
+    "check:dist": "npm run check:palette:css && npm run check:bundle",
+    "build:snapshots": "vite-node scripts/write-snapshots.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
