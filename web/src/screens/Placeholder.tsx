@@ -6,7 +6,17 @@ import { Badge, Card, CouncilShell } from '../parts'
  * The frame of a page that shows no data. It reads no snapshot file: a page
  * must not load data that it does not show.
  */
-function StaticPage({ title, lead, role, children }: { title: string; lead: string; role?: Role; children: ReactNode }) {
+export function StaticPage({
+  title,
+  lead,
+  role,
+  children,
+}: {
+  title: string
+  lead: string
+  role?: Role
+  children: ReactNode
+}) {
   return (
     <CouncilShell title={title} lead={lead} council="" role={role}>
       {children}
