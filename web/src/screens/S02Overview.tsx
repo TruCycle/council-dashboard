@@ -1,10 +1,11 @@
 import { cell } from '@council/contracts'
-import type { Cell, ZoneRow } from '@council/contracts'
+import type { Cell, ZoneMeasure } from '@council/contracts'
 import { Link } from 'react-router-dom'
+import { unsafeZoneColumns, type GuardedZoneColumn } from '../data/guards'
 import { outcomeParts, sharePercent } from '../data/outcomeParts'
 import type { Showcase } from '../data/source'
 import { formatCount } from '../lib/format'
-import { Card, DataTable, LabelKey, OutcomeBar, StateCell, StatTile, TEXT_LINK, type Column } from '../parts'
+import { CAPTION, Card, DataTable, LabelKey, OutcomeBar, StateCell, StatTile, TEXT_LINK, type Column } from '../parts'
 import { Screen } from './Screen'
 
 interface OutcomeLine {
@@ -25,13 +26,32 @@ const OUTCOME_COLUMNS: Column<OutcomeLine>[] = [
   },
 ]
 
-const ZONE_COLUMNS: Column<ZoneRow>[] = [
-  { key: 'zone', header: 'Zone', render: (r) => r.name },
-  { key: 'listed', header: 'Listed', numeric: true, render: (r) => <StateCell cell={r.measures.listed} /> },
-  { key: 'handed', header: 'Handed over', numeric: true, render: (r) => <StateCell cell={r.measures.handed_over} /> },
-]
+interface ZoneLine {
+  key: string
+  name: string
+  measures: Record<ZoneMeasure, Cell>
+}
 
+/** The zone table shows the first wards only. The Zones screen shows them all. */
+const ZONE_ROW_LIMIT = 6
 const LINK_ROW = `${TEXT_LINK} -my-3 inline-flex min-h-11 items-center`
+
+function zoneColumns(unsafe: Set<GuardedZoneColumn>): Column<ZoneLine>[] {
+  // A column that could give away a suppressed figure shows no figure at all.
+  const figure = (measure: GuardedZoneColumn, label: string) => (r: ZoneLine) =>
+    unsafe.has(measure) ? (
+      <Link to="/zones" className={`${TEXT_LINK} -my-3 inline-block py-3 font-medium`}>
+        Open Zones<span className="sr-only">: {label} in {r.name}</span>
+      </Link>
+    ) : (
+      <StateCell cell={r.measures[measure]} />
+    )
+  return [
+    { key: 'zone', header: 'Zone', render: (r) => r.name },
+    { key: 'listed', header: 'Listed', numeric: true, render: figure('listed', 'Listed') },
+    { key: 'handed', header: 'Handed over', numeric: true, render: figure('handed_over', 'Handed over') },
+  ]
+}
 
 function Body({ data }: { data: Showcase }) {
   const { counts, rates } = data.overview
@@ -39,15 +59,16 @@ function Body({ data }: { data: Showcase }) {
   const parts = outcomeParts(counts)
   const lines: OutcomeLine[] = parts.map((p) => ({ ...p, share: sharePercent(p.cell, listed) }))
   const total: OutcomeLine = { id: 'C1', label: 'Listed', cell: listed, share: sharePercent(listed, listed) }
-  const sum = parts.reduce((n, p) => n + (p.cell.state === 'value' ? p.cell.value : 0), 0)
-  const addsUp =
-    listed.state === 'value' &&
-    sum === listed.value &&
-    parts.every((p) => p.cell.state === 'value' || p.cell.state === 'zero' || p.cell.state === 'not_captured')
 
+  // TruCycle reports only. A council figure is never shown in this tile.
   const reports = data.flytipping.trend.at(-1)?.reports ?? cell.noFigure()
-  const cleared = data.flytipping.clearance?.[0]
   const peer = rates.peer_handover.percent
+
+  const unsafe = unsafeZoneColumns(data)
+  const zoneRows: ZoneLine[] = [
+    ...data.zones.zones.slice(0, ZONE_ROW_LIMIT).map((z) => ({ key: z.zone_code, name: z.name, measures: z.measures })),
+    { key: 'area-not-known', name: 'Area not known', measures: data.zones.unknown_area },
+  ]
 
   return (
     <>
@@ -66,14 +87,7 @@ function Body({ data }: { data: Showcase }) {
           caption={`Neighbour to neighbour.${peer === null ? '' : ` ${peer}% of listed items`}`}
         />
         <div className="grid md:col-span-2 xl:col-span-1">
-          <StatTile
-            label="Fly-tipping reports"
-            cell={reports}
-            tone="dark"
-            caption={`Reported by residents this week.${
-              cleared ? ` ${cleared.label}: ${formatCount(cleared.value)}, from your council upload.` : ''
-            }`}
-          >
+          <StatTile label="Fly-tipping reports" cell={reports} tone="dark" caption="Reported by residents in the TruCycle app this week.">
             <Link to="/fly-tipping" className={`${LINK_ROW} !-mb-3 !mt-0 !text-tc-brand-surface`}>
               Open fly-tipping
             </Link>
@@ -87,14 +101,14 @@ function Body({ data }: { data: Showcase }) {
             ? `Where the ${formatCount(listed.value)} listed items are now`
             : 'Where the listed items are now'
         }
-        caption={`Each item has one outcome.${addsUp && listed.state === 'value' ? ` The parts add up to ${formatCount(listed.value)}.` : ''}`}
+        caption="Each item has one outcome. The bar shows the published outcomes only."
         action={
           <Link to="/outcomes" className={LINK_ROW}>
             Open outcomes
           </Link>
         }
       >
-        <OutcomeBar segments={parts} className="mt-4" />
+        <OutcomeBar segments={parts} total={listed} className="mt-4" />
       </Card>
 
       <div className="grid items-start gap-4 xl:grid-cols-2">
@@ -109,14 +123,24 @@ function Body({ data }: { data: Showcase }) {
           />
         </Card>
         <div className="flex min-w-0 flex-col gap-4">
-          <Card title="By zone" caption="Listed items. Open Zones for more.">
+          <Card title="By zone" caption="Listed items and handovers, for the first wards.">
+            {unsafe.size > 0 ? (
+              <p role="note" className="mt-3 rounded-tc-md bg-tc-brand-soft px-4 py-3 font-semibold text-tc-brand-ink">
+                Some figures are hidden on this view
+              </p>
+            ) : null}
             <DataTable
               caption="By zone"
-              columns={ZONE_COLUMNS}
-              rows={data.zones.zones}
-              rowKey={(r) => r.zone_code}
+              columns={zoneColumns(unsafe)}
+              rows={zoneRows}
+              rowKey={(r) => r.key}
               className="mt-3"
             />
+            <p className={`${CAPTION} mt-3`}>
+              <Link to="/zones" className={`${TEXT_LINK} -my-3 inline-block py-3`}>
+                Open Zones for all wards
+              </Link>
+            </p>
           </Card>
           <Card title="What the labels mean">
             <LabelKey className="mt-3" />

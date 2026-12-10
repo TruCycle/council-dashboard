@@ -20,8 +20,8 @@ export function ShareBar({ label, cell, percent }: ShareBarProps) {
           {percent === null ? null : <span className="ml-1.5 text-[13px] text-tc-brand-muted tabular-nums">{percent}%</span>}
         </span>
       </div>
-      <div aria-hidden="true" className="mt-1.5 h-3 overflow-hidden rounded-full bg-tc-brand-track">
-        <div className="h-full rounded-full bg-tc-brand-deep" style={{ width: `${width}%` }} />
+      <div aria-hidden="true" className="mt-1.5 h-3 overflow-hidden rounded-full border border-tc-brand-control bg-tc-brand-soft">
+        <div data-fill className="h-full rounded-full bg-tc-brand-deep" style={{ width: `${width}%` }} />
       </div>
     </div>
   )

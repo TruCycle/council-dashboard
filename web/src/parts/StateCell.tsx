@@ -30,7 +30,7 @@ export function describeCell(cell: Cell): CellText {
       return { visible: 'Suppressed', spoken: 'Suppressed to protect a small group', badge: 'suppressed' }
     case 'partial_total': {
       const text = formatCount(cell.at_least)
-      return { visible: `${text}+`, spoken: `${text} or more. One part is suppressed`, badge: null }
+      return { visible: `${text}+`, spoken: `At least ${text}. One or more parts are suppressed.`, badge: null }
     }
     case 'no_figure':
       return { visible: '—', spoken: 'No figure supplied', badge: null }

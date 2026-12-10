@@ -1,7 +1,8 @@
 // Copied from TruCycle/web-frontend at commit bcd48af: src/shared/ui/loading/LoadingState.tsx
 // Changes: the import of classNames; the 'page' variant (a turning logo) is
 // removed, because the dashboard shows a skeleton and never a spinner; the
-// `size` prop went with it. The shimmer is in index.css with token colours.
+// `size` prop went with it; `aria-busy` is removed from the status, so that a
+// screen reader speaks the label. The shimmer is in index.css with token colours.
 import { classNames } from '../lib/classNames'
 
 interface LoadingStateProps {
@@ -20,7 +21,6 @@ export function LoadingState({ label = 'Loading...', variant = 'section' }: Load
       className={classNames('flex items-center justify-center p-6 text-tc-brand-body', containerClass)}
       role="status"
       aria-live="polite"
-      aria-busy="true"
     >
       <div className="w-full max-w-[34rem] space-y-3">
         <span className="tc-shimmer-block block h-4 w-28 rounded-tc-sm" />

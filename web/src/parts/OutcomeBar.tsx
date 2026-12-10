@@ -2,7 +2,7 @@ import type { Cell } from '@council/contracts'
 import { classNames } from '../lib/classNames'
 import { describeCell, StateCell } from './StateCell'
 
-export type BarTone = 'deep' | 'muted' | 'mint' | 'track' | 'line' | 'dashed'
+export type BarTone = 'deep' | 'muted' | 'mint' | 'soft' | 'control'
 
 export interface BarSegment {
   readonly id: string
@@ -11,38 +11,51 @@ export interface BarSegment {
   readonly tone: BarTone
 }
 
-/** Mint is a fill only: the text on it is the dark "on mint" colour. */
+/**
+ * Each fill has an edge of 3:1 or more against the white card: the fill
+ * itself (deep, muted, control) or a `control` border (mint, soft). Mint is a
+ * fill only: the text on it is the dark "on mint" colour. The text of the key
+ * carries the meaning, not the colour.
+ */
 const FILL: Record<BarTone, string> = {
   deep: 'bg-tc-brand-deep text-tc-brand-surface',
   muted: 'bg-tc-brand-muted text-tc-brand-surface',
-  mint: 'bg-tc-brand-mint text-tc-brand-onMint',
-  track: 'bg-tc-brand-track text-tc-brand-ink',
-  line: 'bg-tc-brand-line text-tc-brand-ink',
-  dashed: 'border border-dashed border-tc-brand-control bg-tc-brand-surface text-tc-brand-body',
+  mint: 'border border-tc-brand-control bg-tc-brand-mint text-tc-brand-onMint',
+  soft: 'border border-tc-brand-control bg-tc-brand-soft text-tc-brand-ink',
+  control: 'bg-tc-brand-control text-tc-brand-ink',
 }
+const REST = 'border border-dashed border-tc-brand-control bg-tc-brand-surface'
+
+/** The key entry of the part of the track with no segment. It has no figure. */
+export const REST_LABEL = 'Not captured or not shown'
 
 interface OutcomeBarProps {
   readonly segments: readonly BarSegment[]
+  /** The whole of the bar: the published count that the parts belong to. */
+  readonly total: Cell
   readonly className?: string
 }
 
 /**
- * A stacked bar and its key. Only a segment with a count is drawn. The key
- * lists every segment with its state in words, so that nothing depends on
- * colour. Always show the same data in a table next to this part.
+ * A stacked bar and its key. Only a published part is drawn, as its share of
+ * the published total. The rest of the track is neutral and has no number:
+ * the web app never works out a figure by subtraction. The key lists every
+ * part with its state in words. Always show the same data in a table next to
+ * this part.
  */
-export function OutcomeBar({ segments, className }: OutcomeBarProps) {
-  const drawn = segments.filter((s) => s.cell.state === 'value')
+export function OutcomeBar({ segments, total, className }: OutcomeBarProps) {
+  const whole = total.state === 'value' ? total.value : null
   return (
     <div className={className}>
-      <div aria-hidden="true" className="flex h-7 gap-0.5 overflow-hidden rounded-tc-sm">
-        {drawn.map((s) =>
-          s.cell.state === 'value' ? (
+      <div data-track aria-hidden="true" className={classNames('flex h-7 gap-0.5 overflow-hidden rounded-tc-sm', REST)}>
+        {segments.map((s) =>
+          whole !== null && s.cell.state === 'value' ? (
             <div
               key={s.id}
-              style={{ flexGrow: s.cell.value, flexBasis: 0 }}
+              data-segment={s.id}
+              style={{ width: `${(s.cell.value / whole) * 100}%` }}
               className={classNames(
-                'flex min-w-0 items-center justify-center overflow-hidden text-xs font-semibold tabular-nums',
+                'flex min-w-0 flex-none items-center justify-center overflow-hidden text-xs font-semibold tabular-nums',
                 FILL[s.tone],
               )}
             >
@@ -59,6 +72,10 @@ export function OutcomeBar({ segments, className }: OutcomeBarProps) {
             <StateCell cell={s.cell} />
           </li>
         ))}
+        <li className="inline-flex items-center gap-1.5">
+          <span aria-hidden="true" className={classNames('h-3 w-3 flex-none rounded-[3px]', REST)} />
+          <span>{REST_LABEL}</span>
+        </li>
       </ul>
     </div>
   )

@@ -10,31 +10,23 @@ function counts(over: Partial<Record<CountId, Cell>>): Record<CountId, Cell> {
 }
 
 describe('outcomeParts', () => {
-  it('has one part for each outcome count of the contract', () => {
-    const parts = outcomeParts(counts({}))
-    expect(parts.filter((p) => p.id !== 'rest').map((p) => p.id)).toEqual(['C3', 'C8', 'C4', 'C5', 'C6'])
+  it('has exactly one part for each outcome count of the contract, and no other part', () => {
+    expect(outcomeParts(counts({})).map((p) => p.id)).toEqual(['C3', 'C8', 'C4', 'C5', 'C6'])
   })
 
-  it('adds the rest as "Outcome not captured" when an outcome is not captured', () => {
-    const rest = outcomeParts(counts({})).find((p) => p.id === 'rest')
-    expect(rest?.label).toBe('Outcome not captured')
-    expect(rest?.cell).toEqual(cell.value(81))
-  })
-
-  it('never works out the rest when a cell is suppressed (no subtraction)', () => {
-    expect(outcomeParts(counts({ C8: cell.suppressed() })).some((p) => p.id === 'rest')).toBe(false)
-    expect(outcomeParts(counts({ C1: cell.partialTotal(400) })).some((p) => p.id === 'rest')).toBe(false)
-  })
-
-  it('has no rest when every outcome is captured', () => {
-    const all = counts({ C4: cell.value(40), C5: cell.value(41) })
-    expect(outcomeParts(all).some((p) => p.id === 'rest')).toBe(false)
+  it('passes each cell on as it is: no figure is worked out', () => {
+    const input = counts({})
+    for (const part of outcomeParts(input)) expect(part.cell).toBe(input[part.id])
+    // 412 - 97 - 46 - 188 = 81. That figure is not published, so it is not shown.
+    expect(JSON.stringify(outcomeParts(input))).not.toContain('81')
   })
 
   it('works out a share only from two published figures', () => {
     expect(sharePercent(cell.value(97), cell.value(412))).toBe(24)
     expect(sharePercent(cell.zero(), cell.value(412))).toBe(0)
     expect(sharePercent(cell.suppressed(), cell.value(412))).toBeNull()
+    expect(sharePercent(cell.partialTotal(90), cell.value(412))).toBeNull()
     expect(sharePercent(cell.value(97), cell.zero())).toBeNull()
+    expect(sharePercent(cell.value(97), cell.partialTotal(400))).toBeNull()
   })
 })

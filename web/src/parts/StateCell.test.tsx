@@ -44,7 +44,7 @@ describe('StateCell', () => {
   it('shows a partial total as "22+"', () => {
     const t = texts(cell.partialTotal(22))
     expect(t.visible).toBe('22+')
-    expect(t.sr).toBe('22 or more. One part is suppressed')
+    expect(t.sr).toBe('At least 22. One or more parts are suppressed.')
   })
 
   it('shows a dash for no figure', () => {

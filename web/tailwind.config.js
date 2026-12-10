@@ -14,18 +14,30 @@ const zone = Object.fromEntries(tokens.zoneSteps.map((hex, i) => [String(i + 1),
 export default {
   content: [join(here, 'index.html'), join(here, 'src/**/*.{ts,tsx}')],
   theme: {
+    // NOT `extend`: the tokens replace the Tailwind palette. A class of a
+    // colour that is not a token (bg-white, text-red-500) makes no CSS.
+    colors: {
+      transparent: 'transparent',
+      current: 'currentColor',
+      inherit: 'inherit',
+      tc: { brand: tokens.brand, zone },
+      // Preflight reads `colors.gray.400` for placeholder text. It is a token here.
+      gray: { 400: tokens.brand.muted },
+    },
+    // The defaults that preflight and the ring utilities use.
+    borderColor: ({ theme }) => ({ ...theme('colors'), DEFAULT: tokens.brand.line }),
+    ringColor: ({ theme }) => ({ ...theme('colors'), DEFAULT: tokens.brand.deep }),
+    ringOffsetColor: ({ theme }) => ({ ...theme('colors'), DEFAULT: tokens.brand.surface }),
+    ringOpacity: { DEFAULT: '1' },
+    placeholderColor: ({ theme }) => ({ ...theme('colors'), DEFAULT: tokens.brand.muted }),
+    // The Tailwind default shadows are black. Only the token shadow exists.
+    boxShadow: { 'tc-card': tokens.shadow.card, none: 'none' },
     extend: {
-      colors: {
-        tc: { brand: tokens.brand, zone },
-      },
       borderRadius: {
         'tc-sm': tokens.radius.sm,
         'tc-md': tokens.radius.md,
         'tc-lg': tokens.radius.lg,
         'tc-xl': tokens.radius.xl,
-      },
-      boxShadow: {
-        'tc-card': tokens.shadow.card,
       },
       fontFamily: {
         sans: [

@@ -1,4 +1,5 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import type { Role } from '@council/contracts'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { classNames } from '../lib/classNames'
 import { Banner } from './Banner'
@@ -15,8 +16,11 @@ interface CouncilShellProps {
   /** The scope line. It comes after the subtitle. */
   readonly scope?: ReactNode
   readonly synthetic?: boolean
-  /** The staff shell has its own menu. */
-  readonly staff?: boolean
+  /**
+   * The role of the user. Default: officer. Only `staff` gets the staff menu.
+   * Silo KC will supply it from the verified token.
+   */
+  readonly role?: Role
   readonly children: ReactNode
 }
 
@@ -55,8 +59,11 @@ function MenuLink({ entry, pathname, sub }: { entry: MenuEntry; pathname: string
  * then the blocks of the screen. From 1024 px the menu is a 248 px charcoal
  * column. Below 1024 px it is a top bar with a menu button.
  */
-export function CouncilShell({ title, lead, council, scope, synthetic = true, staff = false, children }: CouncilShellProps) {
-  const { pathname } = useLocation()
+export function CouncilShell({ title, lead, council, scope, synthetic = true, role = 'officer', children }: CouncilShellProps) {
+  const { pathname, key } = useLocation()
+  const staff = role === 'staff'
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const menuId = useId()
   const mainId = 'main'
@@ -64,6 +71,19 @@ export function CouncilShell({ title, lead, council, scope, synthetic = true, st
 
   // Close the small-screen menu after a move to another screen.
   useEffect(() => setOpen(false), [pathname])
+  // After a move to another screen, put the focus on the h1, so that a screen
+  // reader says the name of the new screen. The first page of a visit has the
+  // key "default": it keeps the focus where the browser put it.
+  useEffect(() => {
+    if (key !== 'default') headingRef.current?.focus()
+  }, [key])
+
+  function closeOnEscape(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || !open) return
+    setOpen(false)
+    menuButtonRef.current?.focus()
+  }
+
   useEffect(() => {
     document.title = `${title} · TruCycle ${staff ? 'staff console' : 'council dashboard'}`
   }, [title, staff])
@@ -77,7 +97,7 @@ export function CouncilShell({ title, lead, council, scope, synthetic = true, st
         Skip to main content
       </a>
 
-      <header className="on-dark bg-tc-brand-deep text-tc-brand-onDeep lg:w-[248px] lg:flex-none">
+      <header onKeyDown={closeOnEscape} className="on-dark bg-tc-brand-deep text-tc-brand-onDeep lg:w-[248px] lg:flex-none">
         <div className="lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:gap-1 lg:overflow-y-auto lg:px-3.5 lg:py-5">
         <div className="flex items-center justify-between gap-3 px-4 py-2 lg:block lg:p-0">
           <div className="lg:px-2 lg:py-1">
@@ -87,6 +107,7 @@ export function CouncilShell({ title, lead, council, scope, synthetic = true, st
             </p>
           </div>
           <button
+            ref={menuButtonRef}
             type="button"
             aria-expanded={open}
             aria-controls={menuId}
@@ -157,7 +178,9 @@ export function CouncilShell({ title, lead, council, scope, synthetic = true, st
         <Banner synthetic={synthetic} />
         <main id={mainId} tabIndex={-1} className="mx-auto flex w-full max-w-[1184px] flex-col gap-6 px-4 pb-10 pt-7 outline-none sm:px-8">
           <div>
-            <h1 className="text-[30px] leading-9 font-semibold tracking-[-0.02em] text-tc-brand-ink">{title}</h1>
+            <h1 ref={headingRef} tabIndex={-1} className="text-[30px] leading-9 font-semibold tracking-[-0.02em] text-tc-brand-ink outline-offset-4">
+              {title}
+            </h1>
             <p className="mt-1 text-base leading-6 text-tc-brand-body">{lead}</p>
           </div>
           {scope}

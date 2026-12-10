@@ -10,7 +10,9 @@ const TONES: Record<BadgeTone, string> = {
     "bg-tc-brand-deep text-tc-brand-surface before:h-2 before:w-2 before:rounded-full before:bg-tc-brand-mint before:content-['']",
   notCaptured: 'border border-dashed border-tc-brand-control bg-tc-brand-surface text-tc-brand-body',
   suppressed: "bg-tc-brand-soft text-tc-brand-ink before:text-[9px] before:content-['◼']",
-  warning: 'border border-tc-brand-notify bg-tc-brand-surface text-tc-brand-ink',
+  // The border is `control` (3.3:1 on white). The orange dot is decoration: the text carries the meaning.
+  warning:
+    "border border-tc-brand-control bg-tc-brand-surface text-tc-brand-ink before:h-2 before:w-2 before:rounded-full before:bg-tc-brand-notify before:content-['']",
   danger: 'bg-tc-brand-dangerSoft text-tc-brand-danger',
 }
 

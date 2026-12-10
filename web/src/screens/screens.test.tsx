@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import type { Cell } from '@council/contracts'
 import { MemoryRouter } from 'react-router-dom'
 import type { ReactElement } from 'react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { sharePercent } from '../data/outcomeParts'
 import { loadShowcase } from '../data/source'
 import { AppRoutes } from '../App'
 import { S01SignIn } from './S01SignIn'
@@ -11,13 +13,39 @@ import { S03Outcomes } from './S03Outcomes'
 import { S04Funnel } from './S04Funnel'
 import { S18States } from './S18States'
 
-afterEach(cleanup)
+let fetchSpy: MockInstance<typeof fetch>
+
+beforeEach(() => {
+  fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('No network call is allowed in a screen test'))
+})
+afterEach(() => {
+  cleanup()
+  fetchSpy.mockRestore()
+})
 
 function show(element: ReactElement, path = '/') {
   return render(<MemoryRouter initialEntries={[path]}>{element}</MemoryRouter>)
 }
 
 const ITEM_ACTION = /\b(list|claim|collect|reserve|request|edit|remove|delete|withdraw)\b/i
+
+/** The digit groups of each text node under `root`: "1,574" becomes 1574. */
+function numbersIn(root: HTMLElement): number[] {
+  const out: number[] = []
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    for (const m of (node.textContent ?? '').matchAll(/\d[\d,]*/g)) out.push(Number(m[0].replaceAll(',', '')))
+  }
+  return out
+}
+
+function values(cells: Cell[]): number[] {
+  return cells.flatMap((c) => (c.state === 'value' ? [c.value] : c.state === 'zero' ? [0] : []))
+}
+
+function count(cells: Cell[], state: Cell['state']): number {
+  return cells.filter((c) => c.state === state).length
+}
 
 const SCREENS: [string, ReactElement, string, string][] = [
   ['S1', <S01SignIn />, 'Sign in', 'This dashboard is read only'],
@@ -27,10 +55,10 @@ const SCREENS: [string, ReactElement, string, string][] = [
   ['S18', <S18States />, 'States', 'Cell states in a table'],
 ]
 
-describe.each(SCREENS)('%s', (_id, element, title, landmarkText) => {
+describe.each(SCREENS)('%s', (_id, element, title, cardTitle) => {
   it('renders one h1, the synthetic data status and the read-only text', async () => {
     show(element)
-    await screen.findByRole('heading', { level: 2, name: landmarkText })
+    await screen.findByRole('heading', { level: 2, name: cardTitle })
     expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual([title])
     const statuses = screen.getAllByRole('status').filter((s) => s.textContent?.includes('Synthetic data'))
     expect(statuses.length).toBe(1)
@@ -39,8 +67,9 @@ describe.each(SCREENS)('%s', (_id, element, title, landmarkText) => {
 
   it('has no control for an item action and no password field (R-23)', async () => {
     show(element)
-    await screen.findByRole('heading', { level: 2, name: landmarkText })
+    await screen.findByRole('heading', { level: 2, name: cardTitle })
     const controls = [...screen.queryAllByRole('link'), ...screen.queryAllByRole('button')]
+    expect(controls.length).toBeGreaterThan(0)
     for (const control of controls) expect(control.textContent ?? '').not.toMatch(ITEM_ACTION)
     expect(document.querySelector('form')).toBeNull()
     expect(document.querySelector('input, select, textarea')).toBeNull()
@@ -48,9 +77,20 @@ describe.each(SCREENS)('%s', (_id, element, title, landmarkText) => {
 
   it('uses h2 for each card title and has no heading below h2', async () => {
     show(element)
-    await screen.findByRole('heading', { level: 2, name: landmarkText })
-    expect(screen.getAllByRole('heading', { level: 2 }).length).toBeGreaterThan(0)
+    await screen.findByRole('heading', { level: 2, name: cardTitle })
     for (const level of [3, 4, 5, 6]) expect(screen.queryAllByRole('heading', { level })).toEqual([])
+  })
+
+  it('makes no network call', async () => {
+    show(element)
+    await screen.findByRole('heading', { level: 2, name: cardTitle })
+    expect(fetchSpy).toHaveBeenCalledTimes(0)
+  })
+
+  it('has no link to an outside address', async () => {
+    show(element)
+    await screen.findByRole('heading', { level: 2, name: cardTitle })
+    for (const link of screen.queryAllByRole('link')) expect(link.getAttribute('href') ?? '').toMatch(/^[/#]/)
   })
 })
 
@@ -63,17 +103,103 @@ describe('S2 Overview', () => {
     expect(listed.value).toBe(412)
 
     show(<S02Overview />)
-    const listedTile = (await screen.findByRole('heading', { level: 2, name: 'Listed' })).closest('section') as HTMLElement
+    const listedTile = await screen.findByRole('region', { name: 'Listed' })
     expect(within(listedTile).getByText(listed.value.toLocaleString('en-GB'), { selector: '[data-visible]' })).toBeTruthy()
-    const handedTile = screen.getByRole('heading', { level: 2, name: 'Handed over (recorded)' }).closest('section') as HTMLElement
+    const handedTile = screen.getByRole('region', { name: 'Handed over (recorded)' })
     expect(within(handedTile).getByText(String(handedOver.value), { selector: '[data-visible]' })).toBeTruthy()
   })
 
-  it('shows the outcome bar data again as a table', async () => {
+  it('never shows a number that is not in the data', async () => {
+    const data = await loadShowcase()
+    const { counts } = data.overview
+    const shown = [...data.zones.zones.slice(0, 6).map((z) => z.measures), data.zones.unknown_area]
+    const published = new Set<number>([
+      ...values(Object.values(counts)),
+      ...values(shown.flatMap((m) => [m.listed, m.handed_over])),
+      ...values(data.flytipping.trend.map((t) => t.reports)),
+    ])
+    const shares = new Set<number>(
+      Object.values(counts).flatMap((c) => {
+        const share = sharePercent(c, counts.C1)
+        return share === null ? [] : [share]
+      }),
+    )
+
+    show(<S02Overview />)
+    await screen.findByRole('heading', { level: 2, name: 'Outcomes this week' })
+    const cards = [
+      screen.getByRole('region', { name: 'Listed' }),
+      screen.getByRole('region', { name: 'Handed over (recorded)' }),
+      screen.getByRole('region', { name: 'Fly-tipping reports' }),
+      screen.getByRole('region', { name: /^Where the/ }),
+      screen.getByRole('region', { name: 'Outcomes this week' }),
+      screen.getByRole('region', { name: 'By zone' }),
+    ]
+    const numbers = cards.flatMap(numbersIn)
+    expect(numbers.length).toBeGreaterThan(20)
+    for (const n of numbers) {
+      expect(published.has(n) || shares.has(n), `${n} is not a published figure or a share`).toBe(true)
+    }
+  })
+
+  it('does not work out the rest of the listed items', async () => {
+    show(<S02Overview />)
+    const card = await screen.findByRole('region', { name: /^Where the/ })
+    expect(within(card).getByText('Not captured or not shown')).toBeTruthy()
+    expect(document.body.textContent).not.toContain('add up to')
+    expect(screen.queryByText('Outcome not captured')).toBeNull()
+  })
+
+  it('shows the outcome bar data again as a table, with one row for each outcome', async () => {
+    const data = await loadShowcase()
     show(<S02Overview />)
     const table = await screen.findByRole('table', { name: 'Outcomes this week' })
-    expect(within(table).getByRole('rowheader', { name: 'Still open' })).toBeTruthy()
-    expect(within(table).getAllByText('Not captured', { selector: '[data-visible]' }).length).toBe(2)
+    expect(within(table).getAllByRole('rowheader').map((h) => h.textContent)).toEqual([
+      'Handed over (recorded)',
+      'Handed over via partner route',
+      'Referred to council service',
+      'Stayed with owner',
+      'Still open',
+      'Listed',
+    ])
+    const outcomes = [data.overview.counts.C3, data.overview.counts.C8, data.overview.counts.C4, data.overview.counts.C5, data.overview.counts.C6]
+    expect(within(table).queryAllByText('Not captured', { selector: '[data-visible]' }).length).toBe(count(outcomes, 'not_captured'))
+    expect(count(outcomes, 'not_captured')).toBe(2)
+  })
+
+  it('shows the TruCycle report count only in the fly-tipping tile: no council figure', async () => {
+    const data = await loadShowcase()
+    const cleared = data.flytipping.clearance?.[0]
+    if (!cleared) throw new Error('The stand-in must have a clearance figure, so that this test tests something')
+    show(<S02Overview />)
+    const tile = await screen.findByRole('region', { name: 'Fly-tipping reports' })
+    expect(numbersIn(tile)).toEqual([31, 31])
+    expect(tile.textContent).not.toMatch(/clear|upload/i)
+    expect(within(tile).getByRole('link', { name: 'Open fly-tipping' }).getAttribute('href')).toBe('/fly-tipping')
+  })
+
+  it('shows at most six wards and the row "Area not known" in the zone table', async () => {
+    const data = await loadShowcase()
+    expect(data.zones.zones.length).toBeGreaterThan(6)
+    show(<S02Overview />)
+    const table = await screen.findByRole('table', { name: 'By zone' })
+    const names = within(table).getAllByRole('rowheader').map((h) => h.textContent)
+    expect(names).toEqual([...data.zones.zones.slice(0, 6).map((z) => z.name), 'Area not known'])
+
+    const card = screen.getByRole('region', { name: 'By zone' })
+    expect(within(card).getByRole('link', { name: 'Open Zones for all wards' }).getAttribute('href')).toBe('/zones')
+    expect(within(card).queryByText('Some figures are hidden on this view')).toBeNull()
+  })
+
+  it('shows each zone figure through StateCell, with the exact count of suppressed cells', async () => {
+    const data = await loadShowcase()
+    const shown = [...data.zones.zones.slice(0, 6).map((z) => z.measures), data.zones.unknown_area]
+    const cells = shown.flatMap((m) => [m.listed, m.handed_over])
+    show(<S02Overview />)
+    const table = await screen.findByRole('table', { name: 'By zone' })
+    expect(table.querySelectorAll('tbody [data-state]').length).toBe(cells.length)
+    expect(table.querySelectorAll('[data-state="suppressed"]').length).toBe(count(cells, 'suppressed'))
+    expect(table.querySelectorAll('[data-state="zero"]').length).toBe(count(cells, 'zero'))
   })
 
   it('shows the scope line with the council as a label', async () => {
@@ -87,11 +213,87 @@ describe('S2 Overview', () => {
 })
 
 describe('S3 Outcomes', () => {
-  it('shows suppressed cells with text, never as a number', async () => {
+  it('shows the exact number of suppressed, not captured and zero cells of the data', async () => {
+    const data = await loadShowcase()
+    const rows = [...data.outcomes.rows, data.outcomes.total]
+    const cells = rows.flatMap((r) => [r.listed, ...Object.values(r.outcomes)])
+    expect(count(cells, 'suppressed')).toBeGreaterThan(1)
+
     show(<S03Outcomes />)
     const table = await screen.findByRole('table', { name: 'Outcome by item type' })
-    expect(within(table).getAllByText('Suppressed', { selector: '[data-visible]' }).length).toBeGreaterThan(0)
+    expect(table.querySelectorAll('[data-state]').length).toBe(cells.length)
+    for (const state of ['suppressed', 'not_captured', 'zero', 'value'] as const) {
+      expect(table.querySelectorAll(`[data-state="${state}"]`).length, state).toBe(count(cells, state))
+    }
     expect(within(table).getByRole('rowheader', { name: 'All categories' })).toBeTruthy()
+  })
+
+  it('never shows a number that is not in the data', async () => {
+    const data = await loadShowcase()
+    const rows = [...data.outcomes.rows, data.outcomes.total]
+    const published = new Set(values(rows.flatMap((r) => [r.listed, ...Object.values(r.outcomes)])))
+    show(<S03Outcomes />)
+    const table = await screen.findByRole('table', { name: 'Outcome by item type' })
+    for (const n of numbersIn(table)) expect(published.has(n), `${n} is not a published figure`).toBe(true)
+  })
+
+  it('filters the rows by item type and keeps the total row', async () => {
+    const data = await loadShowcase()
+    const all = data.outcomes.rows.map((r) => r.category)
+    const pick = all[1] as string
+    show(<S03Outcomes />)
+    const table = await screen.findByRole('table', { name: 'Outcome by item type' })
+    const names = () => within(table).getAllByRole('rowheader').map((h) => h.textContent)
+    const group = screen.getByRole('group', { name: 'Item type' })
+    const allChip = within(group).getByRole('button', { name: 'All item types' })
+    const chip = within(group).getByRole('button', { name: pick })
+
+    expect(names()).toEqual([...all, 'All categories'])
+    expect(allChip.getAttribute('aria-pressed')).toBe('true')
+    expect(chip.getAttribute('aria-pressed')).toBe('false')
+
+    fireEvent.click(chip)
+    expect(names()).toEqual([pick, 'All categories'])
+    expect(chip.getAttribute('aria-pressed')).toBe('true')
+    expect(allChip.getAttribute('aria-pressed')).toBe('false')
+    expect(within(group).getAllByRole('button').filter((b) => b.getAttribute('aria-pressed') === 'true').length).toBe(1)
+
+    fireEvent.click(allChip)
+    expect(names()).toEqual([...all, 'All categories'])
+  })
+})
+
+describe('S4 Rehome funnel', () => {
+  it('shows one stage for each stage of the data, and only published figures and shares', async () => {
+    const data = await loadShowcase()
+    const listed = data.overview.counts.C1
+    const weeks = [data.overview.counts, ...(data.overview.previous_week ? [data.overview.previous_week] : [])]
+    const published = new Set([
+      ...values(data.funnel.stages.map((s) => s.cell)),
+      ...values(weeks.flatMap((w) => Object.values(w))),
+    ])
+    const shares = new Set(data.funnel.stages.flatMap((s) => sharePercent(s.cell, listed) ?? []))
+    show(<S04Funnel />)
+    const stages = await screen.findByRole('region', { name: 'Stages' })
+    expect(within(stages).getAllByRole('listitem').length).toBe(data.funnel.stages.length)
+    const table = screen.getByRole('table', { name: 'Week by week' })
+    const figures = [...table.querySelectorAll<HTMLElement>('tbody td')].flatMap(numbersIn)
+    expect(figures.length).toBeGreaterThan(8)
+    for (const n of [...numbersIn(stages.querySelector('ol') as HTMLElement), ...figures]) {
+      expect(published.has(n) || shares.has(n), `${n} is not a published figure or a share`).toBe(true)
+    }
+  })
+})
+
+describe('S18 States', () => {
+  it('shows one row for each cell state, with the wording of StateCell', async () => {
+    show(<S18States />)
+    const table = await screen.findByRole('table', { name: 'Cell states in a table' })
+    expect(within(table).getAllByRole('rowheader').length).toBe(6)
+    // Each wording is there two times: as the screen-reader text of the sample cell, and as visible text.
+    expect(within(table).getAllByText('At least 22. One or more parts are suppressed.').length).toBe(2)
+    expect(within(table).getAllByText('Suppressed to protect a small group').length).toBe(2)
+    expect(within(table).getAllByText('No figure supplied').length).toBe(2)
   })
 })
 
@@ -99,7 +301,7 @@ describe('Routes', () => {
   it('shows a placeholder for a screen of another silo', async () => {
     show(<AppRoutes />, '/zones')
     expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Zones')
-    expect(screen.getByText('This screen is built by another silo')).toBeTruthy()
+    expect(await screen.findByText('This screen is built by another silo')).toBeTruthy()
   })
 
   it('has no route for an item action', async () => {
@@ -107,6 +309,43 @@ describe('Routes', () => {
       show(<AppRoutes />, path)
       expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Page not found')
       cleanup()
+    }
+  })
+
+  it('shows "Not available" on a staff route to a council officer, with the officer menu', async () => {
+    for (const path of ['/staff/operations', '/staff/admin']) {
+      show(<AppRoutes />, path)
+      expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Not available')
+      expect(screen.queryByRole('link', { name: 'Operations' })).toBeNull()
+      expect(screen.queryByRole('link', { name: 'Admin' })).toBeNull()
+      expect(screen.getByRole('link', { name: 'Overview' })).toBeTruthy()
+      expect(screen.queryByText('Staff console')).toBeNull()
+      cleanup()
+    }
+  })
+
+  it('moves the focus to the h1 of the new screen after a route change', async () => {
+    show(<AppRoutes />, '/')
+    await screen.findByRole('heading', { level: 2, name: 'Outcomes this week' })
+    expect(document.activeElement).toBe(document.body)
+
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Outcomes' }))
+    const h1 = await screen.findByRole('heading', { level: 1, name: 'Outcomes' })
+    expect(h1.getAttribute('tabindex')).toBe('-1')
+    expect(document.activeElement).toBe(h1)
+
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Rehome funnel' }))
+    const next = await screen.findByRole('heading', { level: 1, name: 'Rehome funnel' })
+    expect(document.activeElement).toBe(next)
+  })
+
+  it('gives the two links of the sign-in page a 44 px target without a layout shift', () => {
+    show(<S01SignIn />)
+    for (const name of ['Privacy notice', 'Accessibility']) {
+      const cls = screen.getByRole('link', { name }).className
+      expect(cls).toContain('py-3')
+      expect(cls).toContain('-my-3')
+      expect(cls).toContain('inline-block')
     }
   })
 })

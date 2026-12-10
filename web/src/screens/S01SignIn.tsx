@@ -2,6 +2,9 @@ import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge, Banner, Brand, CAPTION, LinkButton, TEXT_LINK } from '../parts'
 
+/** A 44 px high target. The padding and the negative margin cancel, so the line does not move. */
+const INLINE_LINK = `${TEXT_LINK} -my-3 inline-block py-3`
+
 /**
  * S1 Sign in. A static page. Cloudflare Access signs the officer in before
  * the dashboard opens: this page has no password field and makes no call.
@@ -50,11 +53,11 @@ export function S01SignIn() {
             </section>
             <p className={CAPTION}>
               No access? Ask your council&apos;s dashboard owner.{' '}
-              <Link to="/privacy" className={TEXT_LINK}>
+              <Link to="/privacy" className={INLINE_LINK}>
                 Privacy notice
               </Link>{' '}
               ·{' '}
-              <Link to="/accessibility" className={TEXT_LINK}>
+              <Link to="/accessibility" className={INLINE_LINK}>
                 Accessibility
               </Link>
             </p>

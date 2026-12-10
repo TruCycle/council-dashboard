@@ -32,7 +32,12 @@ export const COUNCIL_MENU: readonly MenuEntry[] = [
   { screen: 'S18', label: 'States', to: '/states' },
 ]
 
-/** The menu of TruCycle staff. A council officer never sees it. */
+/**
+ * The menu of TruCycle staff. The shell shows it only when its `role` is
+ * `staff`. The default role is `officer`, so today no page shows this menu.
+ * Silo KC will supply the role from the verified token. The menu is not a
+ * security control: the Worker decides what a role can read.
+ */
 export const STAFF_MENU: readonly MenuEntry[] = [
   { screen: 'S12', label: 'Operations', to: '/staff/operations' },
   { screen: 'S13', label: 'Admin', to: '/staff/admin' },

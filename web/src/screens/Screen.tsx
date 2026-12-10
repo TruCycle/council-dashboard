@@ -1,3 +1,4 @@
+import type { Role } from '@council/contracts'
 import type { ReactNode } from 'react'
 import type { Showcase } from '../data/source'
 import { useShowcase } from '../data/useShowcase'
@@ -8,7 +9,8 @@ interface ScreenProps {
   readonly lead: string
   /** False for a screen with no scope line (for example S18). */
   readonly scope?: boolean
-  readonly staff?: boolean
+  /** Default: officer. Silo KC will supply the role from the verified token. */
+  readonly role?: Role
   readonly children: (data: Showcase, retry: () => void) => ReactNode
 }
 
@@ -16,14 +18,14 @@ interface ScreenProps {
  * The frame of a data screen. It loads the snapshot through source.ts and
  * shows the shell in each state: loading (a skeleton), could not load, ready.
  */
-export function Screen({ title, lead, scope = true, staff, children }: ScreenProps) {
+export function Screen({ title, lead, scope = true, role, children }: ScreenProps) {
   const { state, retry } = useShowcase()
   const manifest = state.status === 'ready' ? state.data.manifest : null
   return (
     <CouncilShell
       title={title}
       lead={lead}
-      staff={staff}
+      role={role}
       council={manifest?.council.name ?? ''}
       // The banner says "Synthetic data" until a manifest says that it is not.
       synthetic={manifest?.synthetic ?? true}

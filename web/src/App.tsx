@@ -34,7 +34,7 @@ export function AppRoutes() {
         )
       })}
       {STAFF_MENU.map((entry) => (
-        <Route key={entry.to} path={entry.to} element={<Placeholder title={entry.label} screen={entry.screen} staff />} />
+        <Route key={entry.to} path={entry.to} element={<Placeholder title={entry.label} screen={entry.screen} staffOnly />} />
       ))}
       <Route path={DATA_ISSUE_ROUTE} element={<Placeholder title="Report a data issue" />} />
       <Route path="/privacy" element={<Placeholder title="Privacy notice" />} />

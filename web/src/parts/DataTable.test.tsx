@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DataTable, type Column } from './DataTable'
 
 afterEach(cleanup)
@@ -48,10 +48,30 @@ describe('DataTable', () => {
     expect(within(tfoot).getByRole('cell').textContent).toBe('259')
   })
 
-  it('scrolls inside its own region, which the keyboard can reach', () => {
-    render(<DataTable caption="Zones" columns={columns} rows={rows} rowKey={(r) => r.name} />)
-    const region = screen.getByRole('region', { name: 'Zones' })
-    expect(region.className).toContain('overflow-x-auto')
-    expect(region.getAttribute('tabindex')).toBe('0')
+  it('always scrolls inside its own box', () => {
+    const { container } = render(<DataTable caption="Zones" columns={columns} rows={rows} rowKey={(r) => r.name} />)
+    const box = container.firstElementChild as HTMLElement
+    expect(box.className).toContain('overflow-x-auto')
+    expect(box.className).toContain('relative')
+  })
+
+  it('is not a tab stop when the table fits', () => {
+    const { container } = render(<DataTable caption="Zones" columns={columns} rows={rows} rowKey={(r) => r.name} />)
+    const box = container.firstElementChild as HTMLElement
+    expect(box.hasAttribute('tabindex')).toBe(false)
+    expect(screen.queryByRole('region')).toBeNull()
+  })
+
+  it('is a named tab stop when the table is wider than its box', () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(700)
+    const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300)
+    try {
+      render(<DataTable caption="Zones" columns={columns} rows={rows} rowKey={(r) => r.name} />)
+      const region = screen.getByRole('region', { name: 'Zones' })
+      expect(region.getAttribute('tabindex')).toBe('0')
+    } finally {
+      width.mockRestore()
+      client.mockRestore()
+    }
   })
 })
