@@ -1,0 +1,473 @@
+/**
+ * Builds the snapshot files of ONE council and ONE listing week.
+ *
+ * WHAT EACH TOTAL MEANS (the same meanings as `fixtures/src/showcase.ts`)
+ * - C1 `listed`: items listed in the week (the listing-week cohort, see
+ *   `reconcile.ts`). The sum of the categories, and of the wards and the
+ *   unknown area.
+ * - C3: items whose outcome is a handover with no partner route. C8: items
+ *   whose outcome is a partner-route handover (donation, drop-off, partner
+ *   shop, recycling point).
+ * - Handed over (all routes) = C3 + C8 = every exchange of `flows`. An
+ *   exchange is the handover that gave the item its outcome, by the channel
+ *   of that handover and the material of the listing.
+ * - Zone measures, by the ward of the listing (or of the report):
+ *   `listed` = C1, `handed_over` = C3 + C8, `recycling_point_use` = the
+ *   `recycling_point` channel of `flows`, `flytipping_reports` = fly-tipping
+ *   reports that occurred in the week. A ward that is not in the council
+ *   configuration, or no ward, is the unknown area. Each measure adds up to
+ *   the figure of the council.
+ * - Partners: the `b2c` and `b2b` handovers of each configured partner.
+ * - Frequency and trend: the same figures for the four listing weeks that end
+ *   in this week, oldest first, with the same cut-off.
+ * - Chain stages (TruCycle only): offered = C1, reused or recycled = C3 + C8,
+ *   fly-tipping reports = the reports of the week. No patterns are published
+ *   (an empty list): each pattern needs a rule of its own, and none is agreed.
+ * - `recycling_point.used` events with no item are not counted: the showcase
+ *   defines recycling point use as the `recycling_point` channel.
+ *
+ * Every published cell comes from `suppress.ts`. No figure of another
+ * council is read: the events are filtered first, and the filter is checked.
+ */
+import {
+  cell,
+  CONTRACT_VERSION,
+  COUNT_IDS,
+  EXCHANGE_CHANNELS,
+  isMonday,
+  MATERIAL_TYPES,
+  MIN_COUNCILS_FOR_POSITION,
+  OUTCOME_COUNT_IDS,
+  SNAPSHOT_FILES,
+  snapshotId,
+  sumRuleHolds,
+  SUPPRESSION_K,
+  UNKNOWN_ZONE,
+  ZONE_MEASURES,
+  type Cell,
+  type Chain,
+  type CouncilData,
+  type CountId,
+  type Exports,
+  type Flows,
+  type FlyTipping,
+  type Funnel,
+  type Leaderboard,
+  type Manifest,
+  type Operations,
+  type Outcomes,
+  type Overview,
+  type RankRow,
+  type Rate,
+  type SnapshotFile,
+  type ZoneMeasure,
+  type Zones,
+} from '@council/contracts'
+import { cohortItems, countItems, eventsOfCouncil, type ItemFacts, type RawCounts } from './reconcile'
+import { SuppressionPlan, type ProtectResult } from './suppress'
+import { addDays, isIsoUtc, ukWeekStart } from './time'
+import { validateEvents } from './validate'
+
+export interface CouncilConfig {
+  id: string
+  name: string
+  zones: readonly { zone_code: string; name: string }[]
+  partners: readonly { partner_org_id: string; label: string }[]
+}
+
+export interface BuildOptions {
+  councilId: string
+  /** The Monday of the listing week. */
+  weekStart: string
+  cutoffAt: string
+  publishedAt: string
+  nextSnapshotAt: string
+  revision: number
+  methodVersion: string
+  boundaryVersion: string
+  /** Every council of the service. Only the council of `councilId` is read. */
+  councils: readonly CouncilConfig[]
+  /** The counts that the resident app records. */
+  captured: readonly CountId[]
+  /** Default SUPPRESSION_K. A lower value is refused. */
+  k?: number
+  revisionNote?: string
+  /** Builder run times. Default: `publishedAt`. */
+  startedAt?: string
+  finishedAt?: string
+  /**
+   * The published overall handover percents of the other councils, from
+   * their own snapshots, for the council position. No other figure of
+   * another council is ever given to the builder.
+   */
+  peerRates?: readonly (number | null)[]
+}
+
+export interface SnapshotFiles {
+  'manifest.json': Manifest
+  'overview.json': Overview
+  'outcomes.json': Outcomes
+  'funnel.json': Funnel
+  'flows.json': Flows
+  'zones.json': Zones
+  'flytipping.json': FlyTipping
+  'chain.json': Chain
+  'leaderboard.json': Leaderboard
+  'council-data.json': CouncilData
+  'exports.json': Exports
+  'operations.json': Operations
+}
+
+// Every snapshot file has a typed entry.
+const _filesAreComplete: Record<SnapshotFile, unknown> = {} as SnapshotFiles
+void _filesAreComplete
+
+export interface BuildReport {
+  /** The figures that the suppression loop hid beyond the contract helpers. */
+  extraHidden: string[]
+  eventsRead: number
+  eventsRejected: number
+}
+
+const FUNNEL_STAGES = ['C1', 'C2', 'C7', 'C3', 'C8'] as const
+const NOT_KNOWN_CATEGORY = 'Not known'
+const PARTNER_CHANNELS = ['b2c', 'b2b'] as const
+
+const countId = (id: CountId, week: string) => `C:${id}@${week}`
+const handedOverId = (week: string) => `HO@${week}`
+const flytippingId = (week: string) => `FT@${week}`
+const channelId = (channel: string) => `flows:channel:${channel}`
+
+function checkOptions(options: BuildOptions): CouncilConfig {
+  if (!isMonday(options.weekStart)) throw new RangeError(`A week starts on a Monday: ${options.weekStart}`)
+  for (const key of ['cutoffAt', 'publishedAt', 'nextSnapshotAt'] as const) {
+    if (!isIsoUtc(options[key])) throw new RangeError(`${key} must be a UTC time: ${JSON.stringify(options[key])}`)
+  }
+  for (const key of ['startedAt', 'finishedAt'] as const) {
+    if (options[key] !== undefined && !isIsoUtc(options[key])) throw new RangeError(`${key} must be a UTC time`)
+  }
+  if (!Number.isInteger(options.revision) || options.revision < 1) throw new RangeError(`Bad revision: ${options.revision}`)
+  const k = options.k ?? SUPPRESSION_K
+  if (!Number.isInteger(k) || k < SUPPRESSION_K) throw new RangeError(`k must be a whole number of ${SUPPRESSION_K} or more: ${k}`)
+  for (const id of options.captured) if (!(COUNT_IDS as readonly string[]).includes(id)) throw new RangeError(`Bad count id: ${id}`)
+  const council = options.councils.find((c) => c.id === options.councilId)
+  if (!council) throw new RangeError(`Council not configured: ${JSON.stringify(options.councilId)}`)
+  return council
+}
+
+/** The percent is given only when both parts are published values. */
+export function rate(numerator: Cell, denominator: Cell): Rate {
+  const percent =
+    numerator.state === 'value' && denominator.state === 'value' && denominator.value > 0
+      ? Math.round((numerator.value / denominator.value) * 100)
+      : null
+  return { numerator, denominator, percent }
+}
+
+/**
+ * The position of a council among the councils with a published overall
+ * handover percent (higher is better; equal percents share a position).
+ * Null with fewer than MIN_COUNCILS_FOR_POSITION councils.
+ */
+export function councilPosition(
+  own: number | null,
+  peers: readonly (number | null)[],
+  councilsConfigured: number,
+): Leaderboard['council_position'] {
+  if (councilsConfigured < MIN_COUNCILS_FOR_POSITION || own === null) return null
+  const published = peers.filter((p): p is number => p !== null)
+  const of = published.length + 1
+  if (of < MIN_COUNCILS_FOR_POSITION) return null
+  const position = 1 + published.filter((p) => p > own).length
+  const quartile = Math.min(4, Math.max(1, Math.ceil((position / of) * 4))) as 1 | 2 | 3 | 4
+  return { position, of, quartile }
+}
+
+const shown = (c: Cell): number => (c.state === 'value' ? c.value : c.state === 'zero' ? 0 : -1)
+
+export function buildSnapshot(events: readonly unknown[], options: BuildOptions): SnapshotFiles {
+  return buildSnapshotWithReport(events, options).files
+}
+
+export function buildSnapshotWithReport(events: readonly unknown[], options: BuildOptions): { files: SnapshotFiles; report: BuildReport } {
+  const council = checkOptions(options)
+  const k = options.k ?? SUPPRESSION_K
+  const W = options.weekStart
+
+  // Isolation: filter first, then check the filter.
+  const own = events.filter(
+    (e): e is Record<string, unknown> => typeof e === 'object' && e !== null && (e as { council_id?: unknown }).council_id === council.id,
+  )
+  if (own.some((e) => e.council_id !== council.id)) throw new Error('Isolation: an event of another council was read')
+  const { valid, rejected } = validateEvents(own, { councilIds: [council.id] })
+
+  const weeks = [addDays(W, -21), addDays(W, -14), addDays(W, -7), W]
+  const previous = weeks[2]!
+  const captured = new Set(options.captured)
+  const items = cohortItems(valid, { councilId: council.id, cutoffAt: options.cutoffAt, captured: options.captured })
+  const itemsOf = (week: string) => items.filter((i) => i.week === week)
+  const counts = new Map<string, RawCounts>(weeks.map((w) => [w, countItems(itemsOf(w))]))
+  const sumRulePassed = weeks.every((w) => sumRuleHolds(counts.get(w)!))
+  if (!sumRulePassed) throw new Error('The sum rule does not hold on the raw counts')
+
+  const reports = eventsOfCouncil(valid, council.id, options.cutoffAt).filter((e) => e.type === 'flytipping.reported')
+  const reportsOf = (week: string) => reports.filter((e) => ukWeekStart(e.occurred_at) === week)
+
+  const wardCodes = new Set(council.zones.map((z) => z.zone_code))
+  const zoneOf = (code: string | null): string => (code !== null && wardCodes.has(code) ? code : UNKNOWN_ZONE)
+  const exchanged = (week: string): ItemFacts[] =>
+    itemsOf(week).filter((i) => i.outcome === 'C3' || i.outcome === 'C8')
+
+  const plan = new SuppressionPlan(k)
+
+  // --- Council counts of the four weeks (locked: cellFromCount only) -------
+  for (const w of weeks) {
+    const raw = counts.get(w)!
+    const files = w === W ? ['overview'] : w === previous ? ['overview'] : []
+    for (const id of COUNT_IDS) {
+      plan.figure(countId(id, w), raw[id], { locked: true, notCaptured: !captured.has(id), file: files[0] })
+    }
+    // Earlier snapshots published these counts: they are context lines here.
+    plan.line(`outcomes of ${w}`, OUTCOME_COUNT_IDS.map((id) => countId(id, w)), countId('C1', w))
+    plan.figure(handedOverId(w), raw.C3 + raw.C8, { file: 'flows' })
+    plan.line(`C3 + C8 of ${w}`, [countId('C3', w), countId('C8', w)], handedOverId(w))
+    plan.figure(flytippingId(w), reportsOf(w).length, { file: 'flytipping' })
+  }
+  for (const id of FUNNEL_STAGES) plan.figure(countId(id, W), counts.get(W)![id], { file: 'funnel' })
+  for (const id of ['C1'] as const) plan.figure(countId(id, W), counts.get(W)![id], { file: 'chain' })
+  for (const file of ['overview', 'chain']) plan.figure(handedOverId(W), counts.get(W)!.C3 + counts.get(W)!.C8, { file })
+  plan.figure(flytippingId(W), reportsOf(W).length, { file: 'chain' })
+
+  // --- Outcomes: category by outcome ----------------------------------------
+  const cohort = itemsOf(W)
+  const categories = [...new Set(cohort.map((i) => i.category ?? NOT_KNOWN_CATEGORY))].sort()
+  const outcomeRaw = categories.map((category) =>
+    OUTCOME_COUNT_IDS.map((id) => cohort.filter((i) => (i.category ?? NOT_KNOWN_CATEGORY) === category && i.outcome === id).length),
+  )
+  const outcomeIds = {
+    cell: (r: number, c: number) => `outcomes:${r}:${OUTCOME_COUNT_IDS[c]}`,
+    row: (r: number) => `outcomes:${r}:listed`,
+    column: (c: number) => countId(OUTCOME_COUNT_IDS[c]!, W),
+    grand: countId('C1', W),
+  }
+  if (categories.length > 0) {
+    plan.table('outcomes', outcomeRaw, outcomeIds, {
+      file: 'outcomes',
+      notCapturedColumns: OUTCOME_COUNT_IDS.flatMap((id, c) => (captured.has(id) ? [] : [c])),
+    })
+  }
+
+  // --- Flows: material by channel -------------------------------------------
+  const exchanges = exchanged(W)
+  if (exchanges.some((i) => i.handover === null)) throw new Error('A handed-over item has no channel')
+  const flowRaw = MATERIAL_TYPES.map((m) =>
+    EXCHANGE_CHANNELS.map((ch) => exchanges.filter((i) => (i.material ?? 'other') === m && i.handover?.channel === ch).length),
+  )
+  plan.table('flows', flowRaw, {
+    cell: (r, c) => `flows:${MATERIAL_TYPES[r]}:${EXCHANGE_CHANNELS[c]}`,
+    row: (r) => `flows:${MATERIAL_TYPES[r]}`,
+    column: (c) => channelId(EXCHANGE_CHANNELS[c]!),
+    grand: handedOverId(W),
+  }, { file: 'flows' })
+  // Lines that a reader can assume from the meanings: C3 is the p2p channel,
+  // C8 the other channels. They are added when they hold for this week.
+  plan.line('p2p is C3', [channelId('p2p')], countId('C3', W), { optional: true })
+  plan.line('partner channels are C8', ['b2c', 'b2b', 'recycling_point'].map(channelId), countId('C8', W), { optional: true })
+
+  // --- Partners ---------------------------------------------------------------
+  const partnerChannelsRaw = PARTNER_CHANNELS.reduce((a, ch) => a + exchanges.filter((i) => i.handover?.channel === ch).length, 0)
+  plan.figure('flows:b2c+b2b', partnerChannelsRaw, { virtual: true })
+  plan.line('b2c + b2b', PARTNER_CHANNELS.map(channelId), 'flows:b2c+b2b')
+  const partnerIds = council.partners.map((_, i) => `partners:${i}`)
+  const partnerRaw = council.partners.map(
+    (p) => exchanges.filter((i) => i.handover?.partner_org_id === p.partner_org_id && (PARTNER_CHANNELS as readonly string[]).includes(i.handover.channel)).length,
+  )
+  plan.list('partners', partnerIds, partnerRaw, 'flows:b2c+b2b', { files: ['leaderboard'], optional: true })
+
+  // --- Zones ------------------------------------------------------------------
+  const zoneCodes = [...council.zones.map((z) => z.zone_code), UNKNOWN_ZONE]
+  const zoneId = (m: ZoneMeasure, code: string) => `zones:${m}:${code}`
+  const zoneRaw: Record<ZoneMeasure, number[]> = {
+    listed: zoneCodes.map((z) => cohort.filter((i) => zoneOf(i.zone_code) === z).length),
+    handed_over: zoneCodes.map((z) => exchanges.filter((i) => zoneOf(i.zone_code) === z).length),
+    flytipping_reports: zoneCodes.map((z) => reportsOf(W).filter((e) => zoneOf(e.zone_code) === z).length),
+    recycling_point_use: zoneCodes.map((z) => exchanges.filter((i) => zoneOf(i.zone_code) === z && i.handover?.channel === 'recycling_point').length),
+  }
+  const zoneTotals: Record<ZoneMeasure, string> = {
+    listed: countId('C1', W),
+    handed_over: handedOverId(W),
+    flytipping_reports: flytippingId(W),
+    recycling_point_use: channelId('recycling_point'),
+  }
+  for (const m of ZONE_MEASURES) {
+    const files = ['zones', ...(m === 'flytipping_reports' ? ['flytipping'] : []), ...(m === 'listed' || m === 'handed_over' ? ['leaderboard'] : [])]
+    plan.list(`zones ${m}`, zoneCodes.map((z) => zoneId(m, z)), zoneRaw[m], zoneTotals[m], { files })
+  }
+
+  // --- Suppression to a fixed point (throws when it cannot) -----------------
+  const result: ProtectResult = plan.protect()
+  const c = (id: string): Cell => result.cell(id)
+
+  // --- Files --------------------------------------------------------------------
+  const countCells = (w: string) => Object.fromEntries(COUNT_IDS.map((id) => [id, c(countId(id, w))])) as Record<CountId, Cell>
+  const counted = countCells(W)
+  const handedOver = c(handedOverId(W))
+  const overview: Overview = {
+    counts: counted,
+    previous_week: countCells(previous),
+    rates: {
+      pass: rate(counted.C2, counted.C1),
+      peer_handover: rate(counted.C3, counted.C1),
+      overall_handover: rate(handedOver, counted.C1),
+    },
+  }
+
+  const outcomeRow = (category: string, listed: Cell, at: (id: (typeof OUTCOME_COUNT_IDS)[number]) => Cell) => ({
+    category,
+    listed,
+    outcomes: Object.fromEntries(OUTCOME_COUNT_IDS.map((id) => [id, at(id)])) as Outcomes['total']['outcomes'],
+  })
+  const outcomes: Outcomes = {
+    rows: categories.map((category, r) =>
+      outcomeRow(category, c(outcomeIds.row(r)), (id) => c(outcomeIds.cell(r, OUTCOME_COUNT_IDS.indexOf(id)))),
+    ),
+    total: outcomeRow('All categories', counted.C1, (id) => counted[id]),
+  }
+
+  const funnel: Funnel = { stages: FUNNEL_STAGES.map((id) => ({ count_id: id, cell: counted[id] })) }
+
+  const flows: Flows = {
+    by_channel: EXCHANGE_CHANNELS.map((channel) => ({ channel, exchanges: c(channelId(channel)) })),
+    by_material: MATERIAL_TYPES.map((material) => ({
+      material,
+      by_channel: Object.fromEntries(EXCHANGE_CHANNELS.map((ch) => [ch, c(`flows:${material}:${ch}`)])) as Flows['by_material'][number]['by_channel'],
+      total: c(`flows:${material}`),
+    })),
+    frequency: weeks.map((week_start) => ({ week_start, exchanges: c(handedOverId(week_start)) })),
+  }
+
+  const measuresOf = (code: string) => Object.fromEntries(ZONE_MEASURES.map((m) => [m, c(zoneId(m, code))])) as Record<ZoneMeasure, Cell>
+  const zones: Zones = {
+    layer: 'ward',
+    boundary_version: options.boundaryVersion,
+    zones: council.zones.map((z) => ({ zone_code: z.zone_code, name: z.name, measures: measuresOf(z.zone_code) })),
+    unknown_area: measuresOf(UNKNOWN_ZONE),
+  }
+
+  const flytipping: FlyTipping = {
+    reports_by_zone: council.zones.map((z) => ({ zone_code: z.zone_code, name: z.name, reports: c(zoneId('flytipping_reports', z.zone_code)) })),
+    trend: weeks.map((week_start) => ({ week_start, reports: c(flytippingId(week_start)) })),
+    clearance: null,
+  }
+
+  const chain: Chain = {
+    stages: [
+      { id: 'offered', label: 'Offered for reuse', cell: counted.C1, source: 'trucycle' },
+      { id: 'reused_or_recycled', label: 'Reused or recycled via the app', cell: handedOver, source: 'trucycle' },
+      { id: 'flytipping_reports', label: 'Fly-tipping reports', cell: c(flytippingId(W)), source: 'trucycle' },
+    ],
+    patterns: [],
+  }
+
+  // Ranked from published figures only. Rows with a published rate first,
+  // best rate first, then more published listings, then ward order.
+  const zoneRanks: RankRow[] = zones.zones
+    .map((z, order) => {
+      const { listed, handed_over } = z.measures
+      return { label: z.name, measures: { listed, handed_over }, handover_rate: rate(handed_over, listed), order }
+    })
+    .sort((a, b) => {
+      const hasRate = (r: Rate) => (r.percent === null ? 0 : 1)
+      return (
+        hasRate(b.handover_rate) - hasRate(a.handover_rate) ||
+        (b.handover_rate.percent ?? 0) - (a.handover_rate.percent ?? 0) ||
+        shown(b.measures.listed) - shown(a.measures.listed) ||
+        a.order - b.order
+      )
+    })
+    .map(({ label, measures, handover_rate }, i) => ({ rank: i + 1, label, measures, handover_rate }))
+  // A partner has no listed count, so no rate: ranked by published handovers.
+  const partnerRanks: RankRow[] = council.partners
+    .map((p, order) => ({ label: p.label, handed: c(partnerIds[order]!), order }))
+    .sort((a, b) => shown(b.handed) - shown(a.handed) || a.order - b.order)
+    .map(({ label, handed }, i) => ({
+      rank: i + 1,
+      label,
+      measures: { listed: cell.noFigure(), handed_over: handed },
+      handover_rate: rate(handed, cell.noFigure()),
+    }))
+  const leaderboard: Leaderboard = {
+    council_position: councilPosition(overview.rates.overall_handover.percent, options.peerRates ?? [], options.councils.length),
+    zones: zoneRanks,
+    partners: partnerRanks,
+    accounts: { enabled: false, rows: null },
+  }
+
+  const operations: Operations = {
+    builder_run: {
+      started_at: options.startedAt ?? options.publishedAt,
+      finished_at: options.finishedAt ?? options.publishedAt,
+      events_read: own.length,
+      events_rejected: rejected.length,
+      sum_rule_passed: sumRulePassed,
+    },
+    // The isolation tests are run by the Worker silo, not by the builder.
+    isolation_tests: [],
+  }
+
+  const manifest: Manifest = {
+    contract_version: CONTRACT_VERSION,
+    council: { id: council.id, name: council.name },
+    snapshot_id: snapshotId(W, options.revision),
+    week_start: W,
+    cutoff_at: options.cutoffAt,
+    published_at: options.publishedAt,
+    next_snapshot_at: options.nextSnapshotAt,
+    method_version: options.methodVersion,
+    boundary_version: options.boundaryVersion,
+    suppression_k: k,
+    // True for every snapshot until the owner opens Gate B.
+    synthetic: true,
+    revision: options.revision,
+    ...(options.revisionNote ? { revision_note: options.revisionNote } : {}),
+    files: [...SNAPSHOT_FILES],
+  }
+
+  const files: SnapshotFiles = {
+    'manifest.json': manifest,
+    'overview.json': overview,
+    'outcomes.json': outcomes,
+    'funnel.json': funnel,
+    'flows.json': flows,
+    'zones.json': zones,
+    'flytipping.json': flytipping,
+    'chain.json': chain,
+    'leaderboard.json': leaderboard,
+    'council-data.json': { uploads: [], comparisons: [] },
+    'exports.json': { history: [] },
+    'operations.json': operations,
+  }
+  assertPublishable(files, k, council, options.councils)
+  return { files, report: { extraHidden: result.extraHidden, eventsRead: own.length, eventsRejected: rejected.length } }
+}
+
+/** Fail closed: a last check of what leaves the builder. */
+function assertPublishable(files: SnapshotFiles, k: number, council: CouncilConfig, councils: readonly CouncilConfig[]): void {
+  const walk = (value: unknown): void => {
+    if (Array.isArray(value)) value.forEach(walk)
+    else if (typeof value === 'object' && value !== null) {
+      const v = value as { state?: unknown; value?: unknown }
+      if (v.state === 'value' && (typeof v.value !== 'number' || v.value < k)) throw new Error('A value below k would be published')
+      Object.values(value).forEach(walk)
+    }
+  }
+  walk(files)
+  const text = JSON.stringify(files)
+  const ownCodes = new Set([council.id, ...council.zones.map((z) => z.zone_code), ...council.partners.map((p) => p.partner_org_id)])
+  for (const other of councils) {
+    if (other.id === council.id) continue
+    const codes = [other.id, ...other.zones.map((z) => z.zone_code), ...other.partners.map((p) => p.partner_org_id)]
+    for (const code of codes.filter((c) => !ownCodes.has(c))) if (text.includes(`"${code}"`)) throw new Error('Isolation: an id of another council would be published')
+  }
+}
+
