@@ -14,7 +14,9 @@ concurrency:
 
 jobs:
   checks:
-    runs-on: ubuntu-latest
+    # A fixed image: ubuntu-latest moved to 26.04, where the apt font
+    # packages of `playwright install --with-deps` were not found (10 Dec).
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       # Pinned to the commit of tag v4.4.0 (git ls-remote, 2026-12-10).
@@ -44,7 +46,9 @@ jobs:
         run: npm audit --audit-level=high
 
   e2e:
-    runs-on: ubuntu-latest
+    # A fixed image: ubuntu-latest moved to 26.04, where the apt font
+    # packages of `playwright install --with-deps` were not found (10 Dec).
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       # Pinned to the commit of tag v4.4.0 (git ls-remote, 2026-12-10).
@@ -60,7 +64,14 @@ jobs:
         run: |
           mkdir -p /tmp/e2e-tools
           npm install --no-save --prefix /tmp/e2e-tools playwright axe-core
-          /tmp/e2e-tools/node_modules/.bin/playwright install --with-deps chromium
+          # The browser and its apt packages: up to 3 attempts (an apt mirror
+          # can fail for a short time, exit 100 on 10 Dec).
+          for attempt in 1 2 3; do
+            if /tmp/e2e-tools/node_modules/.bin/playwright install --with-deps chromium; then break; fi
+            if [ "$attempt" -eq 3 ]; then echo "playwright install failed 3 times"; exit 1; fi
+            echo "playwright install failed (attempt $attempt of 3); next attempt in $((attempt * 30)) s"
+            sleep $((attempt * 30))
+          done
       - name: Run 16-screen acceptance and WCAG 2.2 AA suite
         env:
           KQ_TOOLS_DIR: /tmp/e2e-tools
