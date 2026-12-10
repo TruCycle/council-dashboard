@@ -140,15 +140,17 @@ test('S7: each map value is in the table; a suppressed ward shows "Suppressed" a
       return [...document.querySelectorAll('.tc-ward-label')].map((l) => {
         const code = l.getAttribute('data-zone')
         const path = document.querySelector(`path.tc-ward[data-zone="${code}"]`)
-        return { code, label: l.textContent, cls: path?.getAttribute('class') ?? '', names: [...rows.keys()], rows: [...rows] }
+        const name = l.querySelector('.tc-ward-name')?.textContent ?? ''
+        const value = l.querySelector('.tc-ward-value')?.textContent ?? l.textContent
+        return { code, name, label: value, cls: path?.getAttribute('class') ?? '', names: [...rows.keys()], rows: [...rows] }
       })
     }, measure)
     assert.equal(result.length, 12, measure)
     const tableRows = new Map(result[0].rows)
-    const tableValues = new Set(tableRows.values())
     let suppressed = 0
     for (const ward of result) {
-      assert.ok(tableValues.has(ward.label), `${measure}: map value ${ward.label} is not in the table`)
+      assert.ok(ward.name.length > 0, `${measure}: ward ${ward.code} has no name on map`)
+      assert.equal(tableRows.get(ward.name), ward.label, `${measure}: map value ${ward.label} for ${ward.name} does not match table`)
       if (ward.cls.includes('tc-ward-suppressed')) {
         suppressed += 1
         assert.equal(ward.label, 'Suppressed')

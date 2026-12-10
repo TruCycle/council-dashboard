@@ -33,10 +33,6 @@ jobs:
       - run: npm run build
       # Built CSS palette and bundle leak checks. They read web/dist.
       - run: npm run check:dist
-      # KQ acceptance runs against the synthetic preview, before the deploy
-      # build removes showcase data. Missing browser dependencies must fail.
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
       # The Worker assets: the web build without the showcase data.
       - run: npm run build:deploy
       - run: npm run check:deploy
@@ -46,3 +42,27 @@ jobs:
       - name: Audit of development packages (does not block)
         continue-on-error: true
         run: npm audit --audit-level=high
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Pinned to the commit of tag v4.4.0 (git ls-remote, 2026-12-10).
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: npm run test:isolation
+      - run: npm run build
+      - name: Install Chromium for locked Playwright dependency
+        run: npx playwright install --with-deps chromium
+      - name: Run 16-screen acceptance and automated accessibility checks
+        env:
+          KQ_ARTIFACTS: /tmp/kq-shots
+          KQ_REPORT: /tmp/kq-report.md
+        run: npm run test:e2e
+      - name: Publish acceptance summary
+        if: always()
+        run: if [ -f /tmp/kq-report.md ]; then cat /tmp/kq-report.md >> "$GITHUB_STEP_SUMMARY"; fi

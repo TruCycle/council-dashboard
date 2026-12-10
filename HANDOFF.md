@@ -46,6 +46,18 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Waiting on owner:** none for this authorised local continuation. Existing merge/deploy and real-data gates remain.
 
 
+## 2026-12-10 10:22 (UK) — Antigravity — silos K0, KQ
+
+**Linear:** DEP-339 (KQ), DEP-345 (K0), DEP-337 (KG), DEP-333 (KC), DEP-331 (tracker)
+**Done:** Bootstrapped `main` (`cdd294d`), merged `CD#1` into `main` (`a81b925`, CI `48520956494` green), tagged `contract-v1` (Gate G1). Consolidated `origin/codex/silo-k0-assessment` (including default-off Worker `UPLOADS_ENABLED = "false"` and Windows portability fixes) into `silo-kq/acceptance`. Fixed `KQ-01` (`92a518d`: ward names + values on `S7` map labels). Built 16-screen Playwright + `axe-core` WCAG 2.2 AA acceptance suite (`tests/e2e/acceptance.e2e.mjs`), wired `test:isolation`, `test:e2e`, and CI `e2e` job. Recorded `doc/qa/kq-acceptance-evidence.md`.
+**State:** `CD#2` CI run `48523743039` passed 100% (`checks`: 1,104 unit, 43 scripts, palette/r23/dist/deploy/audit; `e2e`: 185 isolation, 5/5 acceptance suites across all 16 screens at 1440px & 390px with 0 axe violations). Local `node_modules` remains absent.
+**Open PRs:** `CD#2` (`silo-kq/acceptance` -> `main`).
+**Blockers:** `KQ-03` pixel comparison against PRD section-21 embedded PNGs (images not in Drive text export or repo). Staging Wrangler placeholders (`D-25`, `L3`) remain open.
+**Next 3 actions:** 1. Re-verify `CD#2` CI green on this commit and finish independent review. 2. Owner reviews and approves merging `CD#2` into `main`. 3. Owner configures staging Access/R2 (`L3`) and resolves open decisions (`DEP-347`).
+**Waiting on the owner:** Approval to merge `CD#2` into `main`; PRD section-21 reference images (`KQ-03`) if pixel diff is desired; `DEP-347` decisions (`D-25`, `D-33`, `D-39`, `D-41`, `C4`/`C5`, `worker/src/csv.ts`).
+
+
+
 ## 2026-12-10 — Codex assessment team — silos K0, KQ, KC, KB (ASSESSMENT COMPLETE; ACCEPTANCE OPEN)
 
 **Linear:** K0 DEP-345; KQ DEP-339; KC DEP-333; KB DEP-346. Decisions: DEP-347.
@@ -90,19 +102,4 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Blockers:** none.
 **Next 3 actions:** 1. Independent review (security: Worker upload, R-23 check). 2. BLK-1 and SF-4 to SF-7 of review 3 (builder). 3. Push when the owner says so.
 **Waiting on the owner:** none new. `worker/src/csv.ts` is now only a syntax pre-check (400 for broken CSV); delete it only with the owner's permission.
-
-## 2026-12-10 08:30 (UK) — Claude Code (builder subagent) — silo KH
-
-**Linear:** DEP-338
-**Done:**
-- 9a7b3e7 Metric dictionary: `contracts/dictionary/metrics.json` (23 entries), loader `contracts/src/dictionary.ts`, one export line in `contracts/src/index.ts`.
-- 42c7c69 SF-1: officer screens load when operations.json is a 404. The council load no longer reads operations.json. `loadOperations` is the staff check.
-- ddf942b SF-2: the percent of each overview rate is checked against its parts.
-- f344f5c S11 Definitions, DefinitionLink part and links on S2, S3, S4, S12 Operations, S13 Admin, staff menu entries.
-- d3c4cd9 DPIA draft: `doc/dpia/council-dashboard-dpia-changes-DRAFT.md` (not legal advice).
-**State:** `npm run check` pass (814 unit tests, 22 script tests). `npm run check:dist` pass. Branch not pushed (the coordinator pushes).
-**Open PRs:** none. The owner opens PRs.
-**Blockers:** none.
-**Next 3 actions:** 1. Independent review of the KH commits (security review: staff check and operations guard). 2. K0 decides on a contract field for the loop report and the officials list. 3. Owner reads the DPIA draft.
-**Waiting on the owner:** lawful basis questions in the DPIA draft. D-35 (accounts board). D-38 (uploads). Check the meanings of C4 and C5 against the PRD.
 

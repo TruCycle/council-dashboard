@@ -136,15 +136,20 @@ describe('ZoneMap', () => {
     const rows = wards.map((w, i) => (i === 2 ? { ...w, cell: cell.suppressed() } : w))
     const { container } = draw(rows)
     const label = container.querySelector(`.${WARD_LABEL}[data-zone="${rows[2]!.zone_code}"]`)
-    expect(label?.textContent).toBe('Suppressed')
-    expect(label?.textContent).not.toMatch(/\d/)
+    expect(label?.querySelector('.tc-ward-name')?.textContent).toBe(rows[2]!.name)
+    expect(label?.querySelector('.tc-ward-value')?.textContent).toBe('Suppressed')
+    expect(label?.querySelector('.tc-ward-value')?.textContent).not.toMatch(/\d/)
   })
 
-  it('writes on each ward the same text as the table cell (StateCell wording)', () => {
+  it('writes on each ward its name and the same text as the table cell (StateCell wording)', () => {
     const { container } = draw()
-    const labels = [...container.querySelectorAll(`.${WARD_LABEL}`)].map((l) => [l.getAttribute('data-zone'), l.textContent])
+    const labels = [...container.querySelectorAll(`.${WARD_LABEL}`)].map((l) => [
+      l.getAttribute('data-zone'),
+      l.querySelector('.tc-ward-name')?.textContent,
+      l.querySelector('.tc-ward-value')?.textContent,
+    ])
     expect(labels).toEqual(
-      wards.map((w) => [w.zone_code, w.cell.state === 'value' ? w.cell.value.toLocaleString('en-GB') : 'Suppressed']),
+      wards.map((w) => [w.zone_code, w.name, w.cell.state === 'value' ? w.cell.value.toLocaleString('en-GB') : 'Suppressed']),
     )
   })
 
