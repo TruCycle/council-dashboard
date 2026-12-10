@@ -65,8 +65,9 @@ describe('ZoneMap', () => {
   it('shows the ward name and the published figure together in each permanent label (R-28)', () => {
     const { container } = draw()
     for (const ward of wards) {
-      const value = container.querySelector(`.${WARD_LABEL}[data-zone="${ward.zone_code}"]`)
-      const name = value?.parentElement?.querySelector('.tc-ward-name')
+      const label = container.querySelector(`.${WARD_LABEL}[data-zone="${ward.zone_code}"]`)
+      const value = label?.querySelector('.tc-ward-value')
+      const name = label?.querySelector('.tc-ward-name')
       expect(name?.textContent).toBe(ward.name)
       // Present without hover: the tooltip is permanent, not a hover-only label.
       expect(value?.closest('.leaflet-tooltip')).not.toBeNull()
@@ -78,15 +79,15 @@ describe('ZoneMap', () => {
     const { container, rerender } = draw()
     const rows = wards.map((w, i) => i === 0 ? { ...w, name: 'New Sample Ward' } : w)
     rerender(<ZoneMap boundary={standinBoundary} wards={rows} measureLabel="Listed" selected={null} onSelect={vi.fn()} />)
-    const value = container.querySelector(`.${WARD_LABEL}[data-zone="${rows[0]!.zone_code}"]`)
-    expect(value?.parentElement?.querySelector('.tc-ward-name')?.textContent).toBe('New Sample Ward')
+    const label = container.querySelector(`.${WARD_LABEL}[data-zone="${rows[0]!.zone_code}"]`)
+    expect(label?.querySelector('.tc-ward-name')?.textContent).toBe('New Sample Ward')
   })
 
   it('renders markup-looking ward names as text, never as HTML', () => {
     const rows = wards.map((w, i) => i === 0 ? { ...w, name: '<strong>Sample & Ward</strong>' } : w)
     const { container } = draw(rows)
-    const value = container.querySelector(`.${WARD_LABEL}[data-zone="${rows[0]!.zone_code}"]`)
-    const name = value?.parentElement?.querySelector('.tc-ward-name')
+    const label = container.querySelector(`.${WARD_LABEL}[data-zone="${rows[0]!.zone_code}"]`)
+    const name = label?.querySelector('.tc-ward-name')
     expect(name?.textContent).toBe('<strong>Sample & Ward</strong>')
     expect(name?.children.length).toBe(0)
     expect(container.querySelector('.leaflet-tooltip strong')).toBeNull()

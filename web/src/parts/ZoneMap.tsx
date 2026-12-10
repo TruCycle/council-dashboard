@@ -87,7 +87,7 @@ export function ZoneMap({ boundary, wards, measureLabel, selected, onSelect, cla
   const shade = useMemo(() => shadeWards(wards.map((w) => w.cell)), [wards])
   const bounds = useMemo(() => geoJSON(boundary as never).getBounds(), [boundary])
   // Leaflet sets the class of a path once, so a new style is a new layer.
-  const key = `${measureLabel}|${selected ?? ''}|${wards.map((w) => describeCell(w.cell).visible).join('|')}`
+  const key = JSON.stringify([measureLabel, selected, wards.map((w) => [w.zone_code, w.name, describeCell(w.cell).visible])])
 
   const style = (feature?: { properties?: { zone_code?: string } }): PathOptions => {
     const ward = byCode.get(feature?.properties?.zone_code ?? '')
