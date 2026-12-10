@@ -5,7 +5,7 @@
  * The contract is frozen. A change is a K0 pull request, and each silo is told.
  */
 
-export const CONTRACT_VERSION = '1.0.0'
+export const CONTRACT_VERSION = '1.1.0'
 
 /** A count below this threshold is never published. */
 export const SUPPRESSION_K = 5
@@ -19,7 +19,7 @@ export const MIN_ACCOUNTS_FOR_BOARD = 20
 // ---------------------------------------------------------------------------
 
 export type Cell =
-  /** A count of SUPPRESSION_K or more. */
+  /** A count of SUPPRESSION_K or more. Always a count, never a rate. */
   | { state: 'value'; value: number }
   /** A real zero: the event is captured and nothing occurred. */
   | { state: 'zero' }
@@ -56,9 +56,102 @@ export function cellFromCount(count: number, k: number = SUPPRESSION_K): Cell {
   if (!Number.isInteger(count) || count < 0) {
     throw new RangeError(`A count must be a whole number of 0 or more: ${count}`)
   }
+  if (!Number.isInteger(k) || k < SUPPRESSION_K) {
+    throw new RangeError(`The threshold must be a whole number of ${SUPPRESSION_K} or more: ${k}`)
+  }
   if (count === 0) return cell.zero()
   if (count < k) return cell.suppressed()
   return cell.value(count)
+}
+
+// ---------------------------------------------------------------------------
+// Complementary suppression
+// ---------------------------------------------------------------------------
+//
+// A line is a set of parts and the published total that they add up to: a
+// table row, a table column, or the wards of one measure against a count that
+// a different file publishes. If the total is exact and exactly one part is
+// suppressed, a reader finds the hidden part by subtraction. Every silo that
+// publishes or draws figures uses these two helpers. No silo writes its own.
+
+export interface Line {
+  /** Where the line is, for an error message. */
+  name: string
+  parts: Cell[]
+  total: Cell
+}
+
+function isExact(c: Cell): boolean {
+  return c.state === 'value' || c.state === 'zero'
+}
+
+/**
+ * Returns the names of the lines that give away a suppressed part.
+ * A line is unsafe when its total is exact, exactly one part is suppressed,
+ * and every other part is exact.
+ */
+export function findRecoverableCells(lines: Line[]): string[] {
+  const unsafe: string[] = []
+  for (const line of lines) {
+    if (!isExact(line.total)) continue
+    const hidden = line.parts.filter((p) => p.state === 'suppressed').length
+    const exact = line.parts.filter(isExact).length
+    if (hidden === 1 && exact === line.parts.length - 1) unsafe.push(line.name)
+  }
+  return unsafe
+}
+
+export interface ProtectedTable {
+  cells: Cell[][]
+  rowTotals: Cell[]
+  columnTotals: Cell[]
+  grandTotal: Cell
+}
+
+/**
+ * Makes the published cells of a table of raw counts.
+ * Rule 1: a count from 1 to k - 1 is suppressed.
+ * Rule 2: a row or column with an exact total never has exactly one
+ * suppressed cell. The smallest other cell of that line is suppressed also.
+ * Totals are made with rule 1 from the raw sums.
+ */
+export function protectTable(raw: number[][], k: number = SUPPRESSION_K): ProtectedTable {
+  const width = raw[0]?.length ?? 0
+  if (raw.some((row) => row.length !== width)) throw new RangeError('Rows have different lengths')
+  const rowSums = raw.map((row) => row.reduce((a, b) => a + b, 0))
+  const columnSums = Array.from({ length: width }, (_, c) => raw.reduce((a, row) => a + (row[c] ?? 0), 0))
+  const rowTotals = rowSums.map((n) => cellFromCount(n, k))
+  const columnTotals = columnSums.map((n) => cellFromCount(n, k))
+  const hidden = raw.map((row) => row.map((n) => cellFromCount(n, k).state === 'suppressed'))
+
+  const hideSmallest = (cells: { r: number; c: number }[]): boolean => {
+    const open = cells.filter(({ r, c }) => !hidden[r]![c])
+    if (open.length === 0) return false
+    const pick = open.reduce((best, cur) => (raw[cur.r]![cur.c]! < raw[best.r]![best.c]! ? cur : best))
+    hidden[pick.r]![pick.c] = true
+    return true
+  }
+
+  for (let changed = true; changed; ) {
+    changed = false
+    raw.forEach((row, r) => {
+      const cells = row.map((_, c) => ({ r, c }))
+      const count = cells.filter(({ c }) => hidden[r]![c]).length
+      if (count === 1 && isExact(rowTotals[r]!) && hideSmallest(cells)) changed = true
+    })
+    for (let c = 0; c < width; c++) {
+      const cells = raw.map((_, r) => ({ r, c }))
+      const count = cells.filter(({ r }) => hidden[r]![c]).length
+      if (count === 1 && isExact(columnTotals[c]!) && hideSmallest(cells)) changed = true
+    }
+  }
+
+  return {
+    cells: raw.map((row, r) => row.map((n, c) => (hidden[r]![c] ? cell.suppressed() : cellFromCount(n, k)))),
+    rowTotals,
+    columnTotals,
+    grandTotal: cellFromCount(rowSums.reduce((a, b) => a + b, 0), k),
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -85,6 +178,8 @@ export type OutcomeCountId = (typeof OUTCOME_COUNT_IDS)[number]
 
 /** Sum rule: C3 + C4 + C5 + C6 + C8 = C1, on raw counts before suppression. */
 export function sumRuleHolds(raw: Record<'C1' | OutcomeCountId, number>): boolean {
+  const all = [raw.C1, ...OUTCOME_COUNT_IDS.map((id) => raw[id])]
+  if (all.some((n) => !Number.isInteger(n) || n < 0)) return false
   return OUTCOME_COUNT_IDS.reduce((sum, id) => sum + raw[id], 0) === raw.C1
 }
 
@@ -218,9 +313,18 @@ export function boundaryPath(councilId: string, boundaryVersion: string): string
 
 /** `2026-12-07-r1`: the Monday of the listing week and the revision. */
 export function snapshotId(weekStart: string, revision: number): string {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart)) throw new RangeError(`Bad week: ${weekStart}`)
+  if (!isMonday(weekStart)) throw new RangeError(`A week starts on a Monday: ${weekStart}`)
   if (!Number.isInteger(revision) || revision < 1) throw new RangeError(`Bad revision: ${revision}`)
   return `${weekStart}-r${revision}`
+}
+
+/** True when the text is a real calendar date that is a Monday. */
+export function isMonday(date: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false
+  const time = Date.parse(`${date}T00:00:00Z`)
+  if (Number.isNaN(time)) return false
+  const parsed = new Date(time)
+  return parsed.toISOString().slice(0, 10) === date && parsed.getUTCDay() === 1
 }
 
 export interface SnapshotIndex {
@@ -327,7 +431,9 @@ export interface RankRow {
   rank: number
   /** A ward name, or a code name for a partner organisation. */
   label: string
-  measures: Record<'listed' | 'handed_over' | 'handover_rate', Cell>
+  measures: Record<'listed' | 'handed_over', Cell>
+  /** A rate is never a Cell. Its parts are cells and follow suppression. */
+  handover_rate: Rate
 }
 
 export const ACCOUNT_BANDS = ['1 to 4', '5 to 9', '10 to 19', '20 or more'] as const
@@ -370,6 +476,8 @@ export const UPLOAD_MAX_BYTES = 1_048_576
 export const FORMULA_PREFIXES = ['=', '+', '-', '@'] as const
 
 export function isFormulaCell(text: string): boolean {
+  // A leading tab or carriage return is also a formula trigger in spreadsheets.
+  if (/^[\t\r]/.test(text)) return true
   const first = text.trimStart().charAt(0)
   return (FORMULA_PREFIXES as readonly string[]).includes(first)
 }
