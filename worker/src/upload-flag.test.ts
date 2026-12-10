@@ -29,36 +29,35 @@ function withoutHeaders(request: Request, names: string[]): Request {
 describe('SF-1: the server upload flag is off by default', () => {
   // The values of the flag that keep uploads off: upload-capability.test.ts.
 
-  it('flag off: every /upload path and method is 404, before the token and method checks', async () => {
+  // Review 5 m-A: flag off, an /upload path gets the answer of an unknown
+  // path (upload-off-parity.test.ts compares every method and token state).
+  it('flag off: /upload paths get the unknown-path answers, and the upload store is not touched', async () => {
     const h = harness()
     const token = await tokenFor('council-a', 'staff')
-    const requests = [
-      uploadRequest(token, GOOD_CSV),
-      uploadRequest(token, GOOD_CSV, { dataset: 'flytipping_clearance' }),
-      uploadRequest(token, GOOD_CSV, { path: '/upload' }),
-      uploadRequest(token, GOOD_CSV, { path: '/UPLOAD/bulky_waste_collections' }),
-      uploadRequest(token, GOOD_CSV, { path: '/upload/unknown' }),
-      withoutHeaders(uploadRequest(token, GOOD_CSV), ['cf-access-jwt-assertion']),
-      req('/upload/bulky_waste_collections', { method: 'GET', token }),
-      req('/upload/bulky_waste_collections', { method: 'PUT', token }),
-      req('/upload/bulky_waste_collections', { method: 'OPTIONS' }),
+    const cases: [Request, number][] = [
+      [uploadRequest(token, GOOD_CSV), 405],
+      [uploadRequest(token, GOOD_CSV, { dataset: 'flytipping_clearance' }), 405],
+      [uploadRequest(token, GOOD_CSV, { path: '/upload' }), 405],
+      [uploadRequest(token, GOOD_CSV, { path: '/UPLOAD/bulky_waste_collections' }), 405],
+      [uploadRequest(token, GOOD_CSV, { path: '/upload/unknown' }), 405],
+      [withoutHeaders(uploadRequest(token, GOOD_CSV), ['cf-access-jwt-assertion']), 405],
+      [req('/upload/bulky_waste_collections', { method: 'PUT', token }), 405],
+      [req('/upload/bulky_waste_collections', { method: 'OPTIONS' }), 405],
+      [req('/upload/bulky_waste_collections'), 401],
+      [req('/upload/bulky_waste_collections', { token }), 200],
     ]
-    const unknown = await h.call(req('/data/unknown', { token }))
-    const unknownBody = await unknown.text()
-    for (const request of requests) {
+    for (const [request, status] of cases) {
       const res = await h.call(request)
-      expect(res.status, `${request.method} ${request.url}`).toBe(404)
-      expect(await res.text()).toBe(unknownBody)
-      expect(res.headers.get('allow')).toBeNull()
+      expect(res.status, `${request.method} ${request.url}`).toBe(status)
     }
     expect(h.env.UPLOADS.puts).toEqual([])
     expect(h.env.UPLOADS.lists).toEqual([])
   })
 
-  it('flag off: a request with no token gets 404, and the key set is not fetched', async () => {
+  it('flag off: a GET with no token gets 401, and the key set is not fetched', async () => {
     const h = harness()
-    const res = await h.call(withoutHeaders(uploadRequest('x', GOOD_CSV), ['cf-access-jwt-assertion']))
-    expect(res.status).toBe(404)
+    const res = await h.call(req('/upload/bulky_waste_collections'))
+    expect(res.status).toBe(401)
     expect(h.jwksCalls).toEqual([])
   })
 

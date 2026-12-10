@@ -1,8 +1,8 @@
 // POST /upload/<dataset>: a council CSV file goes to quarantine.
 //
 // The route is OFF unless the server flag UPLOADS_ENABLED is exactly "true"
-// (owner decision D-38). When it is off, the router answers 404 to every
-// /upload path before any other check, and this file is not used.
+// (owner decision D-38). When it is off, the router treats an /upload path
+// like any unknown path outside /data/ (review 5 m-A), and this file is not used.
 //
 // Officers and staff may both upload. The file is stored under the council of
 // the verified token only, never a council from the form, path, query, header
