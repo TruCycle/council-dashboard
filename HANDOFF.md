@@ -24,6 +24,16 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 21:12 (UK) — Cursor Grok Build — silo K0
+
+**Linear:** DEP-331
+**Done:** Opened CD#9 from `silo-k0/r6-hardening`. It took in `main` at `4b239a5` (merge `e40b441`). The review 6 findings stay: SF-1 R-23 copy check, SF-2 mutant tests, m-1 publish audit before any write, m-3 flag-off note, CI runner `ubuntu-24.04` with browser-install retries. Contract stays 1.4.0.
+**State:** The branch's own check, before this merge, passed (1343 unit, 65 script, R-23 68 files, local e2e 5 of 5). GitHub `checks` and `e2e` on this commit are the check for CD#9. Not merged.
+**Open PRs:** CD#9 (`silo-k0/r6-hardening` → `main`). CD#4, CD#6, CD#7 and CD#8 are merged. CD#5 is closed.
+**Blockers:** none in the code. Merge waits for the owner to name CD#9.
+**Next 3 actions:** 1. CI on this commit. 2. Owner names CD#9 if it should merge. 3. Screen gaps on `silo-kg/screen-gaps` still need their own pull request.
+**Waiting on the owner:** a named merge of CD#9. D-25, D-39, D-41. Do not deploy `main`.
+
 ## 2026-12-10 21:01 (UK) — Cursor Grok Build — silo KH
 
 **Linear:** DEP-342 (L3), DEP-343 (L4)
@@ -62,11 +72,3 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Next 3 actions:** 1. Owner reviews the support pages, then this acceptance check. 2. Review round 6 of `aaa7e53`. 3. Owner names the merge of `silo-k0/integration` to `main`.
 **Waiting on the owner:** CD#3 by name; D-25; D-39; D-41. Do not deploy `main`.
 
-## 2026-12-10 13:55 (UK) — Cursor Grok Build — silo KD
-**Linear:** DEP-334
-**Done:** Merged `origin/silo-k0/integration` (`aaa7e53`, contract 1.4.0) into `silo-kd/support-pages`. The three static footer pages stay: `/data-issue`, `/privacy`, `/accessibility`. No snapshot load, no form, no send.
-**State:** after the merge, `npm run check` pass (1339 unit, 61 script, R-23 69 files). The six extra unit tests are the support pages.
-**Open PRs:** draft CD#5 (`silo-kd/support-pages` → `silo-k0/integration`). CD#3 is the integration → `main` draft. CD#4 is the L3/L4 governance drafts.
-**Blockers:** none for these pages.
-**Next 3 actions:** 1. KQ adds acceptance checks for the three footer routes. 2. Owner reviews CD#5 after CD#3. 3. Review round 6 of `aaa7e53`, then the owner names the merge to `main`.
-**Waiting on the owner:** CD#3 and CD#5 by name; D-25; D-39; D-41.
