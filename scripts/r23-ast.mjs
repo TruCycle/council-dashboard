@@ -820,6 +820,58 @@ function decode(text) {
 
 const CONTROL_ROLES = new Set(['button', 'link', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'tab', 'option', 'switch'])
 
+/** True when `callee` is the global `Object[method]` (not a local named Object). */
+function isGlobalObjectMethod(callee, method, ctx) {
+  if (!isMember(callee) || memberName(callee, ctx) !== method) return false
+  const obj = strip(callee.expression)
+  return Boolean(obj && ts.isIdentifier(obj) && obj.text === 'Object' && !ctx.declared.has('Object'))
+}
+
+/** Why a copied key is a request property or an HTML sink, or undefined. */
+function copyKeyReason(keyText) {
+  if (REQUEST_PROPERTIES.has(keyText) || REQUEST_ATTRIBUTES.has(keyText.toLowerCase())) return `request property copied: ${keyText}`
+  return undefined
+}
+
+/**
+ * Review 6 SF-1. A copy onto an element (`Object.assign`, `defineProperty`,
+ * `defineProperties`, or a spread of a member) is a property set. Each key
+ * must be a literal, and a literal key is refused when it is a request
+ * property or an HTML sink. A spread has no literal key.
+ */
+function objectLiteralCopyProblems(obj) {
+  const reasons = []
+  for (const prop of obj.properties) {
+    if (ts.isSpreadAssignment(prop)) {
+      reasons.push('copy whose key is not a literal')
+      continue
+    }
+    const named = ts.isPropertyAssignment(prop) || ts.isShorthandPropertyAssignment(prop) || ts.isMethodDeclaration(prop)
+    if (!named) {
+      reasons.push('copy whose key is not a literal')
+      continue
+    }
+    const name = prop.name
+    if (!name || ts.isComputedPropertyName(name)) {
+      const expr = name && ts.isComputedPropertyName(name) ? strip(name.expression) : undefined
+      const lit = expr && (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) ? expr.text : undefined
+      if (lit === undefined) reasons.push('copy whose key is not a literal')
+      else {
+        const reason = copyKeyReason(lit)
+        if (reason) reasons.push(reason)
+      }
+      continue
+    }
+    const text = name.text
+    if (typeof text !== 'string') reasons.push('copy whose key is not a literal')
+    else {
+      const reason = copyKeyReason(text)
+      if (reason) reasons.push(reason)
+    }
+  }
+  return reasons
+}
+
 /**
  * The R-23 problems of one parsed script file. Each is `{ line, reason }`.
  * `project` (from collectConstants) lets the check fold constants that the
@@ -1009,6 +1061,40 @@ export function findParsedProblems(file, text, project) {
         const target = strip(callee.expression)
         if ((ts.isIdentifier(target) && target.text === 'location') || (isMember(target) && memberName(target, ctx) === 'location')) add(node, 'navigation in code')
       }
+      // Review 6 SF-1: Object.assign / defineProperty copy keys onto the target.
+      if (isGlobalObjectMethod(callee, 'assign', ctx)) {
+        for (const arg of node.arguments.slice(1)) {
+          const source = strip(arg)
+          if (!source || !ts.isObjectLiteralExpression(source)) add(arg, 'copy whose key is not a literal')
+          else for (const reason of objectLiteralCopyProblems(source)) add(source, reason)
+        }
+      }
+      if (isGlobalObjectMethod(callee, 'defineProperty', ctx)) {
+        const keyArg = node.arguments[1]
+        const keyNode = keyArg && strip(keyArg)
+        const lit = keyNode && (ts.isStringLiteral(keyNode) || ts.isNoSubstitutionTemplateLiteral(keyNode)) ? keyNode.text : undefined
+        if (lit === undefined) add(keyArg ?? node, 'copy whose key is not a literal')
+        else {
+          const reason = copyKeyReason(lit)
+          if (reason) add(keyArg, reason)
+        }
+      }
+      if (isGlobalObjectMethod(callee, 'defineProperties', ctx)) {
+        const props = node.arguments[1] && strip(node.arguments[1])
+        if (!props || !ts.isObjectLiteralExpression(props)) add(node.arguments[1] ?? node, 'copy whose key is not a literal')
+        else for (const reason of objectLiteralCopyProblems(props)) add(props, reason)
+      }
+    }
+
+    // A spread of a ref (`{ ...ref.current, ping }`) copies unknown keys. A spread
+    // of any member is checked when the same object also sets a request property.
+    // A spread of a data field (`{ ...row.outcomes, C1 }`) is not a copy onto an element.
+    if (ts.isObjectLiteralExpression(node) && !testHelper) {
+      const spreadsCurrent = node.properties.some((p) => ts.isSpreadAssignment(p) && isMember(strip(p.expression)) && memberName(strip(p.expression), ctx) === 'current')
+      const reasons = objectLiteralCopyProblems(node)
+      const copiesRequest = reasons.some((r) => r.startsWith('request property copied'))
+      const spreadsMember = node.properties.some((p) => ts.isSpreadAssignment(p) && isMember(strip(p.expression)))
+      if (spreadsCurrent || (spreadsMember && copiesRequest)) for (const reason of reasons) add(node, reason)
     }
 
     // --- Strings -------------------------------------------------------------

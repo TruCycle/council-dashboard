@@ -664,6 +664,32 @@ test('r23 (Review 5 SF-A): the whole check folds names across modules', () => {
   }
 })
 
+function copyFile(statement) {
+  return (
+    "import { useRef } from 'react'\n" +
+    'export function T() {\n' +
+    '  const ref = useRef(null)\n' +
+    '  const extra = {}\n' +
+    `  ${statement}\n` +
+    '  return null\n' +
+    '}\n'
+  )
+}
+
+test('r23 (review 6 SF-1): a copied property is checked like a property set', () => {
+  const file = 'web/src/screens/Copy.tsx'
+  for (const key of ['ping', 'src', 'srcset', 'data', 'action', 'innerHTML']) {
+    const reasons = parsedReasons(file, copyFile(`Object.assign(ref.current, { ${key}: '/items/1' })`))
+    assert.ok(reasons.some((r) => r === `request property copied: ${key}`), `${key}: ${reasons.join(' | ')}`)
+  }
+  assert.ok(parsedReasons(file, copyFile("Object.defineProperty(ref.current, 'ping', { value: '/items/1' })")).includes('request property copied: ping'))
+  assert.ok(parsedReasons(file, copyFile("Object.defineProperties(ref.current, { src: { value: '/x' } })")).includes('request property copied: src'))
+  assert.ok(parsedReasons(file, copyFile('Object.assign(ref.current, extra)')).includes('copy whose key is not a literal'))
+  assert.ok(parsedReasons(file, copyFile('Object.assign(ref.current, { ...extra })')).includes('copy whose key is not a literal'))
+  assert.ok(parsedReasons(file, copyFile('const next = { ...ref.current, ping: "/items/1" }')).includes('request property copied: ping'))
+  assert.deepEqual(parsedReasons(file, copyFile("Object.assign(ref.current, { label: 'Ward' })")), [])
+})
+
 test('r23 (Review 5 SF-A): each bypass fails in a web folder, with its names module', () => {
   for (const [name, text] of R5_BYPASSES) {
     const web = webTree({ 'src/lib/names.ts': R5_NAMES, [`src/screens/${name}.tsx`]: text })
