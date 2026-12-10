@@ -32,7 +32,20 @@
 // - `chain <stage id>`: a stage of the bulky waste chain. `offered` is C1,
 //   `reused_or_recycled` is `handed`, `flytipping_reports` is
 //   `flytipping reports`. A council stage is not a TruCycle figure: no line.
-import { cell, EXCHANGE_CHANNELS, findRecoverableCells, OUTCOME_COUNT_IDS } from '@council/contracts'
+//
+// Relations (contract 1.3, review 4 BLK-1). A reader knows these from the
+// metric dictionary, so they are lines with relation 'le' (the parts are the
+// total or less):
+// - `ward <index> handed_over <= listed` and
+//   `ward <index> recycling_point_use <= handed_over`, for each ward and for
+//   `unknown` (all four measures are by the ward of the listing);
+// - `C2 <= C1`, `C7 <= C1` and the same of the week before (stages of the
+//   listed items);
+// - the partners against `partner channels` (b2c + b2b): a partner route
+//   need not have a configured partner, so the partners add up to it or less.
+// A line whose published figures disagree is a finding of the audit too
+// (review 4 minor 1): the screen shows the load error card, never a number.
+import { auditLines, cell, EXCHANGE_CHANNELS, OUTCOME_COUNT_IDS } from '@council/contracts'
 import type { Cell, CountId, Line, RankRow, ZoneMeasure } from '@council/contracts'
 import type { Showcase } from './showcase'
 
@@ -47,8 +60,26 @@ export const ZONE_LINE_NAMES: Record<GuardedZoneColumn, readonly string[]> = {
 
 type Part = [id: string | undefined, cell: Cell]
 
-function line(name: string, parts: Part[], total: Part): Line {
-  return { name, parts: parts.map(([, c]) => c), partIds: parts.map(([id]) => id), total: total[1], totalId: total[0] }
+function line(name: string, parts: Part[], total: Part, relation: Line['relation'] = 'eq'): Line {
+  return { name, parts: parts.map(([, c]) => c), partIds: parts.map(([id]) => id), total: total[1], totalId: total[0], relation }
+}
+
+/** A ward relation line of contract 1.3: `ward <index or unknown> <part> <= <total>`. */
+const WARD_RELATION = /^ward (\d+|unknown) \w+ <= \w+$/
+
+/** One relation line for each ward and for the unknown area: part <= total, by the ward of the listing. */
+function wardRelations(data: Showcase, part: ZoneMeasure, total: ZoneMeasure): Line[] {
+  const parts = zoneParts(data, part)
+  return zoneParts(data, total).map((t, i) => {
+    const where = i < data.zones.zones.length ? String(i) : 'unknown'
+    return line(`ward ${where} ${part} <= ${total}`, [parts[i]!], t, 'le')
+  })
+}
+
+/** C2 <= C1 and C7 <= C1: stages of the listed items. */
+function stageLines(prefix: string, counts: Record<CountId, Cell>): Line[] {
+  const name = prefix === '' ? '' : `${prefix.trim()} `
+  return (['C2', 'C7'] as const).map((id) => line(`${name}${id} <= C1`, [[`${prefix}${id}`, counts[id]]], [`${prefix}C1`, counts.C1], 'le'))
 }
 
 /** A total that every line names by id. */
@@ -86,6 +117,7 @@ export function zoneLines(data: Showcase): Line[] {
     line('zones listed', zoneParts(data, 'listed'), ['C1', counts.C1]),
     line('zones handed_over', zoneParts(data, 'handed_over'), handed),
     line('handed over = C3 + C8', [['C3', counts.C3], ['C8', counts.C8]], handed),
+    ...wardRelations(data, 'handed_over', 'listed'),
   ]
 }
 
@@ -131,8 +163,8 @@ export function leaderboardLines(data: Showcase): Line[] {
     const partner = (pick: (r: RankRow) => Cell) => partners.map((r): Part => [`partner ${r.label}`, pick(r)])
     out.push(
       line('partner channels = b2c + b2b', [channel('b2c'), channel('b2b')], channels),
-      line('leaderboard partners handed_over', partner((r) => r.measures.handed_over), channels),
-      line('leaderboard partners rate numerators', partner((r) => r.handover_rate.numerator), channels),
+      line('leaderboard partners handed_over', partner((r) => r.measures.handed_over), channels, 'le'),
+      line('leaderboard partners rate numerators', partner((r) => r.handover_rate.numerator), channels, 'le'),
     )
   }
   return out
@@ -170,6 +202,7 @@ export function moreZoneLines(data: Showcase): Line[] {
       'flows channel recycling_point',
       channelCell(data, 'recycling_point'),
     ]),
+    ...wardRelations(data, 'recycling_point_use', 'handed_over'),
   ]
 }
 
@@ -247,8 +280,8 @@ export function chainLines(data: Showcase): Line[] {
 /** The lines that each guarded screen shows. A line can be on more than one screen. */
 export function screenLines(data: Showcase): Record<GuardedScreen, Line[]> {
   const { counts, previous_week } = data.overview
-  const overview = countLine('overview outcomes', '', counts)
-  const previous = previous_week ? [countLine('overview previous week', 'previous ', previous_week)] : []
+  const overview = [countLine('overview outcomes', '', counts), ...stageLines('', counts)]
+  const previous = previous_week ? [countLine('overview previous week', 'previous ', previous_week), ...stageLines('previous ', previous_week)] : []
 
   // S3: rows against "listed", columns against the totals row. The totals row
   // has the ids of the overview. C4 + C5 of a row is its not-captured residual.
@@ -271,13 +304,13 @@ export function screenLines(data: Showcase): Record<GuardedScreen, Line[]> {
 
   const zones = [...zoneLines(data), ...moreZoneLines(data)]
   return {
-    S2: [overview, ...zoneLines(data)],
-    S3: [overview, ...outcomes],
-    S4: [overview, ...previous, ...funnel],
+    S2: [...overview, ...zoneLines(data)],
+    S3: [...overview, ...outcomes],
+    S4: [...overview, ...previous, ...funnel],
     // S17 shows the ranked wards: the ward lines of S2 are its lines too.
     S17: [...zoneLines(data), ...leaderboardLines(data)],
     S5: flowLines(data),
-    S6: [overview],
+    S6: overview,
     S7: zones,
     S8: [...flytippingLines(data), ...zones.filter((l) => l.name === 'zones flytipping_reports')],
     S16: chainLines(data),
@@ -291,9 +324,25 @@ export function allScreenLines(data: Showcase): Line[] {
   return [...byName.values()]
 }
 
-/** The names of the lines that give away a hidden figure, from the audit of every screen together. */
+/**
+ * The names of the lines that give away a hidden figure, or whose published
+ * figures disagree, from the audit of every screen together.
+ *
+ * A ward relation line is left out for a hidden ward figure that the audit
+ * can bound (pinned or below k): that figure is a part of the line of its
+ * measure (`zones <measure>`), which is in the set, so S2 hides that column
+ * and every screen that shows the measure stops. A relation line that
+ * disagrees (`inconsistent`) is in the set: the file is wrong.
+ */
 export function unsafeLineNames(data: Showcase): Set<string> {
-  return new Set(findRecoverableCells(allScreenLines(data)))
+  const out = new Set<string>()
+  for (const f of auditLines(allScreenLines(data))) {
+    for (const name of f.lines) {
+      if (f.reason !== 'inconsistent' && f.id.startsWith('zone ') && WARD_RELATION.test(name)) continue
+      out.add(name)
+    }
+  }
+  return out
 }
 
 /** The zone columns of S2 whose figures must not be shown. */

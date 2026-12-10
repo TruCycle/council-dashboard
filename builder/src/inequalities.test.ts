@@ -20,7 +20,6 @@ import { afterAll, describe, expect, it } from 'vitest'
 import {
   auditLines,
   cell,
-  COUNT_IDS,
   EXCHANGE_CHANNELS,
   OUTCOME_COUNT_IDS,
   snapshotIndexPath,

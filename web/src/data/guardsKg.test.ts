@@ -137,6 +137,9 @@ describe('screen guard of silo KG: leaks', () => {
       d.zones.zones.forEach((z) => (z.measures.handed_over = cell.value(15)))
       d.zones.unknown_area.handed_over = cell.suppressed()
       d.overview.counts.C8 = cell.suppressed()
+      // The unknown area listed 29: its 23 handovers agree with it (contract 1.3).
+      d.zones.zones[0]!.measures.listed = cell.value(58)
+      d.zones.unknown_area.listed = cell.value(29)
     })
     expect(findingIds(data)).toContainEqual(['zone unknown handed_over', 'pinned'])
     expect(screenIsUnsafe(data, 'S7')).toBe(true)
@@ -167,7 +170,7 @@ describe('screen guard of silo KG: leaks', () => {
     const data = changed((d) => {
       d.zones.zones.forEach((z) => (z.measures.listed = cell.value(50)))
       d.zones.zones[0]!.measures.listed = cell.suppressed()
-      d.zones.unknown_area.listed = cell.zero()
+      d.zones.unknown_area.listed = cell.value(9)
     })
     expect(screenIsUnsafe(data, 'S2')).toBe(false)
     expect(screenIsUnsafe(data, 'S7')).toBe(true)
