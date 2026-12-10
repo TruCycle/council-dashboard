@@ -534,3 +534,87 @@ test('Footer support pages: no snapshot request, no form, no sideways scroll, WC
     }
   }
 })
+
+test('KQ-03 screen gaps: zone filter, S5 and S8 tiles, S7 scale and north arrow, S10 pickers, S11 table', { skip }, async () => {
+  const runAxe = async (page, id) => {
+    await page.addScriptTag({ path: axePath })
+    const results = await page.evaluate(async () =>
+      globalThis.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } }),
+    )
+    assert.equal(
+      results.violations.length,
+      0,
+      `${id} axe violations:\n${results.violations.map((v) => `- ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`).join('\n')}`,
+    )
+  }
+
+  // Gap 1 and gap 3 on S7: the zone picker by keyboard, the scale bar, the north arrow and the export link.
+  {
+    const s7 = cases.screens.find((s) => s.id === 'S7')
+    const { page, requests, failedResponses, consoleErrors, pageErrors } = await openScreen(s7)
+    const scale = (await page.locator('.leaflet-control-scale-line').innerText()).trim()
+    assert.match(scale, /^\d+ (m|km)$/, `scale bar text: ${scale}`)
+    assert.equal(await page.locator('[data-north-arrow]').count(), 1)
+    assert.equal(await page.getByRole('link', { name: 'Export the zones as CSV' }).getAttribute('href'), '/exports?content=zones')
+
+    const picker = page.getByRole('button', { name: 'Zone All zones' })
+    await picker.focus()
+    await page.keyboard.press('Enter')
+    assert.equal(await picker.getAttribute('aria-expanded'), 'true')
+    await runAxe(page, 'S7 with the zone picker open')
+    await page.keyboard.press('ArrowDown')
+    const wardName = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? '')
+    await page.keyboard.press('Enter')
+    const rows = page.getByRole('table', { name: 'Wards in a table' }).locator('tbody tr')
+    assert.equal(await rows.count(), 1)
+    assert.equal((await rows.first().locator('th').innerText()).trim(), wardName)
+    assert.equal(await page.getByRole('table', { name: 'Wards in a table' }).locator('tfoot').count(), 0)
+    assertCleanNetwork(s7, requests, failedResponses, consoleErrors, pageErrors)
+    await page.close()
+  }
+
+  // Gap 2: S5 channel tiles. Gap 4: S8 tiles, with the banner kept.
+  {
+    const { page } = await openScreen(cases.screens.find((s) => s.id === 'S5'))
+    assert.equal(await page.getByRole('region', { name: 'Exchanges by channel this week' }).getByRole('heading', { level: 2 }).count(), 4)
+    await page.close()
+  }
+  {
+    const { page } = await openScreen(cases.screens.find((s) => s.id === 'S8'))
+    const tiles = page.getByRole('region', { name: 'Fly-tipping reports in summary' })
+    assert.equal(await tiles.getByRole('heading', { level: 2 }).count(), 3)
+    assert.ok((await page.locator('main').innerText()).includes('Weekly, not live. Not for dispatch.'))
+    await page.close()
+  }
+
+  // Gap 5: S10 pickers. The zones table from the S7 link, made in the browser with no request.
+  {
+    const s10 = cases.screens.find((s) => s.id === 'S10')
+    const { page, requests } = await openScreen({ ...s10, path: '/exports?content=zones' })
+    assert.equal(await page.getByRole('button', { name: 'Table Zones' }).count(), 1)
+    const snapshot = page.getByRole('button', { name: /^Snapshot / })
+    await snapshot.click()
+    assert.equal(await page.getByRole('list', { name: 'Snapshot' }).getByRole('button').count(), 1)
+    await runAxe(page, 'S10 with the snapshot picker open')
+    await page.keyboard.press('Escape')
+    const before = requests.length
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download CSV' }).click()])
+    assert.match(download.suggestedFilename(), /_zones\.csv$/)
+    assert.equal(requests.length, before, 'S10 CSV download sent a network request')
+    await page.close()
+  }
+
+  // Gap 6: S11 summary table and group picker.
+  {
+    const { page } = await openScreen(cases.screens.find((s) => s.id === 'S11'))
+    const table = page.getByRole('table', { name: 'All definitions' })
+    const all = await table.locator('tbody tr').count()
+    assert.ok(all > 0)
+    await page.getByRole('button', { name: 'Group All groups' }).click()
+    await page.getByRole('list', { name: 'Group' }).getByRole('button', { name: 'Rates' }).click()
+    const rates = await table.locator('tbody tr').count()
+    assert.ok(rates > 0 && rates < all, `group filter rows: ${rates} of ${all}`)
+    assert.equal(await page.locator('article').count(), all)
+    await page.close()
+  }
+})

@@ -24,6 +24,16 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 21:13 (UK) — Cursor Grok Build — silo KG
+
+**Linear:** DEP-339
+**Done:** Opened CD#10 from `silo-kg/screen-gaps`. It took in `main` at `4b239a5` (merge `2ebcb27`). Gaps 1 to 6 stay: zone filter on S2, S7, S8 and S17, S5 channel tiles, S7 scale bar, north arrow and zones export link, S8 tiles, S10 pickers, S11 group picker. The footer acceptance stays, and this commit adds the KQ-03 screen-gap browser check beside it. Gap 7 and an S11 search box are not built.
+**State:** The branch's own check, before this merge, passed (1380 unit, 61 script, R-23 70 files, local e2e 6 of 6). GitHub `checks` and `e2e` on this commit are the check for CD#10. Not merged.
+**Open PRs:** CD#10 (`silo-kg/screen-gaps` → `main`). CD#9 (`silo-k0/r6-hardening` → `main`). CD#4, CD#6, CD#7 and CD#8 are merged. CD#5 is closed.
+**Blockers:** none in the built screens. Merge waits for the owner to name CD#10.
+**Next 3 actions:** 1. CI on this commit. 2. Owner names CD#10 if it should merge. 3. Leave Gap 7 and the S11 search box until the owner changes the contract or R-23.
+**Waiting on the owner:** a named merge of CD#10 and CD#9. D-25, D-39, D-41. Do not deploy `main`.
+
 ## 2026-12-10 21:01 (UK) — Cursor Grok Build — silo KH
 
 **Linear:** DEP-342 (L3), DEP-343 (L4)
@@ -62,11 +72,3 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Next 3 actions:** 1. Owner reviews the support pages, then this acceptance check. 2. Review round 6 of `aaa7e53`. 3. Owner names the merge of `silo-k0/integration` to `main`.
 **Waiting on the owner:** CD#3 by name; D-25; D-39; D-41. Do not deploy `main`.
 
-## 2026-12-10 13:55 (UK) — Cursor Grok Build — silo KD
-**Linear:** DEP-334
-**Done:** Merged `origin/silo-k0/integration` (`aaa7e53`, contract 1.4.0) into `silo-kd/support-pages`. The three static footer pages stay: `/data-issue`, `/privacy`, `/accessibility`. No snapshot load, no form, no send.
-**State:** after the merge, `npm run check` pass (1339 unit, 61 script, R-23 69 files). The six extra unit tests are the support pages.
-**Open PRs:** draft CD#5 (`silo-kd/support-pages` → `silo-k0/integration`). CD#3 is the integration → `main` draft. CD#4 is the L3/L4 governance drafts.
-**Blockers:** none for these pages.
-**Next 3 actions:** 1. KQ adds acceptance checks for the three footer routes. 2. Owner reviews CD#5 after CD#3. 3. Review round 6 of `aaa7e53`, then the owner names the merge to `main`.
-**Waiting on the owner:** CD#3 and CD#5 by name; D-25; D-39; D-41.
