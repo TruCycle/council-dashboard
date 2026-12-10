@@ -12,10 +12,15 @@
  *   revision of the week hid is refused, and nothing is written (fail
  *   closed). The build keeps those cells hidden (revision rule, build.ts);
  *   this is the last check.
+ * - Self-audit (review 6 m-1): before anything is written, `auditLines` runs
+ *   on `publishedLines` of the files (every line a reader can make from them,
+ *   the category group lines included). A finding refuses the snapshot, and
+ *   nothing is written (fail closed).
  */
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
+  auditLines,
   SNAPSHOT_FILES,
   snapshotId,
   snapshotIndexPath,
@@ -23,7 +28,7 @@ import {
   type Manifest,
   type SnapshotIndex,
 } from '@council/contracts'
-import { figureCells, type SnapshotFiles } from './build'
+import { figureCells, publishedLines, type SnapshotFiles } from './build'
 import { readIndex, readSnapshot } from './history'
 
 export interface PublishResult {
@@ -60,12 +65,22 @@ function assertKeepsHidden(earlier: SnapshotFiles, files: SnapshotFiles, revisio
   }
 }
 
+/** Throws when a reader of the files alone can find a hidden figure (or the files disagree with a line). */
+export function assertSelfAudit(files: SnapshotFiles): void {
+  const findings = auditLines(publishedLines(files), files['manifest.json'].suppression_k)
+  if (findings.length > 0) {
+    const f = findings[0]!
+    throw new Error(`Self-audit: ${findings.length} finding(s), first ${f.id} ${f.reason} (${f.lines.join(', ')}): nothing is written`)
+  }
+}
+
 const newestFirst = (a: SnapshotIndex['snapshots'][number], b: SnapshotIndex['snapshots'][number]): number =>
   a.week_start === b.week_start ? b.revision - a.revision : a.week_start < b.week_start ? 1 : -1
 
 export function publishSnapshot(outDir: string, councilId: string, files: SnapshotFiles, index?: SnapshotIndex): PublishResult {
   const manifest = files['manifest.json']
   if (manifest.council.id !== councilId) throw new RangeError('The snapshot is of another council')
+  assertSelfAudit(files)
   const current = index ?? readIndex(outDir, councilId)
   if (current.council_id !== councilId) throw new RangeError('The index is of another council')
 
