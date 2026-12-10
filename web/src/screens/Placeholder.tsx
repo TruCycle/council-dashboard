@@ -1,6 +1,18 @@
 import type { Role } from '@council/contracts'
-import { Badge, Card } from '../parts'
-import { Screen } from './Screen'
+import type { ReactNode } from 'react'
+import { Badge, Card, CouncilShell } from '../parts'
+
+/**
+ * The frame of a page that shows no data. It reads no snapshot file: a page
+ * must not fetch data that it does not show.
+ */
+function StaticPage({ title, lead, role, children }: { title: string; lead: string; role?: Role; children: ReactNode }) {
+  return (
+    <CouncilShell title={title} lead={lead} council="" role={role}>
+      {children}
+    </CouncilShell>
+  )
+}
 
 interface PlaceholderProps {
   readonly title: string
@@ -16,42 +28,36 @@ interface PlaceholderProps {
 export function Placeholder({ title, screen, staffOnly, role = 'officer' }: PlaceholderProps) {
   if (staffOnly && role !== 'staff') return <NotAvailable />
   return (
-    <Screen title={title} lead="This page is not built yet." scope={false} role={role}>
-      {() => (
-        <Card
-          tone="empty"
-          eyebrow={screen ? <Badge tone="neutral">Screen {screen}</Badge> : undefined}
-          title="This screen is built by another silo"
-          className="py-8"
-        >
-          <p className="mx-auto mt-2 max-w-xl">It shows no data yet. The other screens of the menu are not changed.</p>
-        </Card>
-      )}
-    </Screen>
+    <StaticPage title={title} lead="This page is not built yet." role={role}>
+      <Card
+        tone="empty"
+        eyebrow={screen ? <Badge tone="neutral">Screen {screen}</Badge> : undefined}
+        title="This screen is built by another silo"
+        className="py-8"
+      >
+        <p className="mx-auto mt-2 max-w-xl">It shows no data yet. The other screens of the menu are not changed.</p>
+      </Card>
+    </StaticPage>
   )
 }
 
 /** What a council officer sees at the address of a staff page. */
 export function NotAvailable() {
   return (
-    <Screen title="Not available" lead="This page is not part of the council dashboard." scope={false}>
-      {() => (
-        <Card tone="empty" title="You cannot open this page" className="py-8">
-          <p className="mx-auto mt-2 max-w-xl">Use the menu to open a screen of your council.</p>
-        </Card>
-      )}
-    </Screen>
+    <StaticPage title="Not available" lead="This page is not part of the council dashboard.">
+      <Card tone="empty" title="You cannot open this page" className="py-8">
+        <p className="mx-auto mt-2 max-w-xl">Use the menu to open a screen of your council.</p>
+      </Card>
+    </StaticPage>
   )
 }
 
 export function NotFound() {
   return (
-    <Screen title="Page not found" lead="This address is not a screen of the dashboard." scope={false}>
-      {() => (
-        <Card tone="empty" title="No screen at this address" className="py-8">
-          <p className="mx-auto mt-2 max-w-xl">Use the menu to open a screen.</p>
-        </Card>
-      )}
-    </Screen>
+    <StaticPage title="Page not found" lead="This address is not a screen of the dashboard.">
+      <Card tone="empty" title="No screen at this address" className="py-8">
+        <p className="mx-auto mt-2 max-w-xl">Use the menu to open a screen.</p>
+      </Card>
+    </StaticPage>
   )
 }

@@ -1,5 +1,5 @@
 import type { Role } from '@council/contracts'
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { classNames } from '../lib/classNames'
 import { Banner } from './Banner'
@@ -21,6 +21,11 @@ interface CouncilShellProps {
    * Silo KC will supply it from the verified token.
    */
   readonly role?: Role
+  /**
+   * A number that goes up when the screen wants the focus on its h1, for
+   * example after "Try again". 0 or no value: no focus move.
+   */
+  readonly focusRequest?: number
   readonly children: ReactNode
 }
 
@@ -59,24 +64,47 @@ function MenuLink({ entry, pathname, sub }: { entry: MenuEntry; pathname: string
  * then the blocks of the screen. From 1024 px the menu is a 248 px charcoal
  * column. Below 1024 px it is a top bar with a menu button.
  */
-export function CouncilShell({ title, lead, council, scope, synthetic = true, role = 'officer', children }: CouncilShellProps) {
+export function CouncilShell({
+  title,
+  lead,
+  council,
+  scope,
+  synthetic = true,
+  role = 'officer',
+  focusRequest = 0,
+  children,
+}: CouncilShellProps) {
   const { pathname, key } = useLocation()
   const staff = role === 'staff'
   const headingRef = useRef<HTMLHeadingElement>(null)
+  const mainRef = useRef<HTMLElement>(null)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const menuId = useId()
   const mainId = 'main'
   const menu = staff ? STAFF_MENU : COUNCIL_MENU
 
-  // Close the small-screen menu after a move to another screen.
-  useEffect(() => setOpen(false), [pathname])
+  // Close the small-screen menu after every move, also a move to the page
+  // that is open now: each move has a new location key.
+  useEffect(() => setOpen(false), [key])
   // After a move to another screen, put the focus on the h1, so that a screen
   // reader says the name of the new screen. The first page of a visit has the
   // key "default": it keeps the focus where the browser put it.
   useEffect(() => {
     if (key !== 'default') headingRef.current?.focus()
   }, [key])
+  // When the screen asks (for example after "Try again"), put the focus on
+  // the h1. The button that had the focus is gone, and the focus must not
+  // fall back to the body.
+  useEffect(() => {
+    if (focusRequest > 0) headingRef.current?.focus()
+  }, [focusRequest])
+
+  /** The skip link moves the focus to main. It does not change the address. */
+  function skipToMain(event: MouseEvent<HTMLAnchorElement>) {
+    event.preventDefault()
+    mainRef.current?.focus()
+  }
 
   function closeOnEscape(event: KeyboardEvent) {
     if (event.key !== 'Escape' || !open) return
@@ -92,6 +120,7 @@ export function CouncilShell({ title, lead, council, scope, synthetic = true, ro
     <div className="min-h-screen bg-tc-brand-haze text-sm leading-5 text-tc-brand-ink lg:flex">
       <a
         href={`#${mainId}`}
+        onClick={skipToMain}
         className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:inline-flex focus:min-h-11 focus:items-center focus:rounded-tc-md focus:bg-tc-brand-surface focus:px-4 focus:font-semibold focus:text-tc-brand-deep focus:shadow-tc-card"
       >
         Skip to main content
@@ -176,7 +205,7 @@ export function CouncilShell({ title, lead, council, scope, synthetic = true, ro
 
       <div className="flex min-w-0 flex-1 flex-col">
         <Banner synthetic={synthetic} />
-        <main id={mainId} tabIndex={-1} className="mx-auto flex w-full max-w-[1184px] flex-col gap-6 px-4 pb-10 pt-7 outline-none sm:px-8">
+        <main ref={mainRef} id={mainId} tabIndex={-1} className="mx-auto flex w-full max-w-[1184px] flex-col gap-6 px-4 pb-10 pt-7 outline-none sm:px-8">
           <div>
             <h1 ref={headingRef} tabIndex={-1} className="text-[30px] leading-9 font-semibold tracking-[-0.02em] text-tc-brand-ink outline-offset-4">
               {title}
