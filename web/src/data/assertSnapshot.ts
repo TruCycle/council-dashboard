@@ -1,7 +1,7 @@
 // The run-time guard of a snapshot. The web app trusts no file before this
 // check passes. A bad file is an error for the user ("The data did not
 // load"), never a zero and never a guess.
-import { CELL_STATES, CONTRACT_VERSION, COUNT_IDS, SNAPSHOT_FILES, SUPPRESSION_K } from '@council/contracts'
+import { CELL_STATES, CONTRACT_VERSION, COUNT_IDS, isIsoDate, SNAPSHOT_FILES, SUPPRESSION_K, UPLOAD_DATASETS } from '@council/contracts'
 import type { SnapshotFile } from '@council/contracts'
 import type { Showcase } from './showcase'
 
@@ -98,6 +98,80 @@ function cells(file: string, where: string, record: unknown, keys: readonly stri
   for (const key of keys) assertCell(file, `${where}.${key}`, (record as Json)[key], k)
 }
 
+const UPLOAD_STATUSES = ['in_quarantine', 'accepted', 'rejected', 'replaced']
+const UTC_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?Z$/
+
+function isText(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== ''
+}
+
+function isUtcTime(value: unknown): boolean {
+  return typeof value === 'string' && UTC_TIME.test(value) && !Number.isNaN(Date.parse(value))
+}
+
+function isVersion(value: unknown): boolean {
+  return isCount(value) && value >= 1
+}
+
+/**
+ * council-data.json (screen S9). Each upload has its provenance. Each council
+ * figure is a plain figure of a council upload (never a cell, never TruCycle)
+ * and names an upload of the list, at the same version. The TruCycle side is
+ * a cell (assertCell).
+ */
+function assertCouncilData(data: Json, k: number): void {
+  const file = 'council-data.json'
+  need(file, Array.isArray(data.uploads) && Array.isArray(data.comparisons), 'uploads or comparisons are missing')
+  const versions = new Map<string, Set<number>>()
+  for (const upload of data.uploads as unknown[]) {
+    need(file, isObject(upload), 'an upload is not an object')
+    const u = upload as Json
+    need(file, typeof u.upload_id === 'string' && SAFE_ID.test(u.upload_id), 'an upload has a bad id')
+    need(file, (UPLOAD_DATASETS as readonly unknown[]).includes(u.dataset), 'an upload has an unknown dataset')
+    need(file, typeof u.period_start === 'string' && isIsoDate(u.period_start), 'an upload has a bad period_start')
+    need(file, typeof u.period_end === 'string' && isIsoDate(u.period_end), 'an upload has a bad period_end')
+    for (const key of ['source_system', 'reported_to', 'uploaded_by_role']) need(file, isText(u[key]), `an upload has no ${key}`)
+    need(file, isUtcTime(u.uploaded_at), 'an upload has a bad uploaded_at')
+    need(file, isVersion(u.version), 'an upload has a bad version')
+    need(file, UPLOAD_STATUSES.includes(u.status as string), 'an upload has an unknown status')
+    need(file, isCount(u.row_count), 'an upload has a bad row_count')
+    const id = u.upload_id as string
+    versions.set(id, (versions.get(id) ?? new Set()).add(u.version as number))
+  }
+  for (const comparison of data.comparisons as unknown[]) {
+    need(file, isObject(comparison) && isText(comparison.label), 'a comparison has no label')
+    const c = comparison as Json
+    assertCell(file, 'comparison trucycle', c.trucycle, k)
+    if (c.council === null) continue
+    need(file, isObject(c.council), 'a council figure is not an object')
+    const f = c.council as Json
+    const keys = Object.keys(f).sort().join(',')
+    need(file, keys === 'label,source,unit,upload_id,value,version', 'a council figure has a key that a council figure does not have')
+    need(file, f.source === 'council_upload', 'a council figure is not from a council upload')
+    need(file, isText(f.label) && isText(f.unit), 'a council figure has no label or unit')
+    need(file, typeof f.value === 'number' && Number.isFinite(f.value) && f.value >= 0, 'a council figure is not a number of 0 or more')
+    need(file, isVersion(f.version), 'a council figure has a bad version')
+    need(
+      file,
+      typeof f.upload_id === 'string' && (versions.get(f.upload_id)?.has(f.version as number) ?? false),
+      'a council figure names an upload that is not in the list',
+    )
+  }
+}
+
+/** exports.json (screen S10): the list of earlier exports. */
+function assertExports(data: Json): void {
+  const file = 'exports.json'
+  need(file, Array.isArray(data.history), 'history is missing')
+  for (const entry of data.history as unknown[]) {
+    need(file, isObject(entry), 'an export is not an object')
+    const e = entry as Json
+    need(file, isUtcTime(e.exported_at), 'an export has a bad exported_at')
+    need(file, typeof e.snapshot_id === 'string' && SAFE_ID.test(e.snapshot_id), 'an export has a bad snapshot id')
+    need(file, isText(e.file) && isText(e.by_role), 'an export has no file or role')
+  }
+}
+
 /**
  * Checks the files of one snapshot and returns them as a showcase.
  * - Each file is an object.
@@ -111,6 +185,8 @@ function cells(file: string, where: string, record: unknown, keys: readonly stri
  *   know is an error: it is not shown as a number. A value or a partial total
  *   below k, or a value of 0, is an error (see assertCell).
  * - The parts that the screens read are there.
+ * - council-data.json and exports.json have the shape of the contract (silo
+ *   KF): see assertCouncilData and assertExports.
  */
 export function assertSnapshot(snapshotId: string, files: Record<SnapshotFile, unknown>): Showcase {
   for (const file of SNAPSHOT_FILES) need(file, isObject(files[file]), 'the file is not an object')
@@ -170,6 +246,9 @@ export function assertSnapshot(snapshotId: string, files: Record<SnapshotFile, u
     need('flytipping.json', isObject(week), 'a week is not an object')
     assertCell('flytipping.json', 'reports', (week as Json).reports, k)
   }
+
+  assertCouncilData(files['council-data.json'] as Json, k)
+  assertExports(files['exports.json'] as Json)
 
   // The checks above cover what the screens of silo KD read. Each screen
   // silo adds the checks of its own file here.
