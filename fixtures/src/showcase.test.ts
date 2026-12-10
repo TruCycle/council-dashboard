@@ -10,6 +10,7 @@ import {
   COUNT_IDS,
   EXCHANGE_CHANNELS,
   findRecoverableCells,
+  ratePercent,
   isMonday,
   MATERIAL_TYPES,
   MIN_ACCOUNTS_FOR_BOARD,
@@ -291,7 +292,7 @@ describe('showcase', () => {
     expect(rates.length).toBeGreaterThanOrEqual(3 + 12 + 4)
     for (const rate of rates) {
       const { numerator: n, denominator: d } = rate
-      if (d.state === 'value' && isExact(n)) expect(rate.percent).toBe(Math.round((amount(n) / d.value) * 100))
+      if (d.state === 'value' && isExact(n)) expect(rate.percent).toBe(ratePercent(amount(n), d.value))
       else expect(rate.percent).toBeNull()
     }
   })

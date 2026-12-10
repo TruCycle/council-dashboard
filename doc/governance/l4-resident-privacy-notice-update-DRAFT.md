@@ -1,7 +1,7 @@
 # Resident Privacy Notice Addendum — Local Reuse & Council Impact Reporting (DEP-343 — DRAFT)
 
 > **DRAFT FOR OWNER AND LEGAL REVIEW — NOT PUBLISHED.**
-> Plain-English draft explaining planned statistical reporting before Gate B. Technical baseline `main` `8c66573` (CD#3 merged; same tree as integration `aaa7e53`) uses contract `1.4.0`. Category-group metadata is still an open privacy question. This draft is not published.
+> Plain-English draft explaining planned statistical reporting before Gate B. Technical baseline `main` `8c66573` (CD#3 merged; same tree as integration `aaa7e53`) uses contract `1.4.0`. Review round 6 (PASS on `aaa7e53`) assessed the category-group metadata with the external attack suite and found no leak. This draft is still not a legal sign-off, and it is not published.
 
 ---
 

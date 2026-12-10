@@ -3,7 +3,7 @@
 > **DRAFT FOR OWNER AND LEGAL / DATA PROTECTION LEAD REVIEW — NOT LEGAL ADVICE.**
 > Prepared from the implemented `TruCycle/council-dashboard` (Contract `1.4.0`) and `TruCycle/backend-api` (`DEP-340`, `DEP-341`) codebase for `DEP-343` (Council Later L4). No real resident data or pilot council data is processed until the owner completes this DPIA, signs Data-Sharing Agreements, updates the resident Privacy Notice, and opens Gate B.
 
-- **Status:** Draft (`2026-12-10`), technical baseline `main` `8c66573` (CD#3 merged; same tree as integration `aaa7e53`). Category-group metadata is still an open privacy question. This draft is not a legal sign-off. Builds on silo KH's change inventory ([council-dashboard-dpia-changes-DRAFT.md](../dpia/council-dashboard-dpia-changes-DRAFT.md)).
+- **Status:** Draft (`2026-12-10`), technical baseline `main` `8c66573` (CD#3 merged; same tree as integration `aaa7e53`). Review round 6 (PASS on `aaa7e53`) assessed the category-group metadata with the external attack suite and found no leak. This draft is still not a legal sign-off. Builds on silo KH's change inventory ([council-dashboard-dpia-changes-DRAFT.md](../dpia/council-dashboard-dpia-changes-DRAFT.md)).
 - **System boundary:** Resident operational API (`backend-api`, private schema `reporting_in`) -> offline snapshot builder (`builder/`, Contract `1.4.0`) -> private R2 snapshot store -> Cloudflare Access MFA Worker (`worker/`, `council.trucycle.co.uk`) -> read-only SPA (`web/`).
 
 ---
@@ -17,7 +17,7 @@
 2. **Aggregation & Statistical Disclosure Control (`builder/`, Contract `1.4.0`):**
    - Primary threshold `k = 5` (`SUPPRESSION_K = 5`): raw counts from `1` to `4` are never published.
    - Complementary suppression & inequality linear programming (`auditLines`, `protectTable`, `protectList` in `contracts/src/index.ts`): audits row/column totals, cross-file totals, `"not captured"` residuals, and inequality bounds (`C2 <= C1`, `C7 <= C1`, per-ward `handed_over <= listed`, `recycling_point_use <= handed_over`, `partners <= b2c + b2b`), resolving Review Round 4 finding `BLK-1`.
-   - Weekly `flows.json` includes `category_groups` for observed category and material relationships. The builder audits the associated cross-table constraints before release. The groups include labels and relationship flags. They carry no additional count field. Round six still needs to assess what these metadata reveal alone and across weeks. D-39 remains open for a fixed mapping.
+   - Weekly `flows.json` includes `category_groups` for observed category and material relationships. The builder audits the associated cross-table constraints before release. The groups include labels and relationship flags. They carry no additional count field. Review round 6 (PASS on `aaa7e53`) assessed what these metadata reveal alone and across weeks, with the external attack suite, and found no leak. D-39 remains open for a fixed mapping.
    - `partial_total.at_least >= k` verified by `assertPublishable`; web client independently re-checks suppression lines and fails closed (`web/src/data/guards.ts`, `assertSnapshot.ts`).
    - Small councils fail closed (`D-40`): when safe suppression cannot be proved for a council-week, no snapshot is published (`"no_figure"` / omitted week).
 3. **Browser & Transport Isolation (`worker/`, `web/`, AST R-23):**

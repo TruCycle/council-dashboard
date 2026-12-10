@@ -61,6 +61,14 @@
 // - Object.assign is used only as a direct call; the global `Object` only as
 //   `Object.<name>`. `Object.defineProperty`, `Object.defineProperties` and
 //   `Reflect` (so `Reflect.set`) fail by the member and name rules above.
+//
+// Review 7 (SF-1): a link address set in parts, or through an Attr node.
+// - LINK_PARTS (`host`, `hostname`, `protocol`, `port`, `pathname`, `search`,
+//   `hash`, `username`, `password`, `href`) are not set: not by `=`, a
+//   compound or logical assignment, a destructuring target or a loop
+//   variable, and not as a key of an Object.assign copy.
+// - ATTR_MEMBERS (`attributes`, `getAttributeNode`, `getNamedItem`, ...)
+//   reach an Attr node, whose `value` sets the attribute. They are not used.
 import { posix } from 'node:path'
 import ts from 'typescript'
 
@@ -188,6 +196,30 @@ const REQUEST_ATTRIBUTES = new Set([
   'manifest',
   'dangerouslysetinnerhtml',
   'form',
+])
+/**
+ * The parts of a link address (review 7 SF-1). Setting one on a link
+ * (`a.host = …`, `Object.assign(a, { search })`) changes where it goes, like
+ * `href`. No code sets one, directly or through a copy.
+ */
+const LINK_PARTS = new Set(['host', 'hostname', 'protocol', 'port', 'pathname', 'search', 'hash', 'username', 'password', 'href'])
+/**
+ * Members that reach an Attr node (review 7 SF-1). Writing the `value`,
+ * `nodeValue` or `textContent` of an Attr sets the attribute, so no code
+ * reaches one: as a member, as `['name']` or by destructuring.
+ */
+const ATTR_MEMBERS = new Set([
+  'attributes',
+  'getAttributeNode',
+  'getAttributeNodeNS',
+  'getNamedItem',
+  'getNamedItemNS',
+  'setNamedItem',
+  'setNamedItemNS',
+  'removeNamedItem',
+  'removeNamedItemNS',
+  'removeAttributeNode',
+  'ownerElement',
 ])
 /** Elements that are form controls. */
 const FORM_TAGS = new Set(['form', 'input', 'textarea', 'select', 'option', 'optgroup', 'datalist', 'fieldset', 'output', 'keygen'])
@@ -624,12 +656,20 @@ function isAssigned(node) {
     return true
   }
   if ((ts.isPrefixUnaryExpression(p) || ts.isPostfixUnaryExpression(p)) && [ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken].includes(p.operator)) return true
-  if (ts.isShorthandPropertyAssignment(p) || ts.isArrayLiteralExpression(p) || ts.isSpreadElement(p)) {
-    // A destructuring target: `({ a: x.href } = v)`.
-    for (let q = p; q; q = q.parent) {
-      if (ts.isBinaryExpression(q) && q.operatorToken.kind === ts.SyntaxKind.EqualsToken) return true
-      if (ts.isStatement(q)) break
+  // The variable of a loop: `for (a.host of hosts)` sets it each turn (review 7).
+  if ((ts.isForOfStatement(p) || ts.isForInStatement(p)) && p.initializer === o) return true
+  if (ts.isShorthandPropertyAssignment(p) || ts.isArrayLiteralExpression(p) || ts.isSpreadElement(p) || ts.isSpreadAssignment(p) || (ts.isPropertyAssignment(p) && p.initializer === o)) {
+    // A destructuring target: `({ a: x.href } = v)`, `[x.href] = v`, also as
+    // the variable of a loop (review 7). Climb the pattern to its root.
+    let q = p
+    let child = o
+    while (q && (ts.isObjectLiteralExpression(q) || ts.isArrayLiteralExpression(q) || ts.isPropertyAssignment(q) || ts.isShorthandPropertyAssignment(q) || ts.isSpreadElement(q) || ts.isSpreadAssignment(q) || ts.isParenthesizedExpression(q))) {
+      if (ts.isPropertyAssignment(q) && q.initializer !== child) return false
+      child = q
+      q = q.parent
     }
+    if (q && ts.isBinaryExpression(q) && q.operatorToken.kind === ts.SyntaxKind.EqualsToken && q.left === child) return true
+    if (q && (ts.isForOfStatement(q) || ts.isForInStatement(q)) && q.initializer === child) return true
   }
   return false
 }
@@ -703,7 +743,7 @@ function isObjectAssign(node, ctx) {
 /** A key that an object copy (`Object.assign`) may not set: the same names as the property, attribute and setAttribute rules. */
 function isCopyKeyBlocked(key) {
   const lower = key.toLowerCase()
-  return REQUEST_PROPERTIES.has(key) || REQUEST_NAMES.has(key) || REQUEST_ATTRIBUTES.has(lower) || lower === 'type' || lower.startsWith('on')
+  return REQUEST_PROPERTIES.has(key) || REQUEST_NAMES.has(key) || REQUEST_ATTRIBUTES.has(lower) || LINK_PARTS.has(key) || lower === 'type' || lower.startsWith('on')
 }
 
 /** The problems of the init object of a GET in the data module. */
@@ -900,6 +940,7 @@ export function findParsedProblems(file, text, project) {
       const key = node.propertyName ?? node.name
       const k = ts.isIdentifier(key) || ts.isStringLiteral(key) ? key.text : undefined
       if (k !== undefined && ELEMENT_FACTORIES.has(k)) add(node, `element factory imported: ${k}`)
+      if (k !== undefined && ATTR_MEMBERS.has(k) && !testHelper) add(node, `attribute node used: ${k}`)
       // `const { assign } = Object` (review 6 SF-1).
       const decl = node.parent?.parent
       const from = decl && ts.isVariableDeclaration(decl) && decl.initializer ? strip(decl.initializer) : undefined
@@ -989,6 +1030,9 @@ export function findParsedProblems(file, text, project) {
       if (name !== undefined && REQUEST_NAMES.has(name)) add(node, `request API or hidden code: ${name}`)
       if (name === 'fetch' && !path2) add(node, 'network call (fetch) as a property')
       if (name !== undefined && REQUEST_PROPERTIES.has(name) && isAssigned(node)) add(node, `request property set: ${name}`)
+      // Review 7 SF-1: a part of a link address. `href` has its own rule below.
+      if (name !== undefined && name !== 'href' && LINK_PARTS.has(name) && !path2 && isAssigned(node)) add(node, `link address part set: ${name}`)
+      if (name !== undefined && ATTR_MEMBERS.has(name)) add(node, `attribute node used: ${name}`)
       if (name === 'href' && isAssigned(node)) {
         // Only a blob address made in the page (S10 Exports).
         const assign = outer(node).parent

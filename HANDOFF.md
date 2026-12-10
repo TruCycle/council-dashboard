@@ -24,6 +24,16 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 23:19 (UK) — Claude Code builder — silo K0
+
+**Linear:** DEP-331
+**Done:** Review round 7 fixes on `silo-k0/r7-fixes` (from `main` `72fd9de`). BLK-1: `ratePercent(n, d)` in `contracts/src/rate.ts` (exact, round half up); the builder `rate()`, `assertRate`, the leaderboard rank-row check, the showcase rate and `sharePercent` use it (`d76cbec`). Contract stays 1.4.0. Showcase output did not change. SF-1 and m-4: R-23 refuses link address parts and Attr nodes (`c9ead2a`). m-1 and m-2: data-issue text, S17 zone choices (`88e345e`). m-3: self-audit test that only a group line catches (`1a43747`). m-5: governance drafts (`9fa2b9a`).
+**State:** `npm run check` pass (1434 unit, 72 script, palette 68 files, R-23 71 files, build). `check:dist`, `build:deploy` + `check:deploy`, `audit:prod` (0), `test:isolation` (187), `build` + `test:e2e` (7 of 7) pass. Mutants R01, M2 and 6 new R-23 mutants are killed.
+**Open PRs:** none from this branch. The owner or integration opens the PR.
+**Blockers:** none in the code. An independent review of this branch is needed.
+**Next 3 actions:** 1. Fresh reviewer checks this branch head. 2. Owner decides on a PR to `main`. 3. Do not deploy `main` before BLK-1 is merged.
+**Waiting on the owner:** a PR and a named merge. D-25, D-39, D-41, and sign-off of the L3/L4 drafts.
+
 ## 2026-12-10 21:31 (UK) — Cursor Grok Build — silo KG
 
 **Linear:** DEP-339

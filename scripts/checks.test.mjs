@@ -887,3 +887,126 @@ test('r23 (Review 6 SF-1): the allowed copy shapes pass', () => {
   // An object spread that makes a new object (S02, S09 of the web app).
   assert.deepEqual(parsedReasons(SCR, "export const f = (p: { a: number }) => ({ ...p, share: 1 })\n"), [])
 })
+
+// --- Review round 7, SF-1: link address parts and Attr nodes -----------------
+
+/** A screen with `el`, a ref to a same-origin link, and one statement `body` that runs in an effect. */
+function linkScreen(body) {
+  return `import { useEffect, useRef } from 'react'\nexport function ZzLink({ id }: { id: string }) {\n  const ref = useRef<HTMLAnchorElement>(null)\n  useEffect(() => {\n    const el = ref.current\n    if (!el) return\n    ${body}\n  }, [id])\n  return (<a ref={ref} href="/overview">Overview</a>)\n}\n`
+}
+
+/** The same link, with `body` in its onClick handler. */
+function clickScreen(body) {
+  return `export function ZzClick({ id }: { id: string }) {\n  return (<a href="/overview" onClick={(e) => { const el = e.currentTarget; ${body} }}>Overview</a>)\n}\n`
+}
+
+const URL_PARTS = ['host', 'hostname', 'protocol', 'port', 'pathname', 'search', 'hash', 'username', 'password']
+
+test('r23 (Review 7 SF-1): a direct write of a link address part fails', () => {
+  for (const key of URL_PARTS) {
+    for (const body of [`el.${key} = 'x' + id`, `el['${key}'] = id`, `el.${key} += id`]) {
+      const reasons = parsedReasons('web/src/screens/ZzLink.tsx', linkScreen(body))
+      assert.ok(reasons.includes(`link address part set: ${key}`), `${body} -> ${reasons.join(' | ')}`)
+    }
+  }
+})
+
+test('r23 (Review 7 SF-1): a link address part copied with Object.assign fails, in an effect and in onClick', () => {
+  for (const key of [...URL_PARTS, 'href']) {
+    for (const text of [
+      linkScreen(`Object.assign(el, { ${key}: id })`),
+      linkScreen(`Object.assign(el, { '${key}': id })`),
+      clickScreen(`Object.assign(el, { ${key}: id })`),
+    ]) {
+      const reasons = parsedReasons('web/src/screens/ZzLink.tsx', text)
+      assert.ok(reasons.includes(`property set by a copy: ${key}`), `${key} -> ${reasons.join(' | ')}`)
+    }
+  }
+  // The reviewer's run-time proof: a click then goes to another host.
+  const proof = clickScreen("Object.assign(el, { host: 'evil.example', search: '?d=ward-7-count' })")
+  const reasons = parsedReasons('web/src/screens/ZzClick.tsx', proof)
+  assert.ok(reasons.includes('property set by a copy: host') && reasons.includes('property set by a copy: search'), reasons.join(' | '))
+})
+
+test('r23 (Review 7 m-4): a location key copied with Object.assign fails', () => {
+  for (const text of [
+    'export const f = (x: object, v: string) => Object.assign(x, { location: v })\n',
+    "export const f = (x: object, v: string) => Object.assign(x, { 'location': v })\n",
+    'export const f = (x: object, location: string) => Object.assign(x, { location })\n',
+  ]) {
+    assert.ok(parsedReasons(SCR, text).includes('property set by a copy: location'), `${text} -> ${parsedReasons(SCR, text).join(' | ')}`)
+  }
+})
+
+test('r23 (Review 7 SF-1): an Attr node of an element fails, however it is reached or written', () => {
+  const cases = [
+    ['el.getAttributeNode(\'href\')!.value = `/items/${id}`', 'attribute node used: getAttributeNode'],
+    ["el.getAttributeNode('href')!.nodeValue = id", 'attribute node used: getAttributeNode'],
+    ["el.getAttributeNode('href')!.textContent = id", 'attribute node used: getAttributeNode'],
+    ["Object.assign(el.attributes.getNamedItem('href')!, { value: id })", 'attribute node used: attributes'],
+    ["el.attributes.getNamedItem('href')!.value = id", 'attribute node used: attributes'],
+    ["el.attributes['href' as unknown as number]!.value = id", 'attribute node used: attributes'],
+    ['el.attributes.item(0)!.value = id', 'attribute node used: attributes'],
+    ['el.attributes[0]!.nodeValue = id', 'attribute node used: attributes'],
+    // Own ideas (review 7): other routes to the same node.
+    ["el.getAttributeNodeNS(null, 'href')!.value = id", 'attribute node used: getAttributeNodeNS'],
+    ["const { attributes } = el; attributes.getNamedItem('href')!.value = id", 'attribute node used: attributes'],
+    ['for (const a of Array.from(el.attributes)) a.value = id', 'attribute node used: attributes'],
+    ["const n = el['attributes']; n[0]!.value = id", 'attribute node used: attributes'],
+    ["const map = el.attributes; Object.assign(map.getNamedItem('href')!, { nodeValue: id })", 'attribute node used: attributes'],
+  ]
+  for (const [body, reason] of cases) {
+    const reasons = parsedReasons('web/src/screens/ZzLink.tsx', linkScreen(body))
+    assert.ok(reasons.includes(reason), `${body}\n  want: ${reason}\n  got: ${reasons.join(' | ')}`)
+  }
+  // A value copied onto an Attr: the value key of a copy onto a node of `attributes` fails twice.
+  const copy = parsedReasons('web/src/screens/ZzLink.tsx', linkScreen("Object.assign(el.attributes[0]!, { value: id })"))
+  assert.ok(copy.includes('attribute node used: attributes'), copy.join(' | '))
+})
+
+test('r23 (Review 7 SF-1): own bypass ideas around link address parts fail', () => {
+  const cases = [
+    // A for-of or for-in loop variable that is a member: each turn sets it.
+    ["for (el.host of ['evil.example']) break", 'link address part set: host'],
+    ["for (el.search in { '?d=1': 1 }) break", 'link address part set: search'],
+    ['for (el.href of [id]) break', 'link address set in code'],
+    // A destructuring target.
+    ["({ a: el.hostname } = { a: 'evil.example' })", 'link address part set: hostname'],
+    ["[el.pathname] = ['/items/' + id]", 'link address part set: pathname'],
+    // A logical assignment.
+    ["el.port ||= '8080'", 'link address part set: port'],
+    // A copy with a shorthand key.
+    ['const username = id; Object.assign(el, { username })', 'property set by a copy: username'],
+    // A nested copy inside a merge into a new object, then copied onto the element.
+    ["Object.assign(el, Object.assign({}, { protocol: 'javascript:' }))", 'property set by a copy: protocol'],
+  ]
+  for (const [body, reason] of cases) {
+    const reasons = parsedReasons('web/src/screens/ZzLink.tsx', linkScreen(body))
+    assert.ok(reasons.includes(reason), `${body}\n  want: ${reason}\n  got: ${reasons.join(' | ')}`)
+  }
+})
+
+test('r23 (Review 7 SF-1): the reproducers fail in a web folder too', () => {
+  const web = webTree({
+    'src/screens/ZzLink.tsx': linkScreen("el.host = 'evil.example'"),
+    'src/screens/ZzClick.tsx': clickScreen("Object.assign(el.attributes.getNamedItem('href')!, { value: '/items/' + id })"),
+  })
+  try {
+    const { problems } = checkDirs([web])
+    assert.ok(problems.some((p) => p.includes('ZzLink.tsx') && p.includes('link address part set: host')), problems.join(' | '))
+    assert.ok(problems.some((p) => p.includes('ZzClick.tsx') && p.includes('attribute node used: attributes')), problems.join(' | '))
+  } finally {
+    rmSync(dirname(web), { recursive: true, force: true })
+  }
+})
+
+test('r23 (Review 7 SF-1): reads of link address parts and plain values pass', () => {
+  for (const body of [
+    'void el.host',
+    'const where = el.pathname + el.search + el.hash; void where',
+    "el.title = 'Overview'",
+    "const o = { value: id, hash: '#top' }; void o",
+  ]) {
+    assert.deepEqual(parsedReasons('web/src/screens/ZzLink.tsx', linkScreen(body)), [], body)
+  }
+})

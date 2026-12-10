@@ -63,8 +63,9 @@ export function DataIssuePage() {
             network. Nothing you type on other screens is kept here.
           </p>
           <p className={CAPTION}>
-            A suppressed figure (shown as a dash) is a privacy rule, not a data fault. Ask about those only if
-            the same figure appears as a number on another screen of the same week.
+            A suppressed figure (shown as the word “Suppressed”) is a privacy rule, not a data fault. Ask about
+            those only if the same figure appears as a number on another screen of the same week. A dash means
+            that no figure was supplied.
           </p>
         </SupportCard>
       </div>
