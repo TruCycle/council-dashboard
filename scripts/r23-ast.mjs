@@ -51,6 +51,16 @@
 // - Folding reads `const` arrays (`parts.join('')`) and, when the whole web
 //   folder is checked, exported constants of other modules (collectConstants).
 // - A `to` route built at run time starts with `/` (not `//`) or `#`.
+//
+// Review 6 (SF-1): a property set through an object copy.
+// - `Object.assign(el, { ping: u })` sets `el.ping`. Each source of
+//   Object.assign is an object literal of fixed keys (no spread, no computed
+//   key, no getter), and no key is a request property, a request attribute,
+//   an HTML sink, `type` or an `on…` handler. Only a merge into a new object
+//   literal (`Object.assign({}, a, b)`) may copy from a name.
+// - Object.assign is used only as a direct call; the global `Object` only as
+//   `Object.<name>`. `Object.defineProperty`, `Object.defineProperties` and
+//   `Reflect` (so `Reflect.set`) fail by the member and name rules above.
 import { posix } from 'node:path'
 import ts from 'typescript'
 
@@ -682,6 +692,20 @@ function keyName(prop) {
   return undefined
 }
 
+/** `Object.assign` or `Object['assign']`, with the global `Object`. */
+function isObjectAssign(node, ctx) {
+  const n = strip(node)
+  if (!isMember(n) || memberName(n, ctx) !== 'assign') return false
+  const obj = strip(n.expression)
+  return ts.isIdentifier(obj) && obj.text === 'Object' && !ctx.declared.has('Object')
+}
+
+/** A key that an object copy (`Object.assign`) may not set: the same names as the property, attribute and setAttribute rules. */
+function isCopyKeyBlocked(key) {
+  const lower = key.toLowerCase()
+  return REQUEST_PROPERTIES.has(key) || REQUEST_NAMES.has(key) || REQUEST_ATTRIBUTES.has(lower) || lower === 'type' || lower.startsWith('on')
+}
+
 /** The problems of the init object of a GET in the data module. */
 function getInitProblems(init) {
   const n = strip(init)
@@ -876,6 +900,10 @@ export function findParsedProblems(file, text, project) {
       const key = node.propertyName ?? node.name
       const k = ts.isIdentifier(key) || ts.isStringLiteral(key) ? key.text : undefined
       if (k !== undefined && ELEMENT_FACTORIES.has(k)) add(node, `element factory imported: ${k}`)
+      // `const { assign } = Object` (review 6 SF-1).
+      const decl = node.parent?.parent
+      const from = decl && ts.isVariableDeclaration(decl) && decl.initializer ? strip(decl.initializer) : undefined
+      if (k === 'assign' && from && ts.isIdentifier(from) && from.text === 'Object' && !ctx.declared.has('Object')) add(node, 'Object.assign used other than as a direct call')
     }
 
     // --- Shapes that hide a name or a call (review 5) ------------------------
@@ -932,6 +960,13 @@ export function findParsedProblems(file, text, project) {
           if (url && !isDataAddress(url, ctx)) add(url, 'fetch address that is not a fixed data/ path')
           if (init) for (const reason of getInitProblems(init)) add(init, reason)
         }
+      } else if (name === 'Object' && !ctx.declared.has('Object')) {
+        // Only `Object.<name>`: an alias of Object hides Object.assign (review 6 SF-1).
+        const o = outer(node)
+        const p = o.parent
+        const asObject = p && isMember(p) && p.expression === o
+        const instanceOfRight = p && ts.isBinaryExpression(p) && p.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword && p.right === o
+        if (!asObject && !instanceOfRight) add(node, 'global Object used as a value')
       } else if (name === 'open' && !ctx.declared.has('open')) {
         add(node, 'global open()')
       } else if (name === 'UploadForm' && path !== UPLOAD_FORM) {
@@ -980,6 +1015,10 @@ export function findParsedProblems(file, text, project) {
         const p = o.parent
         if (!(p && ts.isCallExpression(p) && p.expression === o)) add(node, `element factory used other than as a direct call: ${name}`)
       }
+      if (isObjectAssign(node, ctx)) {
+        const p = o.parent
+        if (!(p && ts.isCallExpression(p) && p.expression === o)) add(node, 'Object.assign used other than as a direct call')
+      }
       if (name === 'open') {
         const p = o.parent
         if (p && ts.isCallExpression(p) && p.expression === o) add(node, 'open() call')
@@ -1004,6 +1043,32 @@ export function findParsedProblems(file, text, project) {
         const arg = node.arguments[name === 'setAttributeNS' ? 1 : 0]
         const attr = arg && (ts.isStringLiteral(strip(arg)) || ts.isNoSubstitutionTemplateLiteral(strip(arg))) ? strip(arg).text.toLowerCase() : undefined
         if (!attr || REQUEST_ATTRIBUTES.has(attr) || attr === 'type' || attr.startsWith('on')) add(node, `attribute set in code: ${attr ?? '(not a fixed name)'}`)
+      }
+      if (isObjectAssign(callee, ctx) && !testHelper) {
+        // Review 6 SF-1: `Object.assign(el, { ping: u })` sets `el.ping`. Each
+        // source is an object literal of fixed keys, and no key is a request
+        // property, a request attribute, an HTML sink, `type` or a handler.
+        // Only a merge into a new object literal (`Object.assign({}, a, b)`)
+        // may copy from a name: it changes no element.
+        const [target, ...sources] = node.arguments
+        const fresh = !!target && !ts.isSpreadElement(target) && ts.isObjectLiteralExpression(strip(target))
+        if (!target || ts.isSpreadElement(target)) add(node, 'property copy from an object that is not a literal')
+        for (const s of sources) {
+          const src = ts.isSpreadElement(s) ? undefined : strip(s)
+          if (!src || !ts.isObjectLiteralExpression(src)) {
+            if (!fresh) add(s, 'property copy from an object that is not a literal')
+            continue
+          }
+          for (const prop of src.properties) {
+            if (ts.isSpreadAssignment(prop)) {
+              add(prop, 'property copy with a spread')
+              continue
+            }
+            const key = ts.isGetAccessorDeclaration(prop) || ts.isSetAccessorDeclaration(prop) ? undefined : keyName(prop)
+            if (key === undefined) add(prop, 'property copy with a key that is not a literal')
+            else if (isCopyKeyBlocked(key)) add(prop, `property set by a copy: ${key}`)
+          }
+        }
       }
       if ((name === 'assign' || name === 'replace' || name === 'reload') && isMember(callee)) {
         const target = strip(callee.expression)
