@@ -146,7 +146,7 @@ export function isDataModule(file) {
 
 /** The line without a line comment (`//` that is not part of an address). */
 function code(line) {
-  return line.replace(/(^|[^:'"`\\])\/\/.*$/, '$1').replace(/\/\*.*?\*\//g, '')
+  return line.replace(/\r$/, '').replace(/(^|[^:'"`\\])\/\/.*$/, '$1').replace(/\/\*.*?\*\//g, '')
 }
 
 const NAMED_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', shy: '' }
@@ -351,7 +351,7 @@ export const WEB_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.m
  * with `<file>:<line>` or `<file>`.
  */
 export function findFileProblems(file, text) {
-  const lines = text.split('\n')
+  const lines = text.split(/\r?\n/)
   const problems = []
   problems.push(...findUploadModuleProblems(file, lines))
   problems.push(...findDataCallProblems(file, lines))

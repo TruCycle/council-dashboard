@@ -3,8 +3,9 @@ import { test } from 'node:test'
 import { findBundleProblems, namesOfOtherCouncils } from './check-bundle.mjs'
 import { findDeployProblems } from './check-deploy.mjs'
 import { checkCss, findBadColours, findSourceProblems } from './check-palette.mjs'
-import { LABEL_WORD_ALLOWED, checkDirs, findDataCallProblems, findDataFileProblems, findFileProblems, findR23Problems, findUploadModuleProblems } from './check-r23.mjs'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { LABEL_WORD_ALLOWED, WEB_EXTENSIONS, checkDirs, findDataCallProblems, findDataFileProblems, findFileProblems, findR23Problems, findUploadModuleProblems, isTestFile } from './check-r23.mjs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { listWebSources, readLines } from './lib.mjs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -554,4 +555,47 @@ test('r23 (SF-2): the allowed patterns of the web app pass', () => {
 test('r23 (SF-2): the web app of this repo passes the whole check', () => {
   const web = fileURLToPath(new URL('../web', import.meta.url))
   assert.deepEqual(checkDirs([web]).problems, [])
+})
+
+test('r23 (Review 4): CRLF line endings strip comments cleanly', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'crlf-'))
+  const file = join(dir, 'sample.ts')
+  try {
+    writeFileSync(file, "// method: 'POST'\r\n// <input type=\"file\" />\r\nconst ok = 1\r\n")
+    assert.deepEqual(readLines(file), ["// method: 'POST'", '// <input type="file" />', 'const ok = 1', ''])
+    assert.deepEqual(findR23Problems(DATA, "// method: 'POST'\r"), [])
+    assert.deepEqual(findR23Problems(SCREEN, '// <input type="file" />\r'), [])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('r23 (SF-2): CRLF files and Windows paths give the same result as LF and POSIX', () => {
+  const crlf = (t) => t.replaceAll('\n', '\r\n')
+  const win = (f) => `C:\\repo\\${f.replaceAll('/', '\\')}`
+  // Allowed code stays allowed: CRLF comments, CRLF code, a Windows path.
+  const upload = "// - No other method, path or header.\n// input (`<input type=\"file\" ... />` on one line).\nexport const ok = 1\n"
+  for (const file of ['web/src/data/upload.ts', win('web/src/data/upload.ts'), win(S11)]) {
+    assert.deepEqual(fileProblems(file, crlf(upload)), [], `${file} CRLF`)
+  }
+  const gated = "import { UPLOADS_ENABLED } from '../flags'\nimport { UploadForm } from '../parts/UploadForm'\nexport const A = () => <div>{UPLOADS_ENABLED ? <UploadForm /> : null}</div>\n"
+  assert.deepEqual(fileProblems(win(S09), crlf(gated)), [])
+  // A bypass still fails, on the same line, with CRLF and a Windows path.
+  for (const [file, text] of SF2_BYPASSES) {
+    const lf = fileProblems(file, text).map((p) => p.replace(/^[^:]+:/, ''))
+    const other = fileProblems(win(file), crlf(text)).map((p) => p.replace(/^.*?\.(?:tsx?|mjs):/, ''))
+    assert.notDeepEqual(other, [], `${win(file)} CRLF: ${text}`)
+    assert.deepEqual(other.map((p) => p.split(' ')[0]).sort(), lf.map((p) => p.split(' ')[0]).sort(), `lines of ${file}: ${text}`)
+  }
+})
+
+test('r23 (SF-2): each web file of this repo passes as a CRLF file with a Windows path', () => {
+  const web = fileURLToPath(new URL('../web', import.meta.url))
+  const { files } = listWebSources(web, WEB_EXTENSIONS)
+  for (const file of files) {
+    if (isTestFile(file) || /(^|[\\/])(tailwind|postcss)\.config\./.test(file)) continue
+    const rel = file.slice(file.replaceAll('\\', '/').lastIndexOf('web/'))
+    const text = readFileSync(file, 'utf8').replace(/\r?\n/g, '\r\n')
+    assert.deepEqual(findFileProblems(`C:\\repo\\${rel.replaceAll('/', '\\')}`, text), [], rel)
+  }
 })
