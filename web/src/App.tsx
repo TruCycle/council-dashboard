@@ -5,13 +5,17 @@ import { S01SignIn } from './screens/S01SignIn'
 import { S02Overview } from './screens/S02Overview'
 import { S03Outcomes } from './screens/S03Outcomes'
 import { S04Funnel } from './screens/S04Funnel'
+import { S09CouncilData } from './screens/S09CouncilData'
+import { S10Exports } from './screens/S10Exports'
 import { S18States } from './screens/S18States'
 
-/** The screens of silo KD. Every other menu entry gets a placeholder. */
+/** The built screens (silos KD and KF). Every other menu entry gets a placeholder. */
 const BUILT: Record<string, () => React.JSX.Element> = {
   '/': S02Overview,
   '/outcomes': S03Outcomes,
   '/outcomes/funnel': S04Funnel,
+  '/council-data': S09CouncilData,
+  '/exports': S10Exports,
   '/states': S18States,
 }
 
