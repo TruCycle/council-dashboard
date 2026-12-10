@@ -25,6 +25,7 @@
 import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
 import { listWebSources } from './lib.mjs'
+import { findParsedProblems } from './r23-ast.mjs'
 
 const NETWORK = [
   // Any use of fetch, also an alias (`const load = fetch`, `window.fetch`).
@@ -53,10 +54,10 @@ const OUTSIDE = /(?:https?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}/i
 const NAMESPACE = /https?:\/\/www\.w3\.org\//i
 const RESIDENT_API = /trucycle\.co\.uk/i
 const ITEM_ACTION =
-  /\b(list|claim|collect|reserve|request|edit|remove|delete|withdraw|book)\s+(an?\s+|this\s+|the\s+|your\s+|a\s+new\s+)?(items?|listing)\b/i
+  /\b(list|relist|re-list|unlist|delist|claim|collect|reserve|request|edit|amend|change|update|remove|delete|withdraw|book|hide|unhide|archive|cancel|approve|reject|publish|unpublish|hand\s+over|give\s+away|transfer|assign|block|flag|restore|reopen|close|mark)\s+(an?\s+|this\s+|that\s+|the\s+|your\s+|their\s+|a\s+new\s+)?(items?|listings?|offers?|posts?)\b/i
 /** A word that names an item action on its own, as a button or link label. */
 const ACTION_WORD =
-  /\b(claim|collect|reserve|book|mark\s+as\s+(collected|handed\s+over|picked\s+up|reserved))\b(?!\w)/i
+  /\b(claim|collect|reserve|book|relist|unlist|unpublish|hand\s+over|give\s+away|mark\s+(?:as\s+)?(collected|handed\s+over|picked\s+up|reserved|given|gone|taken|done|complete|available|unavailable))\b(?!\w)/i
 /**
  * More action words. They are also names in code (`map.delete`, `Request`),
  * so they are checked only in text: string literals and JSX text.
@@ -357,6 +358,8 @@ export function findFileProblems(file, text) {
   lines.forEach((line, i) => {
     for (const reason of findR23Problems(file, line)) problems.push(`${file}:${i + 1} ${reason}`)
   })
+  // The parsed rules (scripts/r23-ast.mjs): script files under web/src only.
+  for (const { line, reason } of findParsedProblems(file, text)) problems.push(`${file}:${line} ${reason}`)
   return problems
 }
 
