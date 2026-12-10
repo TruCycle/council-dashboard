@@ -13,7 +13,7 @@
  * This file uses no network, no file system and no Node or DOM API other than
  * TextDecoder, so both runtimes can use it.
  */
-import { UPLOAD_MAX_BYTES, UPLOAD_TEMPLATES, isFormulaCell, type UploadDataset } from './index'
+import { FORMULA_PREFIXES, UPLOAD_MAX_BYTES, UPLOAD_TEMPLATES, type UploadDataset } from './index'
 
 /** The largest number of data rows (the header row is not counted). */
 export const UPLOAD_MAX_ROWS = 5000
@@ -59,6 +59,12 @@ export interface UploadInput {
   /** The Content-Type of the request, or the type that the browser will send. */
   contentType: string | null
   bytes: Uint8Array
+  /**
+   * The ward codes of the council (the published boundary). When given, a
+   * `zone_code` cell must be one of them. Without it, a zone code must only be
+   * a safe id. The Worker gives it; the browser does not know the list.
+   */
+  knownZoneCodes?: readonly string[]
 }
 
 /** `text/csv`, with no charset or a UTF-8 charset. The same rule as the Worker. */
@@ -74,6 +80,41 @@ export function isCsvContentType(value: string | null): boolean {
   }
   return true
 }
+
+/**
+ * Signs that a spreadsheet may read as the start of a formula, besides the
+ * ASCII FORMULA_PREFIXES of the contract: the full-width forms (＝ ＋ － ＠),
+ * the small forms (﹦ ﹢ ﹣ ﹫) and the minus sign (−). Some spreadsheet
+ * programs and input methods turn these into = + - @.
+ */
+export const FORMULA_LOOKALIKE_PREFIXES = ['\uFF1D', '\uFF0B', '\uFF0D', '\uFF20', '\uFE66', '\uFE62', '\uFE63', '\uFE6B', '\u2212'] as const
+
+// Made at the first call: index.ts and this file import each other, so
+// FORMULA_PREFIXES is not set yet when this file is first run.
+let formulaSigns: ReadonlySet<string> | null = null
+
+/**
+ * True when a spreadsheet could run the text as a formula. This is the
+ * stricter check of the contract (isFormulaCell finds only the ASCII signs
+ * and a tab or CR as the very first character):
+ * - a tab, CR or LF in the leading white space, and
+ * - a formula sign (ASCII, full-width or small form) as the first character
+ *   after the leading white space (any Unicode space, also U+3000).
+ */
+export function isSpreadsheetFormulaCell(text: string): boolean {
+  const lead = /^\s*/.exec(text)?.[0] ?? ''
+  if (/[\t\r\n]/.test(lead)) return true
+  formulaSigns ??= new Set<string>([...FORMULA_PREFIXES, ...FORMULA_LOOKALIKE_PREFIXES])
+  return formulaSigns.has(text.charAt(lead.length))
+}
+
+/** C0 controls, DEL and C1 controls. No cell may hold one (also no tab or line break). */
+// eslint-disable-next-line no-control-regex -- the rule is to find control characters
+const CONTROL_CHARACTER = /[\u0000-\u001F\u007F-\u009F]/
+/** Unicode direction controls: embeddings, overrides, isolates and marks (LRM, RLM, ALM). */
+const BIDI_CONTROL = /[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C]/
+/** A zone code has the form of a contract safe id (SAFE_ID in index.ts). */
+const ZONE_CODE = /^[a-z0-9][a-z0-9-]{0,62}$/
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 const COUNT = /^\d+$/
@@ -169,7 +210,12 @@ function plural(n: number, word: string): string {
 }
 
 /** The errors of one data row. `row` is its row number in the file. */
-function rowErrors(template: readonly string[], cells: readonly string[], row: number): UploadRowError[] {
+function rowErrors(
+  template: readonly string[],
+  cells: readonly string[],
+  row: number,
+  knownZones: ReadonlySet<string> | null,
+): UploadRowError[] {
   if (cells.length !== template.length) {
     return [{ row, message: `Row ${row}: the row has ${plural(cells.length, 'cell')}. The template has ${template.length}.` }]
   }
@@ -177,8 +223,16 @@ function rowErrors(template: readonly string[], cells: readonly string[], row: n
   const at = (column: string, message: string) => errors.push({ row, message: `Row ${row}, column ${column}: ${message}` })
   template.forEach((column, i) => {
     const text = cells[i] ?? ''
-    if (isFormulaCell(text)) {
+    if (isSpreadsheetFormulaCell(text)) {
       at(column, 'the cell starts like a spreadsheet formula (=, +, - or @). Type the value only.')
+      return
+    }
+    if (CONTROL_CHARACTER.test(text)) {
+      at(column, 'the cell holds a control character (for example a tab or a line break). Type the value only.')
+      return
+    }
+    if (BIDI_CONTROL.test(text)) {
+      at(column, 'the cell holds a hidden text direction mark. Type the value only.')
       return
     }
     const kind = UPLOAD_COLUMN_KINDS[column] ?? 'text'
@@ -188,6 +242,10 @@ function rowErrors(template: readonly string[], cells: readonly string[], row: n
     }
     if (kind === 'tonnes' && !TONNES.test(text)) at(column, 'tonnes must be a number of 0 or more, for example 12.5.')
     if (kind === 'text' && text.trim() === '') at(column, 'the cell is empty.')
+    else if (column === 'zone_code') {
+      if (!ZONE_CODE.test(text)) at(column, 'a zone code has lower-case letters, digits and hyphens only, for example a-w01.')
+      else if (knownZones && !knownZones.has(text)) at(column, 'the zone code is not a ward of your council.')
+    }
   })
   const start = cells[template.indexOf('period_start')] ?? ''
   const end = cells[template.indexOf('period_end')] ?? ''
@@ -200,10 +258,11 @@ function rowErrors(template: readonly string[], cells: readonly string[], row: n
 /**
  * Checks one upload file against the template of its dataset:
  * content type, size, UTF-8, CSV syntax, the exact header row, the number of
- * cells in each row, formula cells, the number of rows, dates, counts and
- * tonnes. Nothing in the file is run or trusted.
+ * cells in each row, formula cells, control and text direction characters,
+ * the number of rows, dates, counts, tonnes and zone codes (against
+ * `knownZoneCodes` when given). Nothing in the file is run or trusted.
  */
-export function validateUpload({ dataset, contentType, bytes }: UploadInput): UploadCheck {
+export function validateUpload({ dataset, contentType, bytes, knownZoneCodes }: UploadInput): UploadCheck {
   const template = UPLOAD_TEMPLATES[dataset]
   if (!template) return fileError('The dataset is not known.')
   if (!isCsvContentType(contentType)) return fileError('The file must be a CSV file (text/csv) in UTF-8.')
@@ -245,9 +304,10 @@ export function validateUpload({ dataset, contentType, bytes }: UploadInput): Up
   }
   if (data.length === 0) return { ok: false, errors: [{ row: 2, message: 'Row 2: the file has no data rows after the header row.' }] }
 
+  const knownZones = knownZoneCodes ? new Set(knownZoneCodes) : null
   const errors: UploadRowError[] = []
   for (let i = 0; i < data.length; i++) {
-    errors.push(...rowErrors(template, data[i] ?? [], i + 2))
+    errors.push(...rowErrors(template, data[i] ?? [], i + 2, knownZones))
     if (errors.length >= UPLOAD_MAX_ERRORS) {
       errors.length = UPLOAD_MAX_ERRORS
       errors.push({ row: 0, message: 'More errors are not shown. Correct these first.' })

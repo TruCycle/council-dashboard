@@ -8,6 +8,9 @@
 //      this header to the origin, and a cookie would be sent cross-site too.
 //   4. council and role from the token claims (not allowed → 403)
 //   5. route: /data/* (storage), /upload/<dataset> (quarantine), else ASSETS
+// Before step 2: when the server flag UPLOADS_ENABLED is not exactly "true"
+// (owner decision D-38), every /upload path is 404, the same answer as an
+// unknown path, and no token, body or store is read.
 // Every response passes through `finalize` (security headers, no CORS).
 import { finalize, plain } from './headers'
 import { councilFromClaims } from './claims'
@@ -62,6 +65,7 @@ export function createWorker(deps: Partial<WorkerDeps> = {}) {
 
     const url = new URL(request.url)
     const upload = isUploadFamily(url.pathname)
+    if (upload && !config.uploadsEnabled) return plain(404)
     const allowed = upload ? UPLOAD_METHODS : READ_METHODS
     if (!allowed.includes(request.method)) return plain(405, { Allow: allowed.join(', ') })
 
@@ -78,7 +82,9 @@ export function createWorker(deps: Partial<WorkerDeps> = {}) {
     const tenant = councilFromClaims(verified.payload, config.allowedCouncils)
     if (!tenant) return plain(403)
 
-    if (upload) return handleUpload(request, url, tenant, { uploads: config.uploads, newId, now })
+    if (upload) {
+      return handleUpload(request, url, tenant, verified.payload, { uploads: config.uploads, snapshots: config.snapshots, newId, now })
+    }
     if (isDataFamily(url.pathname)) return handleData(url, tenant, config.snapshots)
     return serveApp(request, url, config.assets)
   }

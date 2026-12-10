@@ -3,7 +3,7 @@
 import { UPLOAD_MAX_ROWS, UPLOAD_TEMPLATES } from '@council/contracts'
 import { describe, expect, it } from 'vitest'
 import * as upload from './upload'
-import { BULKY_HEADER, GOOD_CSV, harness, tokenFor, uploadRequest } from './test/helpers'
+import { BULKY_HEADER, GOOD_CSV, tokenFor, uploadHarness as harness, uploadRequest } from './test/helpers'
 
 const REUSE_HEADER = UPLOAD_TEMPLATES.reuse_shop_tonnage.join(',')
 

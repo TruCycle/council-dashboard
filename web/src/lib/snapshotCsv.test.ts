@@ -73,6 +73,19 @@ describe('csvField', () => {
     expect(csvField('\rx')).toBe(`"'\rx"`)
     expect(csvField('  =1')).toBe("'  =1")
   })
+
+  it('escapes the full-width and small formula signs too (review 4 minor 3)', () => {
+    for (const text of ['\uFF1D1+1', '\uFF0B1', '\uFF0D1', '\uFF20SUM(A1)', '\uFE661', '\uFE621', '\uFE631', '\u22121', '\u3000\uFF1D1', '  \uFF20x']) {
+      expect(csvField(text), JSON.stringify(text)).toMatch(/^"?'/)
+    }
+  })
+
+  it('escapes a tab, CR or LF before the first sign, also after spaces (review 4 minor 3)', () => {
+    for (const text of ['\tx', '\rx', '\nx', ' \t=1', '  \r1', ' \n@x']) {
+      expect(csvField(text), JSON.stringify(text)).toMatch(/^"'/)
+    }
+    for (const text of ['12', 'a-w01', 'Ward one', 'a=b', 'At least 5', '']) expect(csvField(text)).toBe(text)
+  })
 })
 
 describe('snapshotCsv', () => {
@@ -122,6 +135,16 @@ describe('snapshotCsv', () => {
     expect(text).toContain("'@cmd")
     const rows = body(text)
     expect(rows.some((r) => r.some((f) => /^[=+\-@\t\r]/.test(f)))).toBe(false)
+  })
+
+  it('escapes a full-width formula in a zone name: "\uFF1D1+1" (review 4 minor 3)', () => {
+    const data = structuredClone(standin)
+    data.zones.zones[0]!.name = '\uFF1D1+1'
+    data.outcomes.rows[0]!.category = '\uFF20cmd'
+    const rows = body(snapshotCsv(data))
+    expect(rows.some((r) => r.includes('\uFF1D1+1'))).toBe(false)
+    expect(rows.some((r) => r.includes("'\uFF1D1+1"))).toBe(true)
+    expect(rows.some((r) => r.includes("'\uFF20cmd"))).toBe(true)
   })
 
   it('writes "Hidden on this view" for a screen or a zone column that the guard hides', () => {

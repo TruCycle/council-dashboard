@@ -9,8 +9,9 @@
 // - No figure is added, taken away or made here.
 // - Council-supplied figures are not in this file. It holds TruCycle data only.
 // - Each field that a spreadsheet could run as a formula starts with a quote
-//   mark ('), so it is shown as text.
-import { COUNT_IDS, COUNT_LABELS, isFormulaCell, OUTCOME_COUNT_IDS } from '@council/contracts'
+//   mark ('), so it is shown as text. The check (isSpreadsheetFormulaCell)
+//   also finds the full-width signs and a tab, CR or LF in the leading space.
+import { COUNT_IDS, COUNT_LABELS, isSpreadsheetFormulaCell, OUTCOME_COUNT_IDS } from '@council/contracts'
 import type { Cell, CountId } from '@council/contracts'
 import { screenIsUnsafe, unsafeLineNames, unsafeZoneColumns, type GuardedScreen, type GuardedZoneColumn } from '../data/guards'
 import type { Showcase } from '../data/showcase'
@@ -53,7 +54,7 @@ export function cellText(c: Cell): string {
 
 /** One CSV field: a formula is made text, then the field is quoted when it must be. */
 export function csvField(text: string): string {
-  const safe = isFormulaCell(text) ? `'${text}` : text
+  const safe = isSpreadsheetFormulaCell(text) ? `'${text}` : text
   return /[",\r\n\t]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
 }
 

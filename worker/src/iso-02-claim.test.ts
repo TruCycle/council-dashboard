@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import { councilFromClaims } from './claims'
 import {
   AUD,
-  GOOD_CSV,
   KID,
   SNAPSHOT_ID,
   b64url,
@@ -14,6 +13,7 @@ import {
   standardClaims,
   testKeys,
   tokenFor,
+  uploadHarness,
   uploadRequest,
 } from './test/helpers'
 
@@ -121,12 +121,14 @@ describe('ISO-02 claim', () => {
     expect(h.env.SNAPSHOTS.gets).toEqual([`snapshots/council-a/${SNAPSHOT_ID}/overview.json`])
   })
 
-  it('a council in an upload body, path or query is ignored', async () => {
-    const h = harness()
+  it('a council in an upload body, path or query is ignored (upload flag on)', async () => {
+    const h = uploadHarness()
     const token = await tokenFor('council-a')
+    // council-b is in the site cell: a zone code must be a ward of the token council.
+    const csv = 'period_start,period_end,site,tonnes_received,tonnes_reused\n2026-11-30,2026-12-06,council-b,1,2\n'
     const res = await h.call(
-      uploadRequest(token, GOOD_CSV.replace('a-w01', 'council-b'), {
-        path: '/upload/bulky_waste_collections?council=council-b',
+      uploadRequest(token, csv, {
+        path: '/upload/reuse_shop_tonnage?council=council-b',
         headers: { 'X-Council': 'council-b' },
       }),
     )

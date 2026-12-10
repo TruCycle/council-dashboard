@@ -1,0 +1,40 @@
+{
+  "baseline": "185db25f8a145864ad2848c1e03cd165c40e8094",
+  "linear": "DEP-339",
+  "viewports": [{"width": 1440, "height": 1100}, {"width": 390, "height": 900}],
+  "screens": [
+    {"id":"S1","path":"/sign-in","heading":"Sign in","owner":"KD","interaction":"Continue opens Overview; no password field"},
+    {"id":"S2","path":"/","heading":"Overview","owner":"KD","interaction":"Open a definition; keyboard navigation moves focus to the destination h1"},
+    {"id":"S3","path":"/outcomes","heading":"Outcomes","owner":"KD","interaction":"Outcome chart and table use the same published cells"},
+    {"id":"S4","path":"/outcomes/funnel","heading":"Rehome funnel","owner":"KD","interaction":"Stages and outcomes stay distinct"},
+    {"id":"S5","path":"/exchange-flows","heading":"Exchange flows","owner":"KG","interaction":"Channels, materials and frequency load without outside requests"},
+    {"id":"S6","path":"/outcomes/stayed-with-owner","heading":"Stayed with owner","owner":"KG","interaction":"Not captured appears without an invented zero"},
+    {"id":"S7","path":"/zones","heading":"Zones","owner":"KG","interaction":"Change measure, select a ward with Enter in the table, then toggle Table only"},
+    {"id":"S8","path":"/fly-tipping","heading":"Fly-tipping","owner":"KG","interaction":"Weekly/not dispatch notice and separately labelled council source"},
+    {"id":"S9","path":"/council-data","heading":"Council data","owner":"KF","interaction":"Download a template; upload controls stay absent while flag is off"},
+    {"id":"S10","path":"/exports","heading":"Exports","owner":"KF","interaction":"Download CSV; exported cells keep suppression and provenance"},
+    {"id":"S11","path":"/definitions","heading":"Definitions","owner":"KH","interaction":"Definition anchor resolves to the named metric"},
+    {"id":"S12","path":"/staff/operations","heading":"Operations","owner":"KH","interaction":"Staff sees run facts; officer receives Not available"},
+    {"id":"S13","path":"/staff/admin","heading":"Admin","owner":"KH","interaction":"Staff sees configuration; officer receives Not available; no write controls"},
+    {"id":"S16","path":"/bulky-waste-chain","heading":"Bulky waste chain","owner":"KG","interaction":"TruCycle and council figures stay separate"},
+    {"id":"S17","path":"/leaderboard","heading":"Leaderboard","owner":"KE","interaction":"Council position hidden below five councils; accounts board remains off"},
+    {"id":"S18","path":"/states","heading":"States","owner":"KD","interaction":"Zero, suppressed, not captured, partial total and no figure remain distinct"}
+  ],
+  "commonChecks": ["One h1", "Synthetic banner", "Read only notice", "No framework overlay", "No unexpected console errors", "No outside requests", "No page overflow at 390 px", "Keyboard/focus", "PRD section 21 reference comparison"],
+  "rules": [
+    {"id":"R-23","check":"No item action route, control or API call","evidence":"npm run check:r23; browser controls and requests"},
+    {"id":"R-24","check":"Live tokens, logo, type and spacing","evidence":"palette source/built checks; source logo hash; PRD image comparison"},
+    {"id":"R-25","check":"Council data beside TruCycle data, labelled and never added","evidence":"S9/S16 browser and snapshot tests"},
+    {"id":"R-26","check":"Council position only; code names and cohort thresholds","evidence":"S17 tests and browser"},
+    {"id":"R-27","check":"Weekly, not live. Not for dispatch.","evidence":"S8 browser"},
+    {"id":"R-28","check":"Ward names and counts, selected panel, table alternative, no pins/tiles and bounded zoom","evidence":"S7 browser and existing KG browser tests"}
+  ],
+  "isolation": [
+    {"id":"ISO-01","check":"Cross-council and traversal paths return 404","test":"worker/src/iso-01-path.test.ts"},
+    {"id":"ISO-02","check":"Council comes only from verified token","test":"worker/src/iso-02-claim.test.ts"},
+    {"id":"ISO-03","check":"Upload quarantine uses verified council; no original read/list","test":"worker/src/iso-03-uploads.test.ts"},
+    {"id":"ISO-04","check":"No foreign-council canary in outputs, exports or ranks","test":"worker/src/iso-04-canary.test.ts"},
+    {"id":"ISO-05","check":"Same URL is isolated between councils and not cached","test":"worker/src/iso-05-cache.test.ts"},
+    {"id":"ISO-06","check":"Private origin and no recovery of hidden cells","test":"worker/src/iso-06-origin.test.ts"}
+  ]
+}

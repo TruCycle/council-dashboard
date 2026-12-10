@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
   cellFromCount,
@@ -442,7 +443,7 @@ describe('buildSnapshot: rules', () => {
 })
 
 describe('builder sources', () => {
-  const dir = new URL('.', import.meta.url).pathname
+  const dir = fileURLToPath(new URL('.', import.meta.url))
   const sources = readdirSync(dir).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'))
 
   it('build no cell by hand: no value cell literal', () => {
