@@ -108,4 +108,52 @@ describe('screen guard: category groups (contract 1.4)', () => {
     expect(check(groups((g) => (g[0]!.materials = ['wood'])))).toThrow(/no category group/)
     expect(check(groups((g) => ((g[0] as unknown as Record<string, unknown>).count = 3)))).toThrow(/category group is bad/)
   })
+  // Review 6 SF-2: mutants WG6, WG10 and WG11 of assertSnapshot.
+  // Groups of the showcase: 0 Furniture (furniture, wood), 1 Mattresses
+  // (textiles), 2 Other bulky (mixed, other), 3 Small electricals
+  // (electricals), 4 White goods (metal).
+  const regroup = (change: (g: CategoryGroup[]) => void) => changed((d) => change(d.flows.category_groups!))
+
+  it('refuses a 1.4 file that leaves out a category with a value (WG6)', () => {
+    // White goods has C3 16 and C8 17. Its material stays in a group, so only the category check can see it.
+    const row = published.outcomes.rows.find((r) => r.category === 'White goods')!
+    expect(row.outcomes.C3.state).toBe('value')
+    const data = regroup((g) => {
+      g[3]!.materials.push('metal')
+      g.splice(4, 1)
+    })
+    expect(check(data)).toThrow(/a category with handovers is in no category group/)
+  })
+
+  it('refuses a 1.4 file that leaves out a category whose C3 and C8 are hidden or zero (WG10)', () => {
+    // Mattresses: C3 suppressed, C8 zero. A hidden count is not a zero.
+    const row = published.outcomes.rows.find((r) => r.category === 'Mattresses')!
+    expect([row.outcomes.C3.state, row.outcomes.C8.state]).toEqual(['suppressed', 'zero'])
+    const data = regroup((g) => {
+      g[0]!.materials.push('textiles')
+      g.splice(1, 1)
+    })
+    expect(check(data)).toThrow(/a category with handovers is in no category group/)
+    // Both counts suppressed: the same.
+    const both = changed((d) => {
+      d.outcomes.rows.find((r) => r.category === 'Mattresses')!.outcomes.C8 = cell.suppressed()
+    }, data)
+    expect(check(both)).toThrow(/a category with handovers is in no category group/)
+  })
+
+  it('refuses a 1.4 file that leaves out a material whose total is hidden (WG10)', () => {
+    // textiles: total suppressed. Mattresses stays in a group, so only the material check can see it.
+    expect(published.flows.by_material.find((m) => m.material === 'textiles')!.total.state).toBe('suppressed')
+    const data = regroup((g) => {
+      g[0]!.categories.push('Mattresses')
+      g.splice(1, 1)
+    })
+    expect(check(data)).toThrow(/a material with exchanges is in no category group/)
+  })
+
+  it('refuses a group that names a category that is not a row of outcomes.json (WG11)', () => {
+    // Every true category stays in its group: only the row check can see the unknown name.
+    expect(check(regroup((g) => g[0]!.categories.push('Sofas')))).toThrow(/names a category that is not a row of outcomes.json/)
+    expect(check(regroup((g) => g[2]!.categories.push(7 as never)))).toThrow(/names a category that is not a row of outcomes.json/)
+  })
 })
