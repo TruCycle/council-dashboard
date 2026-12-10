@@ -18,7 +18,7 @@
     "lint": "eslint .",
     "test:unit": "vitest run",
     "test:isolation": "vitest run worker/src/iso-01-path.test.ts worker/src/iso-02-claim.test.ts worker/src/iso-03-uploads.test.ts worker/src/iso-04-canary.test.ts worker/src/iso-05-cache.test.ts worker/src/iso-06-origin.test.ts",
-    "test:scripts": "node --test scripts/checks.test.mjs",
+    "test:scripts": "node --test scripts/checks.test.mjs scripts/staging/staging.test.mjs",
     "test:e2e": "node --test tests/e2e/acceptance.e2e.mjs",
     "check:palette": "node scripts/check-palette.mjs",
     "check:r23": "node scripts/check-r23.mjs",
@@ -30,7 +30,9 @@
     "audit:prod": "npm audit --omit=dev",
     "check:dist": "npm run check:palette:css && npm run check:bundle",
     "check:deploy": "node scripts/check-deploy.mjs",
-    "build:snapshots": "vite-node scripts/write-snapshots.ts"
+    "build:snapshots": "vite-node scripts/write-snapshots.ts",
+    "staging:upload:dry": "node scripts/staging/upload-snapshots.mjs --dry-run",
+    "staging:smoke": "node scripts/staging/smoke.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
