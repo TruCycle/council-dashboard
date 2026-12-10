@@ -24,15 +24,15 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
-## 2026-12-10 21:13 (UK) — Cursor Grok Build — silo KG
+## 2026-12-10 21:12 (UK) — Cursor Grok Build — silo K0
 
-**Linear:** DEP-339
-**Done:** Opened CD#10 from `silo-kg/screen-gaps`. It took in `main` at `4b239a5` (merge `2ebcb27`). Gaps 1 to 6 stay: zone filter on S2, S7, S8 and S17, S5 channel tiles, S7 scale bar, north arrow and zones export link, S8 tiles, S10 pickers, S11 group picker. The footer acceptance stays, and this commit adds the KQ-03 screen-gap browser check beside it. Gap 7 and an S11 search box are not built.
-**State:** The branch's own check, before this merge, passed (1380 unit, 61 script, R-23 70 files, local e2e 6 of 6). GitHub `checks` and `e2e` on this commit are the check for CD#10. Not merged.
-**Open PRs:** CD#10 (`silo-kg/screen-gaps` → `main`). CD#9 (`silo-k0/r6-hardening` → `main`). CD#4, CD#6, CD#7 and CD#8 are merged. CD#5 is closed.
-**Blockers:** none in the built screens. Merge waits for the owner to name CD#10.
-**Next 3 actions:** 1. CI on this commit. 2. Owner names CD#10 if it should merge. 3. Leave Gap 7 and the S11 search box until the owner changes the contract or R-23.
-**Waiting on the owner:** a named merge of CD#10 and CD#9. D-25, D-39, D-41. Do not deploy `main`.
+**Linear:** DEP-331
+**Done:** Opened CD#9 from `silo-k0/r6-hardening`. It took in `main` at `4b239a5` (merge `e40b441`). The review 6 findings stay: SF-1 R-23 copy check, SF-2 mutant tests, m-1 publish audit before any write, m-3 flag-off note, CI runner `ubuntu-24.04` with browser-install retries. Contract stays 1.4.0.
+**State:** The branch's own check, before this merge, passed (1343 unit, 65 script, R-23 68 files, local e2e 5 of 5). GitHub `checks` and `e2e` on this commit are the check for CD#9. Not merged.
+**Open PRs:** CD#9 (`silo-k0/r6-hardening` → `main`). CD#4, CD#6, CD#7 and CD#8 are merged. CD#5 is closed.
+**Blockers:** none in the code. Merge waits for the owner to name CD#9.
+**Next 3 actions:** 1. CI on this commit. 2. Owner names CD#9 if it should merge. 3. Screen gaps on `silo-kg/screen-gaps` still need their own pull request.
+**Waiting on the owner:** a named merge of CD#9. D-25, D-39, D-41. Do not deploy `main`.
 
 ## 2026-12-10 21:01 (UK) — Cursor Grok Build — silo KH
 
