@@ -24,6 +24,15 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 15:40 (UK) — Cursor Grok Build — silo KQ
+**Linear:** DEP-345, DEP-339
+**Done:** Integration's 15:32 UK answer is recorded here. `silo-kq/footer-acceptance` at `a3b83bf` already contains `aaa7e53`, so there is no merge commit. The local section 21 comparison is `doc/qa/kq-03-local-preview.md` (local preview, not staging). The staging run sheet is `doc/qa/staging-run-sheet.md`. No screen was a pixel match.
+**State:** The comparison used `npm run build` and a local preview at 1440 px. `npm run build:deploy` was not the preview, because that build omits the snapshot. No new unit test. This is not a review round 6 pass.
+**Open PRs:** CD#8 (this branch, draft). CD#7 at `a3b83bf`. CD#3, CD#6, CD#4, CD#5.
+**Blockers:** review round 6. KQ-03 on staging. D-25 before the staging sheet can be run.
+**Next 3 actions:** 1. CI on this commit. 2. Owner restarts review round 6. 3. Do not merge CD#3 or CD#8, and do not deploy `main`.
+**Waiting on the owner:** restart of review round 6, named merge of CD#3 after a pass, D-25, D-39, D-41.
+
 ## 2026-12-10 15:04 (UK) — Cursor Grok Build — silo KQ
 **Linear:** DEP-345, DEP-342, DEP-343
 **Done:** Integration answered the two questions on DEP-345 (14:46 and 14:47 UK). The twelve-seed reader does not close review round 6. It is supporting evidence. Round 6 is the external suite on `aaa7e53`, plus a new attacker class, plus a reviewer who wrote no code on that commit. Integration runs it when the owner restarts it. KH updates the CD#4 drafts. I posted the contract 1.4.0 and flag-off `/upload` differences on DEP-342 and DEP-343. I did not edit those drafts and I did not push `silo-kh/l3-l4-governance-drafts`.
@@ -58,13 +67,4 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Open PRs:** CD#3, CD#6, CD#7, CD#4. No new PR.
 **Blockers:** review round 6. KQ-03.
 **Next 3 actions:** 1. Integration answers the DEP-345 question. 2. Owner names the merge of CD#3 after a pass. 3. Do not deploy `main`.
-**Waiting on the owner:** D-25, D-39, D-41.
-
-## 2026-12-10 14:24 (UK) — Cursor Grok Build — silo KQ
-**Linear:** DEP-339
-**Done:** On `silo-kq/r6-read`, `npm run test:isolation` passed (6 files, 187 tests: ISO-01 62, ISO-02 32, ISO-03 57, ISO-04 7, ISO-05 22, ISO-06 7). `npm run check:r23` passed (web, 68 files). `npm run check:palette` passed (web/src, 65 files). The evidence file records these. Live staging probes were not run.
-**State:** Those three commands passed at 14:23 UK. `npm run check` was not re-run. This is not a review round 6 pass.
-**Open PRs:** CD#3, CD#6, CD#7, CD#4. No new PR.
-**Blockers:** review round 6. KQ-03. D-25 for live isolation probes.
-**Next 3 actions:** 1. Integration answers the DEP-345 question. 2. Owner names the merge of CD#3 after round 6. 3. Do not deploy `main`.
 **Waiting on the owner:** D-25, D-39, D-41.
