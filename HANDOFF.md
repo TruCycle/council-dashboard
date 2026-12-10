@@ -24,6 +24,28 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 — Codex assessment team — silos K0, KQ, KC, KB (ASSESSMENT COMPLETE; ACCEPTANCE OPEN)
+
+**Linear:** K0 DEP-345; KQ DEP-339; KC DEP-333; KB DEP-346. Decisions: DEP-347.
+**Baseline:** integration commit `185db25f8a145864ad2848c1e03cd165c40e8094`. Local assessment branch `codex/silo-k0-assessment`.
+**Owner request:** Assess GitHub, Notion, Linear and the build Markdown; continue with designated silos. Parallel subagents explicitly requested.
+**Files taken and work completed in this session:**
+
+| Owner | Silo | Files owned for this session | Work |
+|---|---|---|---|
+| Codex coordinator | K0 | `HANDOFF.md`; `ASSESSMENT.md`; `scripts/lib.mjs`; `scripts/checks.test.mjs`; `scripts/build-deploy.mjs` | Reconcile sources, run repository checks, coordinate findings and the merge gate. Read-only review of root CI/configuration and build Markdown. Fix CRLF source-reader and Windows deploy-launcher portability with before/after verification. |
+| `kq_acceptance` subagent | KQ | `tests/e2e/` | Acceptance inventory and evidence for screens and rules; identify missing browser/visual coverage. Application code is read-only. |
+| `kc_isolation` subagent | KC | `worker/` | Independent token, tenant, staff, cache, origin and upload review; K0-approved default-off Worker upload switch and tests (local code only). |
+| `kb_suppression` subagent | KB | `builder/` | Independent reconciliation, cross-week suppression, D-40 history and revision review; focused tests and narrow reproducers only. |
+
+**Shared files:** `contracts/`, app code, CI and package manifests are read-only during these reviews. Subagents do not edit this handoff or switch the shared branch. Coordinator owns generated build output. No overlapping source edits are assigned.
+**State:** Connected Notion and Linear. GitHub connector cannot read this private repo, but the existing GitHub CLI can. Cloned integration into this workspace. Locked dependencies installed with lifecycle scripts disabled. Commits: `4620e09` Windows test-path/CRLF fixes; `da5f287` default-off Worker upload capability; `01ec954` Windows deploy typecheck launcher. Independent reviews passed for Worker and both K0 changes. KB: 104 tests pass. KC: 368 tests pass. Script checks: 42 pass. Typecheck/lint/palette/R-23/build/bundle/deploy-build/deploy-safety/audit pass separately. Final serial unit run: 1103 pass, 1 fixture test times out at 5 seconds; isolated fixture rerun passes all 31 tests unchanged. No single final all-suite green run is claimed. KQ confirmed missing ward names on map; acceptance remains open.
+**Open PRs:** none created by this team.
+**Blockers:** KQ completion needs PRD visual references and remaining all-screen/mobile/keyboard/accessibility/network evidence. KQ-01: ward map names absent (KG). Full-suite timeout sensitivity remains open. No main/PR/remote CI run existed at baseline. Staging config still has Access and R2 placeholders. D-41 remains an owner decision before real data.
+**Next 3 actions:** 1. KG: fix KQ-01 ward labels with responsive tests. 2. K0/KQ: obtain reference images and establish mandatory browser acceptance. 3. Resolve fixture test runtime sensitivity, then owner-led staging configuration and exact-head CI/review gate. See ASSESSMENT.md and the three silo reports.
+**Waiting on the owner:** No decision needed for these local reviews. Existing production, DNS, Access, data, merge and owner-only decisions retain their gates.
+
+
 ## 2026-12-10 09:30 (UK) — Claude Code (builder subagent) — silo K0
 
 **Linear:** DEP-331 (review round 3 hardening)
