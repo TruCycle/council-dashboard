@@ -17,6 +17,10 @@
  *   reports that occurred in the week. A ward that is not in the council
  *   configuration, or no ward, is the unknown area. Each measure adds up to
  *   the figure of the council.
+ * - Category groups (contract 1.4, review 5 BLK-A): the connected parts of
+ *   the category and material pairs of the handed-over items of the week.
+ *   For each, C3 + C8 of its categories = the flows of its materials; and
+ *   C3 = p2p, C8 = the other channels, where that holds in the group.
  * - Partners: the `b2c` and `b2b` handovers of each configured partner.
  * - Frequency and trend: the same figures for the four listing weeks that end
  *   in this week, oldest first. Previous week: the counts of the week before.
@@ -46,6 +50,7 @@
  * council is read: the events are filtered first, and the filter is checked.
  */
 import {
+  categoryGroups,
   cell,
   COMPARISON_FIGURES,
   CONTRACT_VERSION,
@@ -61,6 +66,8 @@ import {
   SUPPRESSION_K,
   UNKNOWN_ZONE,
   ZONE_MEASURES,
+  type CategoryGroup,
+  type CategoryGroupLink,
   type Cell,
   type Chain,
   type ComparisonFigure,
@@ -70,6 +77,7 @@ import {
   type Flows,
   type FlyTipping,
   type Line,
+  type LineRelation,
   type Funnel,
   type Leaderboard,
   type Manifest,
@@ -163,6 +171,8 @@ export interface BuildReport {
   forcedHidden: string[]
   eventsRead: number
   eventsRejected: number
+  /** The lines of the suppression plan of this week, with figure ids (for tests and checks). */
+  planLines: { name: string; parts: string[]; total: string; relation: LineRelation }[]
 }
 
 const FUNNEL_STAGES = ['C1', 'C2', 'C7', 'C3', 'C8'] as const
@@ -184,6 +194,21 @@ const zoneId = (m: ZoneMeasure, code: string) => `zones:${m}:${code}`
 const outcomeCellId = (category: string, id: string) => `outcomes:${category}:${id}`
 const outcomeRowId = (category: string) => `outcomes:${category}:listed`
 const partnerId = (label: string) => `partner:${label}`
+/** The sum of a category group link (contract 1.4): published nowhere, the total of its two lines. */
+const groupSumId = (index: number, link: CategoryGroupLink) => `group:${index}:${link}`
+/**
+ * The two sides of a link of a category group (contract 1.4, review 5
+ * BLK-A): the outcome cells of the categories and the flows cells of the
+ * materials that add up to the same sum.
+ */
+function groupLinkSides(g: CategoryGroup, link: CategoryGroupLink): { categories: string[]; materials: string[] } {
+  const outcome = (id: 'C3' | 'C8') => g.categories.map((c) => outcomeCellId(c, id))
+  if (link === 'p2p') return { categories: outcome('C3'), materials: g.materials.map((m) => `flows:${m}:p2p`) }
+  if (link === 'partner_channels') {
+    return { categories: outcome('C8'), materials: g.materials.flatMap((m) => EXCHANGE_CHANNELS.filter((ch) => ch !== 'p2p').map((ch) => `flows:${m}:${ch}`)) }
+  }
+  return { categories: g.categories.flatMap((c) => [outcomeCellId(c, 'C3'), outcomeCellId(c, 'C8')]), materials: g.materials.map((m) => `flows:${m}`) }
+}
 type WeeklyFigure = Exclude<ComparisonFigure, `${string}_4_weeks`>
 /** The id of the weekly figure of a comparison (contract 1.3): the same id as in the other files. */
 const weeklyFigureId: Record<WeeklyFigure, (week: string) => string> = {
@@ -353,6 +378,31 @@ export function buildSnapshotWithReport(events: readonly unknown[], options: Bui
   plan.line('p2p is C3', [channelId('p2p')], countId('C3', W), { optional: true })
   plan.line('partner channels are C8', ['b2c', 'b2b', 'recycling_point'].map(channelId), countId('C8', W), { optional: true })
 
+  // --- Category groups (contract 1.4, review 5 BLK-A) -----------------------
+  // The category of an item can fix its material, so the outcomes and flows
+  // tables are linked. The groups come from the data of the week (no map is
+  // assumed, D-39): each connected part of the category and material pairs
+  // of the handed-over items. Each link is two lines with one sum that is
+  // published nowhere. The groups are published (flows.json), so the web
+  // guard and the audit of a later week have the same lines.
+  const groups = categoryGroups(
+    exchanges.map((i) => ({
+      category: i.category ?? NOT_KNOWN_CATEGORY,
+      material: i.material ?? 'other',
+      channel: i.handover!.channel,
+      outcome: i.outcome as 'C3' | 'C8',
+    })),
+  )
+  groups.forEach((g, index) => {
+    for (const link of g.links) {
+      const sides = groupLinkSides(g, link)
+      const sum = groupSumId(index, link)
+      plan.figure(sum, sides.categories.reduce((a, id) => a + plan.get(id).raw, 0), { virtual: true })
+      plan.line(`group ${index} ${link}: categories`, sides.categories, sum)
+      plan.line(`group ${index} ${link}: materials`, sides.materials, sum)
+    }
+  })
+
   // --- Partners ---------------------------------------------------------------
   const partnerChannelsRaw = PARTNER_CHANNELS.reduce((a, ch) => a + exchanges.filter((i) => i.handover?.channel === ch).length, 0)
   plan.figure('flows:b2c+b2b', partnerChannelsRaw, { virtual: true })
@@ -448,6 +498,7 @@ export function buildSnapshotWithReport(events: readonly unknown[], options: Bui
       total: c(`flows:${material}`),
     })),
     frequency: weeks.map((week_start) => ({ week_start, exchanges: c(handedOverId(week_start)) })),
+    category_groups: groups,
   }
 
   const measuresOf = (code: string) => Object.fromEntries(ZONE_MEASURES.map((m) => [m, c(zoneId(m, code))])) as Record<ZoneMeasure, Cell>
@@ -561,6 +612,7 @@ export function buildSnapshotWithReport(events: readonly unknown[], options: Bui
       forcedHidden: result.forcedHidden,
       eventsRead: own.length,
       eventsRejected: rejected.length,
+      planLines: plan.ownLines(),
     },
   }
 }
@@ -676,6 +728,16 @@ export function publishedLines(files: SnapshotFiles): Line[] {
       relation: 'eq',
     })
   }
+  // Contract 1.4: the links of each category group, against a sum that is published nowhere.
+  ;(files['flows.json'].category_groups ?? []).forEach((g, index) => {
+    for (const link of g.links) {
+      const sides = groupLinkSides(g, link)
+      const sum = groupSumId(index, link)
+      for (const side of ['categories', 'materials'] as const) {
+        lines.push({ name: `group ${index} ${link}: ${side}`, parts: sides[side].map(get), partIds: sides[side], total: cell.noFigure(), totalId: sum, relation: 'eq' })
+      }
+    }
+  })
   // The partners against b2c + b2b, a sum that is published nowhere.
   const partners = files['leaderboard.json'].partners.map((p) => partnerId(p.label))
   if (partners.length > 0) {

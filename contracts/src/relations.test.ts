@@ -39,7 +39,7 @@ function reproA(withRelations: boolean): Line[] {
 
 describe('contract version', () => {
   it('is 1.3.0', () => {
-    expect(CONTRACT_VERSION).toBe('1.3.0')
+    expect(CONTRACT_VERSION).toBe('1.4.0')
   })
 })
 

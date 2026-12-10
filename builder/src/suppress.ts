@@ -378,6 +378,11 @@ export class SuppressionPlan {
     return [...own, ...this.contextLines.map((l) => ({ ...l })), ...extra]
   }
 
+  /** The lines of the plan (not the context lines), with their figure ids. */
+  ownLines(): { name: string; parts: string[]; total: string; relation: LineRelation }[] {
+    return this.lines.map((l) => ({ name: l.name, parts: [...l.parts], total: l.total, relation: l.relation }))
+  }
+
   /** What the contract audit finds in the current cells. */
   audit(): RecoverableCell[] {
     return auditLines(this.contractLines(), this.k)

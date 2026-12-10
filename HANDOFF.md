@@ -24,6 +24,21 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 15:10 (UK) — Claude Code (builder subagent) — silo K0
+
+**Linear:** DEP-331 (review round 5: BLK-A and mutants B02 to B05)
+**Done:** Branch `silo-k0/r5-category-material` from `94a85eb`, merged `origin/silo-k0/integration` at `ffc610a` (cb5085b). Contract 1.4.0.
+- c6e7bc0 Tests first: Repro B (fixtures, council-b, 2026-11-09, textiles pinned at 4) and seeds 4242, 512, 101 with the lines of the true category groups (10 tests failed).
+- f2d025d Contract 1.4.0: `Flows.category_groups` (optional), `categoryGroups`. Builder: groups from the events of the week (connected parts of the category and material pairs of the handed-over items; no map assumed, D-39). Links: C3 + C8 of the categories = flows totals of the materials (always); C3 = p2p and C8 = b2c + b2b + recycling point (where they hold). In the plan and in `publishedLines`.
+- 9efd27c Web guard: the same lines on S3 and S5 from `flows.category_groups`. `assertSnapshot`: a 1.4 file must have groups, complete and well formed; a 1.3 file with no groups is read as before. Showcase: category fixes the material group; White goods C3 16, Other bulky C3 11 (listed 79 and 46). Repro A tests (showcase, guard).
+- 6f7c704 SF-B: plan and `publishedLines` must have the same lines (`BuildReport.planLines`). Mutants B02, B03, B04, B05 now fail tests.
+- 3799a89 Six-council builder test: longer time limit (builds are slower).
+**State:** reviewer audit xaudit5 (all, --matmap, tier 2 --matmap, single and pairs with tier 2 --matmap): 0 findings on showcase, fixtures and 12 seeds (4242, 512, 101, 2024, 23, 31337, 42, 7, 777, 9001, 99, 1). Failed-closed weeks: unchanged on every seed. Hidden cells in outcomes and flows: about 25 to 30 % more (fixtures 513 to 641). On `f7cf5e4`: `npm run check` pass (1333 unit tests, 61 script tests), `check:dist`, `build:deploy`, `check:deploy` pass, audit 0 vulnerabilities.
+**Open PRs:** none. The owner opens PRs.
+**Blockers:** none.
+**Next 3 actions:** 1. Independent review of contract 1.4 (suppression). 2. Tell every silo: contract 1.4.0. 3. Owner decision D-39 (material list; a fixed map would allow fewer hidden cells).
+**Waiting on the owner:** D-39. Contract 1.4.0 is a K0 change.
+
 ## 2026-12-10 12:27 (UK) — Claude Code (builder subagent) — silo K0
 
 **Linear:** DEP-331 (review round 5, R-23: SF-A and the R mutants of SF-B)

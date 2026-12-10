@@ -44,6 +44,16 @@ const flows: Flows = {
     { week_start: '2026-11-23', exchanges: cellFromCount(150 + 64) },
     { week_start: '2026-11-30', exchanges: cellFromCount(97 + 46) },
   ],
+  // Contract 1.4: the stand-in has no item data, so one group holds every
+  // category and every material with exchanges. Its lines are the lines of
+  // the council (143 handed over, 97 p2p), so they add no figure.
+  category_groups: [
+    {
+      categories: ['Furniture', 'Mattresses', 'Other bulky', 'Small electricals', 'White goods'],
+      materials: ['furniture', 'electricals', 'textiles', 'wood', 'metal', 'mixed'],
+      links: ['handed_over', 'p2p', 'partner_channels'],
+    },
+  ],
 }
 
 const base = structuredClone(standin)
