@@ -144,7 +144,7 @@ export function isDataModule(file) {
 
 /** The line without a line comment (`//` that is not part of an address). */
 function code(line) {
-  return line.replace(/(^|[^:'"`\\])\/\/.*$/, '$1').replace(/\/\*.*?\*\//g, '')
+  return line.replace(/\r$/, '').replace(/(^|[^:'"`\\])\/\/.*$/, '$1').replace(/\/\*.*?\*\//g, '')
 }
 
 const NAMED_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', shy: '' }
