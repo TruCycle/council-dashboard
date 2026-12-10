@@ -5,7 +5,7 @@ import { screenIsUnsafe, unsafeLineNames, unsafeZoneColumns, type GuardedZoneCol
 import { outcomeParts, sharePercent } from '../data/outcomeParts'
 import type { Showcase } from '../data/source'
 import { formatCount } from '../lib/format'
-import { CAPTION, Card, DataTable, LabelKey, LoadErrorCard, OutcomeBar, StateCell, StatTile, TEXT_LINK, type Column } from '../parts'
+import { CAPTION, Card, DataTable, DefinitionLinks, definitionPath, LabelKey, LoadErrorCard, OutcomeBar, StateCell, StatTile, TEXT_LINK, type Column } from '../parts'
 import { Screen } from './Screen'
 
 interface OutcomeLine {
@@ -81,13 +81,13 @@ function Body({ data, retry }: { data: Showcase; retry: () => void }) {
           label="Listed"
           cell={listed}
           tone="tinted"
-          definitionTo="/definitions"
+          definitionTo={definitionPath('C1')}
           caption="Items listed in the week, in your council area"
         />
         <StatTile
           label="Handed over (recorded)"
           cell={counts.C3}
-          definitionTo="/definitions"
+          definitionTo={definitionPath('C3')}
           caption={`Neighbour to neighbour.${peer === null ? '' : ` ${peer}% of listed items`}`}
         />
         <div className="grid md:col-span-2 xl:col-span-1">
@@ -125,6 +125,7 @@ function Body({ data, retry }: { data: Showcase; retry: () => void }) {
             footer={total}
             className="mt-3"
           />
+          <DefinitionLinks ids={['C1', ...parts.map((p) => p.id)]} className="mt-3" />
         </Card>
         <div className="flex min-w-0 flex-col gap-4">
           <Card title="By zone" caption="Listed items and handovers, for the first wards.">
@@ -140,6 +141,7 @@ function Body({ data, retry }: { data: Showcase; retry: () => void }) {
               rowKey={(r) => r.key}
               className="mt-3"
             />
+            <DefinitionLinks ids={['listed', 'handed_over']} className="mt-3" />
             <p className={`${CAPTION} mt-3`}>
               <Link to="/zones" className={`${TEXT_LINK} -my-3 inline-block py-3`}>
                 Open Zones for all wards

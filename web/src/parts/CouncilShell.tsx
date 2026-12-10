@@ -1,6 +1,7 @@
 import type { Role } from '@council/contracts'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { useStaffAccess } from '../data/useShowcase'
 import { classNames } from '../lib/classNames'
 import { Banner } from './Banner'
 import { Brand } from './Brand'
@@ -83,6 +84,10 @@ export function CouncilShell({
   const menuId = useId()
   const mainId = 'main'
   const menu = staff ? STAFF_MENU : COUNCIL_MENU
+  // The staff entries on a council page: only after the Worker served
+  // operations.json in this visit. No request is made here.
+  const { access } = useStaffAccess('read')
+  const staffEntries = !staff && access.status === 'staff'
 
   // Close the small-screen menu after every move, also a move to the page
   // that is open now: each move has a new location key.
@@ -176,6 +181,20 @@ export function CouncilShell({
                 </li>
               ))}
             </ul>
+            {staffEntries ? (
+              <>
+                <p className="mt-3 px-3 pb-1 text-xs leading-4 font-semibold uppercase tracking-[0.04em] text-tc-brand-onDeep">
+                  Staff console
+                </p>
+                <ul className="flex flex-col gap-1">
+                  {STAFF_MENU.map((entry) => (
+                    <li key={entry.to}>
+                      <MenuLink entry={entry} pathname={pathname} />
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
           </nav>
 
           <div className="flex flex-col gap-2.5 lg:mt-auto lg:pt-4">

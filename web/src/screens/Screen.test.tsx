@@ -7,7 +7,7 @@ import { standin } from '../test/standin'
 import { Screen } from './Screen'
 
 const load = vi.hoisted(() => vi.fn<(signal?: AbortSignal) => Promise<unknown>>())
-vi.mock('../data/source', () => ({ loadShowcase: load }))
+vi.mock('../data/source', () => ({ loadShowcase: load, loadOperations: () => Promise.resolve({ status: 'officer' }) }))
 
 beforeEach(() => {
   load.mockReset()

@@ -5,6 +5,9 @@ import { S01SignIn } from './screens/S01SignIn'
 import { S02Overview } from './screens/S02Overview'
 import { S03Outcomes } from './screens/S03Outcomes'
 import { S04Funnel } from './screens/S04Funnel'
+import { S11Definitions } from './screens/S11Definitions'
+import { S12Operations } from './screens/S12Operations'
+import { S13Admin } from './screens/S13Admin'
 import { S18States } from './screens/S18States'
 
 /** The screens of silo KD. Every other menu entry gets a placeholder. */
@@ -13,6 +16,13 @@ const BUILT: Record<string, () => React.JSX.Element> = {
   '/outcomes': S03Outcomes,
   '/outcomes/funnel': S04Funnel,
   '/states': S18States,
+  '/definitions': S11Definitions,
+}
+
+/** The staff screens (silo KH). Each one asks the Worker before it shows anything. */
+const STAFF_BUILT: Record<string, () => React.JSX.Element> = {
+  '/staff/operations': S12Operations,
+  '/staff/admin': S13Admin,
 }
 
 /**
@@ -33,9 +43,16 @@ export function AppRoutes() {
           />
         )
       })}
-      {STAFF_MENU.map((entry) => (
-        <Route key={entry.to} path={entry.to} element={<Placeholder title={entry.label} screen={entry.screen} staffOnly />} />
-      ))}
+      {STAFF_MENU.map((entry) => {
+        const Built = STAFF_BUILT[entry.to]
+        return (
+          <Route
+            key={entry.to}
+            path={entry.to}
+            element={Built ? <Built /> : <Placeholder title={entry.label} screen={entry.screen} staffOnly />}
+          />
+        )
+      })}
       <Route path={DATA_ISSUE_ROUTE} element={<Placeholder title="Report a data issue" />} />
       <Route path="/privacy" element={<Placeholder title="Privacy notice" />} />
       <Route path="/accessibility" element={<Placeholder title="Accessibility" />} />

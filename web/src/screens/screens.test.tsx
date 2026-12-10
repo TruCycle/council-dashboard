@@ -328,7 +328,8 @@ describe('Routes', () => {
   it('shows "Not available" on a staff route to a council officer, with the officer menu', async () => {
     for (const path of ['/staff/operations', '/staff/admin']) {
       show(<AppRoutes />, path)
-      expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Not available')
+      // S12 and S13 ask the Worker first; the officer stand-in answers 404.
+      expect((await screen.findByRole('heading', { level: 1, name: 'Not available' })).textContent).toBe('Not available')
       expect(screen.queryByRole('link', { name: 'Operations' })).toBeNull()
       expect(screen.queryByRole('link', { name: 'Admin' })).toBeNull()
       expect(screen.getByRole('link', { name: 'Overview' })).toBeTruthy()
@@ -429,8 +430,6 @@ describe('Pages with no data (review round 2, M5)', () => {
     ...flatMenu(COUNCIL_MENU)
       .filter((e) => !['/', '/outcomes', '/outcomes/funnel', '/states'].includes(e.to))
       .map((e) => e.to),
-    '/staff/operations',
-    '/staff/admin',
     DATA_ISSUE_ROUTE,
     '/privacy',
     '/accessibility',
