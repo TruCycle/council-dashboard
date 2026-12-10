@@ -19,7 +19,23 @@
  *   the figure of the council.
  * - Partners: the `b2c` and `b2b` handovers of each configured partner.
  * - Frequency and trend: the same figures for the four listing weeks that end
- *   in this week, oldest first, with the same cut-off.
+ *   in this week, oldest first. Previous week: the counts of the week before.
+ *
+ * HISTORY RULE (BLK-1, D-40). A figure of an earlier week (previous week,
+ * frequency, trend) is published only as the exact cell that the snapshot of
+ * that week published: a value stays the same value, a hidden cell stays
+ * hidden. A week with no snapshot (it failed closed, it was never built, or
+ * its folder is missing) gives `no_figure` for each of its figures. The
+ * builder never recomputes an earlier week from events. The lines of each
+ * earlier snapshot, with its published cells, are context lines of the audit,
+ * and each earlier figure is in the audit under its shared id.
+ *
+ * REVISION RULE (SF-6). Revision n + 1 of a week keeps hidden every cell that
+ * an earlier revision of the week hid (a cell that is zero now cannot be
+ * hidden: the build fails closed). Every exact cell of an earlier revision
+ * is a prior: while the figure is hidden now, the audit knows that cell. When
+ * that cannot be made safe, the build fails closed and the earlier revision
+ * stays the newest.
  * - Chain stages (TruCycle only): offered = C1, reused or recycled = C3 + C8,
  *   fly-tipping reports = the reports of the week. No patterns are published
  *   (an empty list): each pattern needs a rule of its own, and none is agreed.
@@ -51,6 +67,7 @@ import {
   type Exports,
   type Flows,
   type FlyTipping,
+  type Line,
   type Funnel,
   type Leaderboard,
   type Manifest,
@@ -63,8 +80,8 @@ import {
   type ZoneMeasure,
   type Zones,
 } from '@council/contracts'
-import { cohortItems, countItems, eventsOfCouncil, type ItemFacts, type RawCounts } from './reconcile'
-import { SuppressionPlan, type ProtectResult } from './suppress'
+import { cohortItems, countItems, eventsOfCouncil, type ItemFacts } from './reconcile'
+import { SuppressionError, SuppressionPlan, type ProtectResult } from './suppress'
 import { addDays, isIsoUtc, ukWeekStart } from './time'
 import { validateEvents } from './validate'
 
@@ -101,6 +118,19 @@ export interface BuildOptions {
    * another council is ever given to the builder.
    */
   peerRates?: readonly (number | null)[]
+  /**
+   * The published snapshots of this council that the build must agree with.
+   * Default: none, so every figure of an earlier week is `no_figure`.
+   */
+  history?: History
+}
+
+/** Published snapshots of one council, read from the output folder (see history.ts). */
+export interface History {
+  /** The newest published revision of each earlier week, by week start. A week that is not here has no snapshot. */
+  weeks: Readonly<Record<string, SnapshotFiles>>
+  /** The published revisions of the week that is built, oldest first. */
+  revisions: readonly SnapshotFiles[]
 }
 
 export interface SnapshotFiles {
@@ -127,6 +157,8 @@ export interface BuildReport {
   extraHidden: string[]
   /** The figures that the contract helpers (protectTable, protectList) hid beyond rule 1. */
   helperHidden: string[]
+  /** The figures that stay hidden because an earlier revision of the week hid them. */
+  forcedHidden: string[]
   eventsRead: number
   eventsRejected: number
 }
@@ -139,6 +171,13 @@ const countId = (id: CountId, week: string) => `C:${id}@${week}`
 const handedOverId = (week: string) => `HO@${week}`
 const flytippingId = (week: string) => `FT@${week}`
 const channelId = (channel: string) => `flows:channel:${channel}`
+const zoneId = (m: ZoneMeasure, code: string) => `zones:${m}:${code}`
+const outcomeCellId = (category: string, id: string) => `outcomes:${category}:${id}`
+const outcomeRowId = (category: string) => `outcomes:${category}:listed`
+const partnerId = (label: string) => `partner:${label}`
+const WEEK_TAG = /@(\d{4}-\d{2}-\d{2})$/
+/** The week of a figure id with a week tag, or null (a figure of the snapshot's own week). */
+const weekOfId = (id: string): string | null => WEEK_TAG.exec(id)?.[1] ?? null
 
 function checkOptions(options: BuildOptions): CouncilConfig {
   if (!isMonday(options.weekStart)) throw new RangeError(`A week starts on a Monday: ${options.weekStart}`)
@@ -205,11 +244,14 @@ export function buildSnapshotWithReport(events: readonly unknown[], options: Bui
 
   const weeks = [addDays(W, -21), addDays(W, -14), addDays(W, -7), W]
   const previous = weeks[2]!
+  const history = options.history ?? { weeks: {}, revisions: [] }
+  checkHistory(history, council.id, W)
   const captured = new Set(options.captured)
   const items = cohortItems(valid, { councilId: council.id, cutoffAt: options.cutoffAt, captured: options.captured })
   const itemsOf = (week: string) => items.filter((i) => i.week === week)
-  const counts = new Map<string, RawCounts>(weeks.map((w) => [w, countItems(itemsOf(w))]))
-  const sumRulePassed = weeks.every((w) => sumRuleHolds(counts.get(w)!))
+  // Only the own week is counted: an earlier week is never recomputed.
+  const raw = countItems(itemsOf(W))
+  const sumRulePassed = sumRuleHolds(raw)
   if (!sumRulePassed) throw new Error('The sum rule does not hold on the raw counts')
 
   const reports = eventsOfCouncil(valid, council.id, options.cutoffAt).filter((e) => e.type === 'flytipping.reported')
@@ -222,22 +264,33 @@ export function buildSnapshotWithReport(events: readonly unknown[], options: Bui
 
   const plan = new SuppressionPlan(k)
 
-  // --- Council counts of the four weeks (locked: cellFromCount only) -------
-  for (const w of weeks) {
-    const raw = counts.get(w)!
-    const files = w === W ? ['overview'] : w === previous ? ['overview'] : []
-    for (const id of COUNT_IDS) {
-      plan.figure(countId(id, w), raw[id], { locked: true, notCaptured: !captured.has(id), file: files[0] })
+  // --- Earlier weeks: the cells of their own snapshots (history rule) -------
+  for (const e of weeks.slice(0, 3)) {
+    const snapshot = history.weeks[e]
+    const published = snapshot ? ownWeekCells(snapshot) : null
+    const earlier = (id: string): Cell => {
+      if (!published) return cell.noFigure()
+      const c = published.get(id)
+      if (!c) throw new Error(`History: the snapshot of ${e} has no figure ${id}`)
+      return c
     }
-    // Earlier snapshots published these counts: they are context lines here.
-    plan.line(`outcomes of ${w}`, OUTCOME_COUNT_IDS.map((id) => countId(id, w)), countId('C1', w))
-    plan.figure(handedOverId(w), raw.C3 + raw.C8, { file: 'flows' })
-    plan.line(`C3 + C8 of ${w}`, [countId('C3', w), countId('C8', w)], handedOverId(w))
-    plan.figure(flytippingId(w), reportsOf(w).length, { file: 'flytipping' })
+    if (e === previous) for (const id of COUNT_IDS) plan.fixed(countId(id, e), earlier(countId(id, e)), { file: 'overview' })
+    plan.fixed(handedOverId(e), earlier(handedOverId(e)), { file: 'flows' })
+    plan.fixed(flytippingId(e), earlier(flytippingId(e)), { file: 'flytipping' })
+    if (snapshot) plan.context(publishedLines(snapshot).map((l) => tagLine(l, e)))
   }
-  for (const id of FUNNEL_STAGES) plan.figure(countId(id, W), counts.get(W)![id], { file: 'funnel' })
-  for (const id of ['C1'] as const) plan.figure(countId(id, W), counts.get(W)![id], { file: 'chain' })
-  for (const file of ['overview', 'chain']) plan.figure(handedOverId(W), counts.get(W)!.C3 + counts.get(W)!.C8, { file })
+
+  // --- Council counts of the week (locked: cellFromCount only) --------------
+  for (const id of COUNT_IDS) {
+    plan.figure(countId(id, W), raw[id], { locked: true, notCaptured: !captured.has(id), file: 'overview' })
+  }
+  plan.line(`outcomes of ${W}`, OUTCOME_COUNT_IDS.map((id) => countId(id, W)), countId('C1', W))
+  plan.figure(handedOverId(W), raw.C3 + raw.C8, { file: 'flows' })
+  plan.line(`C3 + C8 of ${W}`, [countId('C3', W), countId('C8', W)], handedOverId(W))
+  plan.figure(flytippingId(W), reportsOf(W).length, { file: 'flytipping' })
+  for (const id of FUNNEL_STAGES) plan.figure(countId(id, W), raw[id], { file: 'funnel' })
+  for (const id of ['C1'] as const) plan.figure(countId(id, W), raw[id], { file: 'chain' })
+  for (const file of ['overview', 'chain']) plan.figure(handedOverId(W), raw.C3 + raw.C8, { file })
   plan.figure(flytippingId(W), reportsOf(W).length, { file: 'chain' })
 
   // --- Outcomes: category by outcome ----------------------------------------
@@ -247,8 +300,8 @@ export function buildSnapshotWithReport(events: readonly unknown[], options: Bui
     OUTCOME_COUNT_IDS.map((id) => cohort.filter((i) => (i.category ?? NOT_KNOWN_CATEGORY) === category && i.outcome === id).length),
   )
   const outcomeIds = {
-    cell: (r: number, c: number) => `outcomes:${r}:${OUTCOME_COUNT_IDS[c]}`,
-    row: (r: number) => `outcomes:${r}:listed`,
+    cell: (r: number, c: number) => outcomeCellId(categories[r]!, OUTCOME_COUNT_IDS[c]!),
+    row: (r: number) => outcomeRowId(categories[r]!),
     column: (c: number) => countId(OUTCOME_COUNT_IDS[c]!, W),
     grand: countId('C1', W),
   }
@@ -280,7 +333,7 @@ export function buildSnapshotWithReport(events: readonly unknown[], options: Bui
   const partnerChannelsRaw = PARTNER_CHANNELS.reduce((a, ch) => a + exchanges.filter((i) => i.handover?.channel === ch).length, 0)
   plan.figure('flows:b2c+b2b', partnerChannelsRaw, { virtual: true })
   plan.line('b2c + b2b', PARTNER_CHANNELS.map(channelId), 'flows:b2c+b2b')
-  const partnerIds = council.partners.map((_, i) => `partners:${i}`)
+  const partnerIds = council.partners.map((p) => partnerId(p.label))
   const partnerRaw = council.partners.map(
     (p) => exchanges.filter((i) => i.handover?.partner_org_id === p.partner_org_id && (PARTNER_CHANNELS as readonly string[]).includes(i.handover.channel)).length,
   )
@@ -288,7 +341,6 @@ export function buildSnapshotWithReport(events: readonly unknown[], options: Bui
 
   // --- Zones ------------------------------------------------------------------
   const zoneCodes = [...council.zones.map((z) => z.zone_code), UNKNOWN_ZONE]
-  const zoneId = (m: ZoneMeasure, code: string) => `zones:${m}:${code}`
   const zoneRaw: Record<ZoneMeasure, number[]> = {
     listed: zoneCodes.map((z) => cohort.filter((i) => zoneOf(i.zone_code) === z).length),
     handed_over: zoneCodes.map((z) => exchanges.filter((i) => zoneOf(i.zone_code) === z).length),
@@ -304,6 +356,25 @@ export function buildSnapshotWithReport(events: readonly unknown[], options: Bui
   for (const m of ZONE_MEASURES) {
     const files = ['zones', ...(m === 'flytipping_reports' ? ['flytipping'] : []), ...(m === 'listed' || m === 'handed_over' ? ['leaderboard'] : [])]
     plan.list(`zones ${m}`, zoneCodes.map((z) => zoneId(m, z)), zoneRaw[m], zoneTotals[m], { files })
+  }
+
+  // --- Earlier revisions of this week (revision rule) -----------------------
+  for (const earlier of history.revisions) {
+    const rev = earlier['manifest.json'].revision
+    for (const { id, cell: was } of publishedFigures(earlier)) {
+      if (id === null || (weekOfId(id) !== null && weekOfId(id) !== W)) continue
+      // A figure that this build does not have (a category with no items now) is not published.
+      if (!plan.has(id)) continue
+      const f = plan.get(id)
+      if (f.notCaptured || f.virtual) continue
+      if (was.state === 'suppressed' || was.state === 'partial_total') {
+        if (f.raw === 0) throw new SuppressionError(`An earlier revision (${rev}) hid ${id}, and it is zero now: a zero is never hidden`)
+        if (!f.forced) plan.forceHide(id)
+        if (was.state === 'suppressed' || f.raw >= was.at_least) plan.prior(id, was)
+      } else if (was.state === 'value' || was.state === 'zero') {
+        plan.prior(id, was)
+      }
+    }
   }
 
   // --- Suppression to a fixed point (throws when it cannot) -----------------
@@ -449,33 +520,120 @@ export function buildSnapshotWithReport(events: readonly unknown[], options: Bui
     'exports.json': { history: [] },
     'operations.json': operations,
   }
-  assertEveryFigureAudited(files, plan, c, {
-    week: W,
-    previous,
-    partners: council.partners.map((p, i) => ({ label: p.label, id: partnerIds[i]! })),
-  })
+  assertEveryFigureAudited(files, plan, c)
   assertPublishable(files, k, council, options.councils)
-  return { files, report: { extraHidden: result.extraHidden, helperHidden: result.helperHidden, eventsRead: own.length, eventsRejected: rejected.length } }
+  return {
+    files,
+    report: {
+      extraHidden: result.extraHidden,
+      helperHidden: result.helperHidden,
+      forcedHidden: result.forcedHidden,
+      eventsRead: own.length,
+      eventsRejected: rejected.length,
+    },
+  }
 }
 
-interface FigureKeys {
-  week: string
-  previous: string
-  /** The label and the figure id of each partner. */
-  partners: readonly { label: string; id: string }[]
+/** Fail closed: the history is of this council, of earlier weeks, and of this week for revisions. */
+function checkHistory(history: History, councilId: string, week: string): void {
+  for (const [e, files] of Object.entries(history.weeks)) {
+    const m = files['manifest.json']
+    if (m.council.id !== councilId || m.week_start !== e || !(e < week)) throw new RangeError(`History: the snapshot given for ${e} is not an earlier week of this council`)
+  }
+  for (const files of history.revisions) {
+    const m = files['manifest.json']
+    if (m.council.id !== councilId || m.week_start !== week) throw new RangeError('History: a revision given is not of this council and week')
+  }
+}
+
+/** The cells of the figures of a snapshot's own week, by figure id. */
+function ownWeekCells(files: SnapshotFiles): Map<string, Cell> {
+  const week = files['manifest.json'].week_start
+  const out = new Map<string, Cell>()
+  for (const [id, c] of figureCells(files)) if (weekOfId(id) === week) out.set(id, c)
+  return out
+}
+
+/** Gives every id of a line of week `week` its week tag, so it cannot meet a figure of another week. */
+function tagLine(line: Line, week: string): Line {
+  const tag = (id: string) => (weekOfId(id) === null ? `${id}@${week}` : id)
+  return {
+    ...line,
+    name: `snapshot of ${week}: ${line.name}`,
+    partIds: (line.partIds ?? []).map((id) => tag(id ?? '')),
+    totalId: tag(line.totalId ?? ''),
+  }
+}
+
+/**
+ * One cell for each figure id of a published snapshot. Throws when a figure
+ * is in two places with two cells (a broken file: fail closed).
+ */
+export function figureCells(files: SnapshotFiles): Map<string, Cell> {
+  const out = new Map<string, Cell>()
+  for (const { where, id, cell: c } of publishedFigures(files)) {
+    if (id === null) continue
+    const before = out.get(id)
+    if (before && JSON.stringify(before) !== JSON.stringify(c)) throw new Error(`Snapshot: ${where} shows a figure with two cells`)
+    out.set(id, c)
+  }
+  return out
+}
+
+/**
+ * The lines of the own week of a published snapshot, with the figure ids of
+ * the builder and the published cells: the lines that are not optional (the
+ * outcomes, the handed-over figure, the outcomes and flows tables, the
+ * wards of each measure).
+ */
+export function publishedLines(files: SnapshotFiles): Line[] {
+  const W = files['manifest.json'].week_start
+  const cells = figureCells(files)
+  const get = (id: string): Cell => {
+    const c = cells.get(id)
+    if (!c) throw new Error(`Snapshot of ${W}: no figure ${id}`)
+    return c
+  }
+  const line = (name: string, parts: readonly string[], total: string): Line => ({ name, parts: parts.map(get), partIds: [...parts], total: get(total), totalId: total })
+  const lines: Line[] = [
+    line(`outcomes of ${W}`, OUTCOME_COUNT_IDS.map((id) => countId(id, W)), countId('C1', W)),
+    line(`C3 + C8 of ${W}`, [countId('C3', W), countId('C8', W)], handedOverId(W)),
+  ]
+  const categories = files['outcomes.json'].rows.map((r) => r.category)
+  if (categories.length > 0) {
+    for (const cat of categories) lines.push(line(`outcomes row ${cat}`, OUTCOME_COUNT_IDS.map((id) => outcomeCellId(cat, id)), outcomeRowId(cat)))
+    for (const id of OUTCOME_COUNT_IDS) lines.push(line(`outcomes column ${id}`, categories.map((cat) => outcomeCellId(cat, id)), countId(id, W)))
+    lines.push(line('outcomes row totals', categories.map(outcomeRowId), countId('C1', W)))
+  }
+  const materials = files['flows.json'].by_material.map((m) => m.material)
+  for (const m of materials) lines.push(line(`flows row ${m}`, EXCHANGE_CHANNELS.map((ch) => `flows:${m}:${ch}`), `flows:${m}`))
+  for (const ch of EXCHANGE_CHANNELS) lines.push(line(`flows column ${ch}`, materials.map((m) => `flows:${m}:${ch}`), channelId(ch)))
+  lines.push(line('flows row totals', materials.map((m) => `flows:${m}`), handedOverId(W)))
+  lines.push(line('flows column totals', EXCHANGE_CHANNELS.map(channelId), handedOverId(W)))
+  const codes = [...files['zones.json'].zones.map((z) => z.zone_code), UNKNOWN_ZONE]
+  const totals: Record<ZoneMeasure, string> = {
+    listed: countId('C1', W),
+    handed_over: handedOverId(W),
+    flytipping_reports: flytippingId(W),
+    recycling_point_use: channelId('recycling_point'),
+  }
+  for (const m of ZONE_MEASURES) lines.push(line(`zones ${m}`, codes.map((code) => zoneId(m, code)), totals[m]))
+  return lines
 }
 
 /**
  * The figure id of every published cell, by its place in the files. A cell
- * that is no figure (a partner has no listed count) has the id null.
+ * that is no figure (a partner has no listed count) has the id null. The ids
+ * of the snapshot's own week are the ids of the builder; a figure of another
+ * week has the week in its id.
  */
-export function publishedFigures(files: SnapshotFiles, keys: FigureKeys): { where: string; id: string | null; cell: Cell }[] {
+export function publishedFigures(files: SnapshotFiles): { where: string; id: string | null; cell: Cell }[] {
   const out: { where: string; id: string | null; cell: Cell }[] = []
   const put = (where: string, id: string | null, value: Cell) => out.push({ where, id, cell: value })
-  const W = keys.week
+  const W = files['manifest.json'].week_start
   const o = files['overview.json']
   for (const id of COUNT_IDS) put(`overview.counts.${id}`, countId(id, W), o.counts[id])
-  if (o.previous_week) for (const id of COUNT_IDS) put(`overview.previous_week.${id}`, countId(id, keys.previous), o.previous_week[id])
+  if (o.previous_week) for (const id of COUNT_IDS) put(`overview.previous_week.${id}`, countId(id, addDays(W, -7)), o.previous_week[id])
   const rates: [keyof Overview['rates'], string, string][] = [
     ['pass', countId('C2', W), countId('C1', W)],
     ['peer_handover', countId('C3', W), countId('C1', W)],
@@ -487,8 +645,8 @@ export function publishedFigures(files: SnapshotFiles, keys: FigureKeys): { wher
   }
   const out_ = files['outcomes.json']
   out_.rows.forEach((row, r) => {
-    put(`outcomes.rows.${r}.listed`, `outcomes:${r}:listed`, row.listed)
-    for (const id of OUTCOME_COUNT_IDS) put(`outcomes.rows.${r}.${id}`, `outcomes:${r}:${id}`, row.outcomes[id])
+    put(`outcomes.rows.${r}.listed`, outcomeRowId(row.category), row.listed)
+    for (const id of OUTCOME_COUNT_IDS) put(`outcomes.rows.${r}.${id}`, outcomeCellId(row.category, id), row.outcomes[id])
   })
   put('outcomes.total.listed', countId('C1', W), out_.total.listed)
   for (const id of OUTCOME_COUNT_IDS) put(`outcomes.total.${id}`, countId(id, W), out_.total.outcomes[id])
@@ -501,7 +659,6 @@ export function publishedFigures(files: SnapshotFiles, keys: FigureKeys): { wher
   })
   flows.frequency.forEach((f) => put(`flows.frequency.${f.week_start}`, handedOverId(f.week_start), f.exchanges))
   const zones = files['zones.json']
-  const zoneId = (m: ZoneMeasure, code: string) => `zones:${m}:${code}`
   zones.zones.forEach((z) => ZONE_MEASURES.forEach((m) => put(`zones.${z.zone_code}.${m}`, zoneId(m, z.zone_code), z.measures[m])))
   ZONE_MEASURES.forEach((m) => put(`zones.unknown.${m}`, zoneId(m, UNKNOWN_ZONE), zones.unknown_area[m]))
   const ft = files['flytipping.json']
@@ -518,9 +675,8 @@ export function publishedFigures(files: SnapshotFiles, keys: FigureKeys): { wher
     put(`leaderboard.${code}.rate.numerator`, zoneId('handed_over', code), row.handover_rate.numerator)
     put(`leaderboard.${code}.rate.denominator`, zoneId('listed', code), row.handover_rate.denominator)
   })
-  const partnerByLabel = new Map(keys.partners.map((p) => [p.label, p.id]))
   lb.partners.forEach((row) => {
-    const id = partnerByLabel.get(row.label) ?? `unknown partner ${row.label}`
+    const id = partnerId(row.label)
     put(`leaderboard.partner.${row.label}.handed_over`, id, row.measures.handed_over)
     put(`leaderboard.partner.${row.label}.rate.numerator`, id, row.handover_rate.numerator)
     put(`leaderboard.partner.${row.label}.listed`, null, row.measures.listed)
@@ -534,8 +690,8 @@ export function publishedFigures(files: SnapshotFiles, keys: FigureKeys): { wher
  * that the audit saw. So every exact figure of every file (rates, chain,
  * frequency, trend, leaderboard) is in the cross-file audit under its id.
  */
-function assertEveryFigureAudited(files: SnapshotFiles, plan: SuppressionPlan, c: (id: string) => Cell, keys: FigureKeys): void {
-  const mapped = publishedFigures(files, keys)
+function assertEveryFigureAudited(files: SnapshotFiles, plan: SuppressionPlan, c: (id: string) => Cell): void {
+  const mapped = publishedFigures(files)
   for (const { where, id, cell: published } of mapped) {
     if (id === null) {
       if (published.state !== 'no_figure') throw new Error(`Audit: ${where} is not a figure but has a count`)

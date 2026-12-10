@@ -8,8 +8,12 @@
  *   snapshot id and a revision note.
  * "Content" is every file except the manifest times and ids and the builder
  * run facts, so a rebuild at a later time with the same figures is a no-op.
+ * - A new revision that shows (as a value or a zero) a figure that an earlier
+ *   revision of the week hid is refused, and nothing is written (fail
+ *   closed). The build keeps those cells hidden (revision rule, build.ts);
+ *   this is the last check.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
   SNAPSHOT_FILES,
@@ -19,7 +23,8 @@ import {
   type Manifest,
   type SnapshotIndex,
 } from '@council/contracts'
-import type { SnapshotFiles } from './build'
+import { figureCells, type SnapshotFiles } from './build'
+import { readIndex, readSnapshot } from './history'
 
 export interface PublishResult {
   status: 'written' | 'unchanged'
@@ -43,18 +48,16 @@ function content(files: SnapshotFiles): string {
   return JSON.stringify([manifest, rest, files['operations.json'].isolation_tests])
 }
 
-function readIndex(outDir: string, councilId: string): SnapshotIndex {
-  const path = join(outDir, snapshotIndexPath(councilId))
-  if (!existsSync(path)) return { council_id: councilId, snapshots: [] }
-  const index = JSON.parse(readFileSync(path, 'utf8')) as SnapshotIndex
-  if (index.council_id !== councilId || !Array.isArray(index.snapshots)) throw new Error(`Bad index of ${councilId}`)
-  return index
-}
-
-function readSnapshot(outDir: string, councilId: string, id: string): SnapshotFiles {
-  const files: Partial<Record<string, unknown>> = {}
-  for (const file of SNAPSHOT_FILES) files[file] = JSON.parse(readFileSync(join(outDir, snapshotPath(councilId, id, file)), 'utf8'))
-  return files as unknown as SnapshotFiles
+/** Throws when the new files show a figure that an earlier revision hid. */
+function assertKeepsHidden(earlier: SnapshotFiles, files: SnapshotFiles, revision: number): void {
+  const now = figureCells(files)
+  for (const [id, was] of figureCells(earlier)) {
+    if (was.state !== 'suppressed' && was.state !== 'partial_total') continue
+    const c = now.get(id)
+    if (c && (c.state === 'value' || c.state === 'zero')) {
+      throw new Error(`Revision ${revision} would show ${id}, which revision ${earlier['manifest.json'].revision} hid: nothing is written`)
+    }
+  }
 }
 
 const newestFirst = (a: SnapshotIndex['snapshots'][number], b: SnapshotIndex['snapshots'][number]): number =>
@@ -76,6 +79,7 @@ export function publishSnapshot(outDir: string, councilId: string, files: Snapsh
       if (content(old) === content(files)) return { status: 'unchanged', snapshotId: newest.snapshot_id, revision: newest.revision }
     }
     revision = newest.revision + 1
+    for (const s of sameWeek) assertKeepsHidden(readSnapshot(outDir, councilId, s.snapshot_id), files, revision)
     note ??= `Revision ${revision}: rebuilt with events up to ${manifest.cutoff_at}. Figures changed since revision ${newest.revision}.`
   }
 

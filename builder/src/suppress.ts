@@ -28,6 +28,18 @@
  * 6. Fail closed: when no figure is left to hide, a `SuppressionError` is
  *    thrown and no snapshot is made.
  *
+ * WHAT OTHER SNAPSHOTS ADD (the history and revision rules, see build.ts)
+ * - A fixed figure has a cell that another snapshot published. Its cell is
+ *   never changed here: it is not hidden, not shown again, and it has no raw
+ *   count, so it is in no raw line.
+ * - Context lines are the lines of other snapshots, with their published
+ *   cells and shared figure ids. They are in every audit of the plan.
+ * - A forced figure is hidden because an earlier revision of the week hid
+ *   it. It is never shown again (a zero cannot be forced: it is refused).
+ * - A prior is the cell that an earlier revision published for a figure.
+ *   While the figure is hidden here, the audit knows the prior: a figure that
+ *   the reader saw before is not protected by hiding it now.
+ *
  * Cells are made as in the contract: a hidden total with raw k or more is
  * `partial_total` only when the parts that are shown add up to k or more;
  * else it is `suppressed`. A zero is never hidden. A council count (C1 to C8)
@@ -63,6 +75,8 @@ export interface FigureOptions {
   file?: string
 }
 
+const isHidden = (c: Cell): boolean => c.state === 'suppressed' || c.state === 'partial_total'
+
 interface Figure {
   id: string
   raw: number
@@ -77,6 +91,12 @@ interface Figure {
   byLoop: boolean
   /** The reader knows it exactly from other figures: hiding it is no use, so it is never hidden. */
   known: boolean
+  /** The cell that another snapshot published. No raw count; never changed here. */
+  fixed: Cell | null
+  /** Hidden because an earlier revision hid it. Never shown again. */
+  forced: boolean
+  /** The cells that earlier revisions published for this figure. */
+  priors: Cell[]
   files: Set<string>
   order: number
 }
@@ -93,6 +113,8 @@ export interface ProtectResult {
   extraHidden: string[]
   /** The figures that the contract helpers hid beyond rule 1, and that stay hidden. */
   helperHidden: string[]
+  /** The figures that stay hidden because an earlier revision hid them. */
+  forcedHidden: string[]
 }
 
 export interface TableIds {
@@ -112,6 +134,7 @@ export class SuppressionPlan {
   readonly k: number
   private readonly figures = new Map<string, Figure>()
   private readonly lines: PlanLine[] = []
+  private readonly contextLines: Line[] = []
 
   constructor(k: number = SUPPRESSION_K) {
     if (!Number.isInteger(k) || k < SUPPRESSION_K) {
@@ -124,6 +147,7 @@ export class SuppressionPlan {
   figure(id: string, raw: number, options: FigureOptions = {}): string {
     const known = this.figures.get(id)
     if (known) {
+      if (known.fixed) throw new RangeError(`Figure ${id} is fixed: it has no raw count`)
       if (known.raw !== raw) throw new RangeError(`Figure ${id} has two raw counts`)
       if (options.file) known.files.add(options.file)
       return id
@@ -141,10 +165,69 @@ export class SuppressionPlan {
       byHelper: false,
       byLoop: false,
       known: false,
+      fixed: null,
+      forced: false,
+      priors: [],
       files: new Set(options.file ? [options.file] : []),
       order: this.figures.size,
     })
     return id
+  }
+
+  /**
+   * Adds a figure whose cell another snapshot published (for example a figure
+   * of an earlier week). The cell is published as it is.
+   */
+  fixed(id: string, published: Cell, options: { file?: string } = {}): string {
+    const known = this.figures.get(id)
+    if (known) {
+      if (!known.fixed || JSON.stringify(known.fixed) !== JSON.stringify(published)) throw new RangeError(`Figure ${id} has two cells`)
+      if (options.file) known.files.add(options.file)
+      return id
+    }
+    this.figures.set(id, {
+      id,
+      raw: Number.NaN,
+      locked: true,
+      notCaptured: false,
+      virtual: false,
+      hidden: isHidden(published),
+      byHelper: false,
+      byLoop: false,
+      known: false,
+      fixed: { ...published },
+      forced: false,
+      priors: [],
+      files: new Set(options.file ? [options.file] : []),
+      order: this.figures.size,
+    })
+    return id
+  }
+
+  /** Adds lines of other snapshots (published cells, shared ids) to every audit. */
+  context(lines: readonly Line[]): void {
+    for (const l of lines) {
+      this.contextLines.push({ ...l, parts: l.parts.map((c) => ({ ...c })), total: { ...l.total }, partIds: [...(l.partIds ?? [])] })
+    }
+  }
+
+  /** Hides a figure for good: an earlier revision hid it. */
+  forceHide(id: string): void {
+    const f = this.get(id)
+    if (f.fixed || f.notCaptured || f.virtual) throw new RangeError(`Figure ${id} cannot be forced`)
+    if (f.raw === 0) throw new SuppressionError(`Figure ${id} is zero: a zero is never hidden`)
+    f.hidden = true
+    f.forced = true
+    f.byHelper = false
+    f.byLoop = false
+    f.known = false
+  }
+
+  /** Records the cell that an earlier revision published for a figure. */
+  prior(id: string, published: Cell): void {
+    const f = this.get(id)
+    if (f.fixed) throw new RangeError(`Figure ${id} is fixed`)
+    f.priors.push({ ...published })
   }
 
   has(id: string): boolean {
@@ -157,6 +240,7 @@ export class SuppressionPlan {
    * a reader could assume, which holds only for some data).
    */
   line(name: string, parts: readonly string[], total: string, options: { optional?: boolean } = {}): boolean {
+    for (const id of [...parts, total]) if (this.get(id).fixed) throw new RangeError(`Line ${name}: figure ${id} is fixed and has no raw count`)
     const sum = parts.reduce((a, id) => a + this.get(id).raw, 0)
     if (sum !== this.get(total).raw) {
       if (options.optional) return false
@@ -252,15 +336,27 @@ export class SuppressionPlan {
     return this.cellNow(this.get(id))
   }
 
-  /** The lines as the contract sees them, with the figure ids. */
+  /**
+   * The lines as the contract sees them, with the figure ids: the lines of
+   * the plan, the context lines, one line for each fixed figure (so that every
+   * fixed figure is in the audit under its id), and one line for each prior of
+   * a figure that is hidden now (the reader knows that cell).
+   */
   contractLines(): Line[] {
-    return this.lines.map((l) => ({
+    const own: Line[] = this.lines.map((l) => ({
       name: l.name,
       parts: l.parts.map((id) => this.cellOf(id)),
       partIds: [...l.parts],
       total: this.cellOf(l.total),
       totalId: l.total,
     }))
+    const same = (name: string, id: string, a: Cell, b: Cell): Line => ({ name, parts: [a], partIds: [id], total: b, totalId: id })
+    const extra: Line[] = []
+    for (const f of this.figures.values()) {
+      if (f.fixed) extra.push(same(`published before: ${f.id}`, f.id, f.fixed, f.fixed))
+      else if (f.hidden) for (const p of f.priors) extra.push(same(`earlier revision: ${f.id}`, f.id, this.cellNow(f), p))
+    }
+    return [...own, ...this.contextLines.map((l) => ({ ...l })), ...extra]
   }
 
   /** What the contract audit finds in the current cells. */
@@ -286,6 +382,7 @@ export class SuppressionPlan {
           },
           extraHidden: figures.filter((f) => f.hidden && f.byLoop).map((f) => f.id),
           helperHidden: figures.filter((f) => f.hidden && f.byHelper).map((f) => f.id),
+          forcedHidden: figures.filter((f) => f.forced).map((f) => f.id),
         }
       }
       const bad = findings.find((f) => f.reason === 'inconsistent')
@@ -337,7 +434,7 @@ export class SuppressionPlan {
   /** Takes the first cell that a contract helper gave to a new figure. */
   private fromHelper(id: string, c: Cell): void {
     const f = this.get(id)
-    if (f.notCaptured || f.virtual || f.locked || f.known || f.raw === 0) return
+    if (f.fixed || f.forced || f.notCaptured || f.virtual || f.locked || f.known || f.raw === 0) return
     if ((c.state === 'suppressed' || c.state === 'partial_total') && !f.hidden) {
       f.hidden = true
       f.byHelper = true
@@ -346,6 +443,7 @@ export class SuppressionPlan {
 
   /** The cell of a figure, by the rules of the contract. */
   private cellNow(f: Figure): Cell {
+    if (f.fixed) return { ...f.fixed }
     if (f.notCaptured) return cell.notCaptured()
     if (f.virtual) return cell.noFigure()
     if (!f.hidden) return cellFromCount(f.raw, this.k)
@@ -356,7 +454,7 @@ export class SuppressionPlan {
         if (l.total !== f.id) continue
         const shown = l.parts.reduce((a, id) => {
           const p = this.get(id)
-          return a + (p.hidden || p.notCaptured || p.virtual ? 0 : p.raw)
+          return a + (p.hidden || p.notCaptured || p.virtual || p.fixed ? 0 : p.raw)
         }, 0)
         atLeast = Math.max(atLeast, shown)
       }
@@ -377,7 +475,7 @@ export class SuppressionPlan {
   }
 
   private open(f: Figure): boolean {
-    return !f.hidden && !f.known && !f.locked && !f.notCaptured && !f.virtual && f.raw > 0
+    return !f.hidden && !f.known && !f.locked && !f.forced && !f.fixed && !f.notCaptured && !f.virtual && f.raw > 0
   }
 
   private isTotal(f: Figure): boolean {

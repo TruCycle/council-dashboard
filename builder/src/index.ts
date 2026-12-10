@@ -21,8 +21,10 @@ export {
   type BuildOptions,
   type BuildReport,
   type CouncilConfig,
+  type History,
   type SnapshotFiles,
 } from './build'
+export { readHistory } from './history'
 export {
   auditTable,
   protectTableAudited,

@@ -84,7 +84,7 @@ export function runCli(argv: readonly string[], log: (line: string) => void = co
       failed += 1
       log(`${r.councilId}: NO SNAPSHOT (${r.error})`)
     } else {
-      log(`${r.councilId}: ${r.publish!.status} ${r.publish!.snapshotId}; events read ${r.report!.eventsRead}, rejected ${r.report!.eventsRejected}, helper cells hidden ${r.report!.helperHidden.length}, extra cells hidden ${r.report!.extraHidden.length}`)
+      log(`${r.councilId}: ${r.publish!.status} ${r.publish!.snapshotId}; events read ${r.report!.eventsRead}, rejected ${r.report!.eventsRejected}, helper cells hidden ${r.report!.helperHidden.length}, extra cells hidden ${r.report!.extraHidden.length}, kept hidden for an earlier revision ${r.report!.forcedHidden.length}`)
     }
   }
   return failed > 0 ? 1 : 0
