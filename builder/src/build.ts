@@ -164,6 +164,13 @@ export interface BuildReport {
 }
 
 const FUNNEL_STAGES = ['C1', 'C2', 'C7', 'C3', 'C8'] as const
+/** Counts that are stages of the listed items: each is C1 or less (a relation 'le'). */
+const STAGE_COUNT_IDS = ['C2', 'C7'] as const
+/** Zone measures that are a subset of another measure of the same ward: [part, total]. */
+const ZONE_SUBSETS: readonly (readonly [ZoneMeasure, ZoneMeasure])[] = [
+  ['handed_over', 'listed'],
+  ['recycling_point_use', 'handed_over'],
+]
 const NOT_KNOWN_CATEGORY = 'Not known'
 const PARTNER_CHANNELS = ['b2c', 'b2b'] as const
 
@@ -285,6 +292,8 @@ export function buildSnapshotWithReport(events: readonly unknown[], options: Bui
     plan.figure(countId(id, W), raw[id], { locked: true, notCaptured: !captured.has(id), file: 'overview' })
   }
   plan.line(`outcomes of ${W}`, OUTCOME_COUNT_IDS.map((id) => countId(id, W)), countId('C1', W))
+  // C2 and C7 are stages of listed items (dictionary): each is C1 or less.
+  for (const id of STAGE_COUNT_IDS) plan.line(`${id} <= C1 of ${W}`, [countId(id, W)], countId('C1', W), { relation: 'le' })
   plan.figure(handedOverId(W), raw.C3 + raw.C8, { file: 'flows' })
   plan.line(`C3 + C8 of ${W}`, [countId('C3', W), countId('C8', W)], handedOverId(W))
   plan.figure(flytippingId(W), reportsOf(W).length, { file: 'flytipping' })
@@ -338,6 +347,8 @@ export function buildSnapshotWithReport(events: readonly unknown[], options: Bui
     (p) => exchanges.filter((i) => i.handover?.partner_org_id === p.partner_org_id && (PARTNER_CHANNELS as readonly string[]).includes(i.handover.channel)).length,
   )
   plan.list('partners', partnerIds, partnerRaw, 'flows:b2c+b2b', { files: ['leaderboard'], optional: true })
+  // Whether or not every b2c and b2b handover has a configured partner, the partners handed over b2c + b2b or less.
+  if (partnerIds.length > 0) plan.line('partners <= b2c + b2b', partnerIds, 'flows:b2c+b2b', { relation: 'le' })
 
   // --- Zones ------------------------------------------------------------------
   const zoneCodes = [...council.zones.map((z) => z.zone_code), UNKNOWN_ZONE]
@@ -356,6 +367,11 @@ export function buildSnapshotWithReport(events: readonly unknown[], options: Bui
   for (const m of ZONE_MEASURES) {
     const files = ['zones', ...(m === 'flytipping_reports' ? ['flytipping'] : []), ...(m === 'listed' || m === 'handed_over' ? ['leaderboard'] : [])]
     plan.list(`zones ${m}`, zoneCodes.map((z) => zoneId(m, z)), zoneRaw[m], zoneTotals[m], { files })
+  }
+  // Subsets by the ward of the listing (dictionary, review 4 BLK-1): in each
+  // ward, handed over <= listed and recycling point use <= handed over.
+  for (const code of zoneCodes) {
+    for (const [part, total] of ZONE_SUBSETS) plan.line(`ward ${code}: ${part} <= ${total}`, [zoneId(part, code)], zoneId(total, code), { relation: 'le' })
   }
 
   // --- Earlier revisions of this week (revision rule) -----------------------
@@ -594,10 +610,18 @@ export function publishedLines(files: SnapshotFiles): Line[] {
     if (!c) throw new Error(`Snapshot of ${W}: no figure ${id}`)
     return c
   }
-  const line = (name: string, parts: readonly string[], total: string): Line => ({ name, parts: parts.map(get), partIds: [...parts], total: get(total), totalId: total })
+  const line = (name: string, parts: readonly string[], total: string, relation: Line['relation'] = 'eq'): Line => ({
+    name,
+    parts: parts.map(get),
+    partIds: [...parts],
+    total: get(total),
+    totalId: total,
+    relation,
+  })
   const lines: Line[] = [
     line(`outcomes of ${W}`, OUTCOME_COUNT_IDS.map((id) => countId(id, W)), countId('C1', W)),
     line(`C3 + C8 of ${W}`, [countId('C3', W), countId('C8', W)], handedOverId(W)),
+    ...STAGE_COUNT_IDS.map((id) => line(`${id} <= C1 of ${W}`, [countId(id, W)], countId('C1', W), 'le')),
   ]
   const categories = files['outcomes.json'].rows.map((r) => r.category)
   if (categories.length > 0) {
@@ -618,6 +642,16 @@ export function publishedLines(files: SnapshotFiles): Line[] {
     recycling_point_use: channelId('recycling_point'),
   }
   for (const m of ZONE_MEASURES) lines.push(line(`zones ${m}`, codes.map((code) => zoneId(m, code)), totals[m]))
+  for (const code of codes) {
+    for (const [part, total] of ZONE_SUBSETS) lines.push(line(`ward ${code}: ${part} <= ${total}`, [zoneId(part, code)], zoneId(total, code), 'le'))
+  }
+  // The partners against b2c + b2b, a sum that is published nowhere.
+  const partners = files['leaderboard.json'].partners.map((p) => partnerId(p.label))
+  if (partners.length > 0) {
+    const sum = { id: 'flows:b2c+b2b', cell: cell.noFigure() }
+    lines.push({ name: 'b2c + b2b', parts: PARTNER_CHANNELS.map((ch) => get(channelId(ch))), partIds: PARTNER_CHANNELS.map(channelId), total: sum.cell, totalId: sum.id })
+    lines.push({ ...line('partners <= b2c + b2b', partners, partners[0]!, 'le'), total: sum.cell, totalId: sum.id })
+  }
   return lines
 }
 

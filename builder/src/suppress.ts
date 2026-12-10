@@ -58,6 +58,7 @@ import {
   tableLines,
   type Cell,
   type Line,
+  type LineRelation,
   type ProtectedTable,
   type RecoverableCell,
 } from '@council/contracts'
@@ -105,6 +106,8 @@ interface PlanLine {
   name: string
   parts: string[]
   total: string
+  /** 'eq': the parts add up to the total. 'le': to the total or less (contract 1.3). */
+  relation: LineRelation
 }
 
 export interface ProtectResult {
@@ -235,18 +238,23 @@ export class SuppressionPlan {
   }
 
   /**
-   * Adds a line: the parts add up to the total, on raw counts. A line that
-   * does not hold is an error, or is skipped when it is optional (a line that
-   * a reader could assume, which holds only for some data).
+   * Adds a line: the parts add up to the total, on raw counts. With relation
+   * 'le', the parts add up to the total or less: a subset that a reader knows
+   * from the published meanings (for example handed over <= listed in a
+   * ward). A line that does not hold is an error, or is skipped when it is
+   * optional (a line that a reader could assume, which holds only for some
+   * data).
    */
-  line(name: string, parts: readonly string[], total: string, options: { optional?: boolean } = {}): boolean {
+  line(name: string, parts: readonly string[], total: string, options: { optional?: boolean; relation?: LineRelation } = {}): boolean {
     for (const id of [...parts, total]) if (this.get(id).fixed) throw new RangeError(`Line ${name}: figure ${id} is fixed and has no raw count`)
+    const relation = options.relation ?? 'eq'
     const sum = parts.reduce((a, id) => a + this.get(id).raw, 0)
-    if (sum !== this.get(total).raw) {
+    const holds = relation === 'le' ? sum <= this.get(total).raw : sum === this.get(total).raw
+    if (!holds) {
       if (options.optional) return false
-      throw new RangeError(`Line ${name} does not add up: ${parts.length} parts`)
+      throw new RangeError(`Line ${name} does not hold: ${parts.length} parts`)
     }
-    this.lines.push({ name, parts: [...parts], total })
+    this.lines.push({ name, parts: [...parts], total, relation })
     return true
   }
 
@@ -349,6 +357,7 @@ export class SuppressionPlan {
       partIds: [...l.parts],
       total: this.cellOf(l.total),
       totalId: l.total,
+      relation: l.relation,
     }))
     const same = (name: string, id: string, a: Cell, b: Cell): Line => ({ name, parts: [a], partIds: [id], total: b, totalId: id })
     const extra: Line[] = []
@@ -451,7 +460,8 @@ export class SuppressionPlan {
       // "22+": the parts that are shown. Only when that figure is k or more.
       let atLeast = 0
       for (const l of this.lines) {
-        if (l.total !== f.id) continue
+        // Only an equality says what the shown parts of a total are.
+        if (l.total !== f.id || l.relation !== 'eq') continue
         const shown = l.parts.reduce((a, id) => {
           const p = this.get(id)
           return a + (p.hidden || p.notCaptured || p.virtual || p.fixed ? 0 : p.raw)
@@ -479,7 +489,7 @@ export class SuppressionPlan {
   }
 
   private isTotal(f: Figure): boolean {
-    return this.lines.some((l) => l.total === f.id)
+    return this.lines.some((l) => l.total === f.id && l.relation === 'eq')
   }
 
   /** The rule of contract 1.2 for the next figure to hide, on the figure ids of the plan. */
