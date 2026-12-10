@@ -50,6 +50,7 @@
  * council is read: the events are filtered first, and the filter is checked.
  */
 import {
+  auditLines,
   categoryGroups,
   cell,
   COMPARISON_FIGURES,
@@ -604,6 +605,13 @@ export function buildSnapshotWithReport(events: readonly unknown[], options: Bui
   }
   assertEveryFigureAudited(files, plan, c)
   assertPublishable(files, k, council, options.councils)
+  // Review 6 m-1: the lines a reader gets from the files, including the group
+  // lines, are checked before the snapshot is returned. A build that leaves
+  // the group lines out fails closed here.
+  const givenAway = auditLines(publishedLines(files), k)
+  if (givenAway.length > 0) {
+    throw new Error(`Snapshot of ${W}: a published line gives away ${givenAway.map((f) => f.id).join(', ')}`)
+  }
   return {
     files,
     report: {

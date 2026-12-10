@@ -431,6 +431,19 @@ describe('buildSnapshot: rules', () => {
     expect(low['leaderboard.json'].council_position).toBeNull()
   })
 
+  it('puts a handed-over item with no material in the other group', () => {
+    const events = many(6, 'p2p', { category: 'Oddments' }).map((event) => {
+      const copy: ReportingEvent = { ...event }
+      delete copy.material
+      return copy
+    })
+    const files = buildSnapshot(events, options())
+    const group = files['flows.json'].category_groups?.find((g) => g.categories.includes('Oddments'))
+    expect(group?.materials).toEqual(['other'])
+    expect(files['flows.json'].by_material.find((m) => m.material === 'other')?.total).toEqual({ state: 'value', value: 6 })
+    expect(files['flows.json'].by_material.find((m) => m.material === 'mixed')?.total).toEqual({ state: 'zero' })
+  })
+
   it('gives a percent only when both parts are published values', () => {
     const files = buildSnapshot([...many(30, 'p2p'), ...many(20, 'open')], options())
     expect(files['overview.json'].rates.peer_handover).toEqual({

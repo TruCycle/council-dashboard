@@ -108,4 +108,42 @@ describe('screen guard: category groups (contract 1.4)', () => {
     expect(check(groups((g) => (g[0]!.materials = ['wood'])))).toThrow(/no category group/)
     expect(check(groups((g) => ((g[0] as unknown as Record<string, unknown>).count = 3)))).toThrow(/category group is bad/)
   })
+
+  // Review 6 SF-2. These three cases are the checks a mutant can delete
+  // while the tests above still pass: a valued category left out (its
+  // materials stay in another group), a category whose only handover is
+  // suppressed, and an extra name that is not an outcomes row.
+  function dropCategory(d: Showcase, name: string): void {
+    const groups = d.flows.category_groups ?? []
+    const host = groups.find((g) => !g.categories.includes(name))
+    if (!host) throw new Error('need another group')
+    for (const g of groups) {
+      if (!g.categories.includes(name)) continue
+      for (const m of g.materials) if (!host.materials.includes(m)) host.materials.push(m)
+    }
+    d.flows.category_groups = groups
+      .map((g) => ({ ...g, categories: g.categories.filter((c) => c !== name) }))
+      .filter((g) => g.categories.length > 0)
+  }
+
+  it('refuses a 1.4 file that leaves out a category with a handover value', () => {
+    const valued = published.outcomes.rows.find((r) => r.outcomes.C3.state === 'value' || r.outcomes.C8.state === 'value')
+    expect(valued, 'the showcase has a category with a handover value').toBeTruthy()
+    expect(check(changed((d) => dropCategory(d, valued!.category)))).toThrow(/a category with handovers is in no category group/)
+  })
+
+  it('refuses a 1.4 file that leaves out a category whose only handover is suppressed', () => {
+    const name = published.outcomes.rows[0]!.category
+    const data = changed((d) => {
+      const row = d.outcomes.rows.find((r) => r.category === name)!
+      row.outcomes.C3 = cell.suppressed()
+      row.outcomes.C8 = cell.zero()
+      dropCategory(d, name)
+    })
+    expect(check(data)).toThrow(/a category with handovers is in no category group/)
+  })
+
+  it('refuses a group that names a category that is not an outcomes row', () => {
+    expect(check(changed((d) => d.flows.category_groups![0]!.categories.push('Sofas')))).toThrow(/not a row of outcomes.json/)
+  })
 })
