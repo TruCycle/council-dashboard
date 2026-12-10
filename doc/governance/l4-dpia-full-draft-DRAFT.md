@@ -3,7 +3,7 @@
 > **DRAFT FOR OWNER AND LEGAL / DATA PROTECTION LEAD REVIEW — NOT LEGAL ADVICE.**
 > Prepared from the implemented `TruCycle/council-dashboard` (Contract `1.3.0`) and `TruCycle/backend-api` (`DEP-340`, `DEP-341`) codebase for `DEP-343` (Council Later L4). No real resident data or pilot council data is processed until the owner completes this DPIA, signs Data-Sharing Agreements, updates the resident Privacy Notice, and opens Gate B.
 
-- **Status:** Draft (`2026-12-10`), building on silo KH's change inventory ([council-dashboard-dpia-changes-DRAFT.md](file:///c:/Users/uiade/Trucycle_Org/council-dashboard/doc/dpia/council-dashboard-dpia-changes-DRAFT.md)).
+- **Status:** Draft (`2026-12-10`), building on silo KH's change inventory ([council-dashboard-dpia-changes-DRAFT.md](../dpia/council-dashboard-dpia-changes-DRAFT.md)).
 - **System boundary:** Resident operational API (`backend-api`, private schema `reporting_in`) -> offline snapshot builder (`builder/`, Contract `1.3.0`) -> private R2 snapshot store -> Cloudflare Access MFA Worker (`worker/`, `council.trucycle.co.uk`) -> read-only SPA (`web/`).
 
 ---
@@ -20,7 +20,7 @@
    - `partial_total.at_least >= k` verified by `assertPublishable`; web client independently re-checks suppression lines and fails closed (`web/src/data/guards.ts`, `assertSnapshot.ts`).
    - Small councils fail closed (`D-40`): when safe suppression cannot be proved for a council-week, no snapshot is published (`"no_figure"` / omitted week).
 3. **Browser & Transport Isolation (`worker/`, `web/`, AST R-23):**
-   - Frontend build runs AST check `scripts/r23-ast.mjs` enforcing read-only `GET /data/*`, no unapproved globals/forms/external requests, no tile servers or pins on S7 map (`ZoneMap.tsx`), and conditional `UploadForm` only under `UPLOADS_ENABLED`.
+   - Frontend build runs `scripts/check-r23.mjs` (which invokes TypeScript AST checker `scripts/r23-ast.mjs`) enforcing read-only `GET /data/*`, no unapproved globals/forms/external requests, no tile servers or pins on S7 map (`ZoneMap.tsx`), and conditional `UploadForm` only under `UPLOADS_ENABLED`.
    - Worker verifies `Cf-Access-Jwt-Assertion` JWT signature, audience, issuer, allowed council list, role (`officer` vs `staff`), and denies `/upload/*` with `404` while `UPLOADS_ENABLED` is `"false"` (`D-38`).
 
 ---
@@ -39,10 +39,12 @@
 
 ## 3. Open Owner Decisions Before Gate B
 
-1. **D-41 (Snapshot revisions / corrections):** Accept minimal cross-revision risk vs disable corrections (`no corrections` recommended for pilot).
-2. **D-35 (Accounts leaderboard):** Confirm keeping `Leaderboard.accounts.enabled = false` for Pilot Release 1.
-3. **D-38 (Council CSV uploads):** Confirm whether uploads launch off for Pilot Phase 1 until staff quarantine review SOP and council DSA clauses are signed.
-4. **D-27 & D-39 (Boundaries & material categories):** Confirm official ward GeoJSON boundary version per pilot council and canonical material list.
+1. **D-25 & D-33 (Production subdomain & named officer sign-in):** Subdomain routing (`council.trucycle.co.uk`) and named council officer Access onboarding (`DEP-342`).
+2. **D-36 (Small-group threshold & council position floor):** Confirm `SUPPRESSION_K = 5` and `MIN_COUNCILS_FOR_POSITION = 5` (plus `D-34` partner code names).
+3. **D-41 (Snapshot revisions / corrections):** Accept minimal cross-revision risk vs disable corrections (`no corrections` recommended for pilot).
+4. **D-35 (Accounts leaderboard):** Confirm keeping `Leaderboard.accounts.enabled = false` for Pilot Release 1.
+5. **D-38 (Council CSV uploads):** Confirm whether uploads launch off for Pilot Phase 1 until staff quarantine review SOP and council DSA clauses are signed.
+6. **D-27 & D-39 (Boundaries & material categories):** Confirm official ward GeoJSON boundary version per pilot council and canonical material list.
 
 ---
 

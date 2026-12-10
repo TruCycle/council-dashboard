@@ -24,6 +24,28 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 12:22 (UK) — Antigravity — silo KH
+
+**Linear:** DEP-342 (L3), DEP-343 (L4)
+
+**Done:**
+- Authored four owner/legal review drafts under `doc/governance/` (`silo-kh/l3-l4-governance-drafts` stacked on `CD#3` `silo-k0/integration` @ `94a85eb`):
+  - `doc/governance/l3-cloudflare-access-mfa-runbook-DRAFT.md`: Cloudflare Access MFA setup, R2 snapshot path (`snapshots/<council_id>/<snapshot_id>/boundary.geojson`), top-level JWT claim check (`worker/src/claims.ts` L3 open item), `ISO-01`–`ISO-06` live checklist matching `worker/src/iso-*.test.ts`, and Official Accreditation Register template.
+  - `doc/governance/l4-dpia-full-draft-DRAFT.md`: Full UK GDPR DPIA update grounded in Contract `1.3.0`, AST R-23 (`check-r23.mjs`), `UPLOADS_ENABLED`, and `DEP-340`/`DEP-341` in-API ward lookup, listing open `D-25`, `D-33`, `D-36`, `D-41`, `D-35`, `D-38`, `D-27`, `D-39` decisions and owner/DPO sign-off table.
+  - `doc/governance/l4-council-data-sharing-agreement-DRAFT.md` & `doc/governance/l4-resident-privacy-notice-update-DRAFT.md`: Pilot DSA schedule and plain-English Privacy Notice addendum.
+
+**State:** Stacked PR `CD#4` open against `silo-k0/integration` (`checks` & `e2e` passing; awaiting governance review R2 pass; `node_modules` kept absent locally).
+
+**Open PRs:** `CD#3` (`silo-k0/integration` -> `main`, ready for review, CI `48543541496` green, Review R5 PASS), `CD#4` (`silo-kh/l3-l4-governance-drafts` -> `silo-k0/integration`).
+
+**Blockers:** Owner decisions (`D-25`, `D-33`, `D-36`, `D-38`, `D-39`, `D-41`) and legal/DPO sign-off on L4 drafts before opening Gate B.
+
+**Next 3 actions:** 1. Merge `CD#3` after Ade's named approval. 2. Merge `CD#4` after governance review R2 + Ade's named approval. 3. Trim `HANDOFF.md` to 5 entries at integration merge.
+
+**Waiting on the owner:** Sign-off on L3/L4 drafts and named merge approvals for `CD#3` and `CD#4`.
+
+---
+
 ## 2026-12-10 11:50 (UK) — Claude Code (integration session) — silo K0
 
 **Linear:** DEP-345

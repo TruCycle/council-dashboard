@@ -11,7 +11,7 @@
 ## 1. Parties & Roles
 
 1. **Aggregated Dashboard Statistics (`TruCycle -> Receiving Council`):**
-   - TruCycle shares aggregated weekly snapshot files (`snapshots/<council_id>/<snapshot_id>/*.json`) containing only statistical counts suppressed at threshold `k = 5` (Contract `1.3.0`).
+   - TruCycle shares aggregated weekly snapshot artifacts (`snapshots/<council_id>/index.json` plus per-snapshot `snapshots/<council_id>/<snapshot_id>/*.json` and `boundary.geojson`) containing only statistical counts suppressed at threshold `k = 5` (Contract `1.3.0`).
    - Zero resident names, emails, phone numbers, street addresses, full postcodes, item photos, item titles, or user identifiers are made available to the Receiving Council.
 2. **Optional Council CSV Uploads (`Receiving Council -> TruCycle`, gated by `D-38`):**
    - When enabled by the owner (`UPLOADS_ENABLED = "true"`), accredited council users (`officer` or `staff`) may upload aggregated returns for three fixed templates:
