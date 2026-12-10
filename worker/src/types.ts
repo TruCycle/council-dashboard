@@ -50,6 +50,16 @@ export interface Env {
   ALLOWED_COUNCILS?: unknown
   /** The server upload flag. Uploads are on only for the exact string "true". */
   UPLOADS_ENABLED?: unknown
+  /**
+   * Where the council and role come from: exactly "token_claims" or
+   * "email_map". Any other value, or none, is a bad configuration (500).
+   */
+  CLAIM_SOURCE?: unknown
+  /**
+   * The council map of email_map mode (JSON text). A Worker secret set by the
+   * owner (`wrangler secret put COUNCIL_MAP`). Never committed, never logged.
+   */
+  COUNCIL_MAP?: unknown
   SNAPSHOTS?: unknown
   UPLOADS?: unknown
   ASSETS?: unknown

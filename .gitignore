@@ -9,3 +9,9 @@ coverage/
 test-results/
 playwright-report/
 web/public/data/
+# COUNCIL_MAP holds real staging emails: a Worker secret, never in git.
+# Only the example map (example addresses) is tracked.
+worker/COUNCIL_MAP.json
+worker/COUNCIL_MAP*.json
+!worker/COUNCIL_MAP.example.json
+worker/wrangler.local.toml
