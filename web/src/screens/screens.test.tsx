@@ -8,7 +8,7 @@ import { sharePercent } from '../data/outcomeParts'
 import { loadShowcase } from '../data/source'
 import { filePath, serveSnapshot } from '../test/serveSnapshot'
 import { standin } from '../test/standin'
-import { AppRoutes } from '../App'
+import { AppRoutes, BUILT_ROUTES } from '../App'
 import { COUNCIL_MENU, DATA_ISSUE_ROUTE, flatMenu } from '../parts'
 import { S01SignIn } from './S01SignIn'
 import { S02Overview } from './S02Overview'
@@ -312,8 +312,9 @@ describe('S18 States', () => {
 
 describe('Routes', () => {
   it('shows a placeholder for a screen of another silo', async () => {
-    show(<AppRoutes />, '/zones')
-    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Zones')
+    const entry = flatMenu(COUNCIL_MENU).find((e) => !BUILT_ROUTES.includes(e.to))!
+    show(<AppRoutes />, entry.to)
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe(entry.label)
     expect(await screen.findByText('This screen is built by another silo')).toBeTruthy()
   })
 
@@ -427,7 +428,7 @@ describe('Load error card (review round 2, S7)', () => {
 describe('Pages with no data (review round 2, M5)', () => {
   const STATIC = [
     ...flatMenu(COUNCIL_MENU)
-      .filter((e) => !['/', '/outcomes', '/outcomes/funnel', '/states'].includes(e.to))
+      .filter((e) => !BUILT_ROUTES.includes(e.to))
       .map((e) => e.to),
     '/staff/operations',
     '/staff/admin',
@@ -447,8 +448,9 @@ describe('Pages with no data (review round 2, M5)', () => {
   })
 
   it('a placeholder still shows the shell, the banner and the menu', async () => {
-    show(<AppRoutes />, '/zones')
-    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Zones')
+    const entry = flatMenu(COUNCIL_MENU).find((e) => !BUILT_ROUTES.includes(e.to))!
+    show(<AppRoutes />, entry.to)
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe(entry.label)
     expect(screen.getByRole('navigation', { name: 'Main' })).toBeTruthy()
     expect(screen.getAllByRole('status').some((s) => s.textContent?.includes('Synthetic data'))).toBe(true)
     expect(screen.queryByText(/^Loading/)).toBeNull()
