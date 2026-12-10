@@ -27,27 +27,7 @@ function withoutHeaders(request: Request, names: string[]): Request {
 }
 
 describe('SF-1: the server upload flag is off by default', () => {
-  const offValues: [string, Record<string, unknown>][] = [
-    ['absent', {}],
-    ['"false"', { UPLOADS_ENABLED: 'false' }],
-    ['"TRUE"', { UPLOADS_ENABLED: 'TRUE' }],
-    ['" true"', { UPLOADS_ENABLED: ' true' }],
-    ['"1"', { UPLOADS_ENABLED: '1' }],
-    ['"yes"', { UPLOADS_ENABLED: 'yes' }],
-    ['boolean true (not the string)', { UPLOADS_ENABLED: true }],
-  ]
-
-  for (const [name, env] of offValues) {
-    it(`flag ${name}: a good officer upload is 404 "Not found", nothing is read or written`, async () => {
-      const h = harness(env)
-      const res = await h.call(uploadRequest(await tokenFor('council-a'), GOOD_CSV))
-      expect(res.status).toBe(404)
-      expect(await res.text()).toBe('Not found\n')
-      expect(h.env.UPLOADS.puts).toEqual([])
-      expect(h.env.UPLOADS.lists).toEqual([])
-      expect(h.env.SNAPSHOTS.gets).toEqual([])
-    })
-  }
+  // The values of the flag that keep uploads off: upload-capability.test.ts.
 
   it('flag off: every /upload path and method is 404, before the token and method checks', async () => {
     const h = harness()
