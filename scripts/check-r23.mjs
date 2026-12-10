@@ -23,7 +23,8 @@
 // - `web/src/parts/UploadForm.tsx` may hold `<input type="file" ... />` on one
 //   line, with no other input type and no spread. No other form control.
 import { fileURLToPath } from 'node:url'
-import { listWebSources, readLines } from './lib.mjs'
+import { readFileSync } from 'node:fs'
+import { listWebSources } from './lib.mjs'
 
 const NETWORK = [
   // Any use of fetch, also an alias (`const load = fetch`, `window.fetch`).
@@ -344,6 +345,21 @@ export function isTestFile(file) {
 /** The extensions of the files that Vite can bundle or run. */
 export const WEB_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.mts', '.cts', '.css', '.html', '.vue', '.svelte']
 
+/**
+ * All the R-23 problems of one web file, given its text. Each problem starts
+ * with `<file>:<line>` or `<file>`.
+ */
+export function findFileProblems(file, text) {
+  const lines = text.split('\n')
+  const problems = []
+  problems.push(...findUploadModuleProblems(file, lines))
+  problems.push(...findDataCallProblems(file, lines))
+  lines.forEach((line, i) => {
+    for (const reason of findR23Problems(file, line)) problems.push(`${file}:${i + 1} ${reason}`)
+  })
+  return problems
+}
+
 /** Each dir is a web folder (it holds `src/`, `index.html`, `vite.config.ts`). */
 export function checkDirs(dirs) {
   const problems = []
@@ -356,12 +372,7 @@ export function checkDirs(dirs) {
       // Node config of Tailwind and PostCSS: not bundled, not run by the app.
       if (isTestFile(file) || /(^|[\\/])(tailwind|postcss)\.config\./.test(file)) continue
       files += 1
-      const lines = readLines(file)
-      problems.push(...findUploadModuleProblems(file, lines))
-      problems.push(...findDataCallProblems(file, lines))
-      lines.forEach((line, i) => {
-        for (const reason of findR23Problems(file, line)) problems.push(`${file}:${i + 1} ${reason}`)
-      })
+      problems.push(...findFileProblems(file, readFileSync(file, 'utf8')))
     }
   }
   return { problems, files }
