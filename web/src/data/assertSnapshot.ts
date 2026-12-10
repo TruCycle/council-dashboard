@@ -42,7 +42,11 @@ export function assertSafeSnapshotId(id: unknown): asserts id is string {
   if (typeof id !== 'string' || !SAFE_ID.test(id)) throw new SnapshotError('Bad snapshot id in the index')
 }
 
-/** The keys that a cell of each state has. A cell with any other key is bad. */
+/**
+ * The keys that a cell of each state has. A cell with any other key is bad.
+ * Contract 1.2.0 added no cell state and no cell key (`partIds` and
+ * `totalId` are keys of an audit `Line`, never of a published cell).
+ */
 const CELL_KEYS: Record<string, readonly string[]> = {
   value: ['state', 'value'],
   partial_total: ['at_least', 'state'],
@@ -98,7 +102,10 @@ function cells(file: string, where: string, record: unknown, keys: readonly stri
  * Checks the files of one snapshot and returns them as a showcase.
  * - Each file is an object.
  * - The manifest is of the snapshot that the index names, of the same major
- *   contract version as this build, and synthetic (until Gate B).
+ *   contract version as this build (CONTRACT_VERSION of the contract, now
+ *   1.2.0: so 1.1.x and 1.2.x files pass, 2.x files fail), and synthetic
+ *   (until Gate B). A 1.1 file is still checked by the screen guard of
+ *   contract 1.2 (data/guards.ts) before a screen shows it.
  * - The manifest gives the threshold k: a whole number of SUPPRESSION_K or more.
  * - Each cell has a state of the contract. A state that this build does not
  *   know is an error: it is not shown as a number. A value or a partial total

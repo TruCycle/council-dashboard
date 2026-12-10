@@ -103,6 +103,34 @@ describe('loadShowcase', () => {
     await expect(loadShowcase()).rejects.toThrow(/contract/i)
   })
 
+  it('accepts contract 1.2.0, the version of this build, and 1.1.0 (same major: the rule of this guard)', async () => {
+    expect(CONTRACT_VERSION).toBe('1.2.0')
+    for (const version of ['1.2.0', '1.1.0']) {
+      serveSnapshot(changed((d) => (d.manifest.contract_version = version)))
+      await expect(loadShowcase(), version).resolves.toBeTruthy()
+      vi.restoreAllMocks()
+    }
+  })
+
+  it('accepts each cell shape of contract 1.2 and nothing more (1.2 added no cell key)', async () => {
+    const shapes = [cell.value(5), cell.zero(), cell.notCaptured(), cell.suppressed(), cell.partialTotal(5), cell.noFigure()]
+    expect(shapes.map((c) => Object.keys(c).sort().join(','))).toEqual([
+      'state,value',
+      'state',
+      'state',
+      'state',
+      'at_least,state',
+      'state',
+    ])
+    for (const shape of shapes) {
+      serveSnapshot(changed((d) => (d.overview.counts.C7 = shape)))
+      await expect(loadShowcase(), shape.state).resolves.toBeTruthy()
+      vi.restoreAllMocks()
+    }
+    serveSnapshot(changed((d) => (d.overview.counts.C7 = { ...cell.suppressed(), partIds: ['x'] } as never)))
+    await expect(loadShowcase()).rejects.toThrow(/key/)
+  })
+
   it('accepts another minor version of the same major', async () => {
     const major = CONTRACT_VERSION.split('.')[0]
     serveSnapshot(changed((d) => (d.manifest.contract_version = `${major}.99.0`)))

@@ -206,6 +206,8 @@ describe('S2 Overview', () => {
     const data = await loadShowcase()
     const shown = [...data.zones.zones.slice(0, 6).map((z) => z.measures), data.zones.unknown_area]
     const cells = shown.flatMap((m) => [m.listed, m.handed_over])
+    // The data has a hidden figure here, so the count below tests something.
+    expect(count(cells, 'suppressed')).toBeGreaterThan(0)
     show(<S02Overview />)
     const table = await screen.findByRole('table', { name: 'By zone' })
     expect(table.querySelectorAll('tbody [data-state]').length).toBe(cells.length)

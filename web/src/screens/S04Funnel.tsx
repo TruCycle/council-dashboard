@@ -1,9 +1,10 @@
 import { cell, COUNT_LABELS } from '@council/contracts'
 import type { Cell, CountId } from '@council/contracts'
 import { sharePercent } from '../data/outcomeParts'
+import { screenIsUnsafe } from '../data/guards'
 import type { Showcase } from '../data/source'
 import { formatCount, formatWeek } from '../lib/format'
-import { Card, DataTable, LabelKey, ShareBar, StateCell, StatTile, type Column } from '../parts'
+import { Card, DataTable, LabelKey, LoadErrorCard, ShareBar, StateCell, StatTile, type Column } from '../parts'
 import { Screen } from './Screen'
 
 interface WeekRow {
@@ -83,7 +84,7 @@ function Body({ data }: { data: Showcase }) {
 export function S04Funnel() {
   return (
     <Screen title="Rehome funnel" lead="How far listed items went this week. A stage is not an outcome.">
-      {(data) => <Body data={data} />}
+      {(data, retry) => (screenIsUnsafe(data, 'S4') ? <LoadErrorCard onRetry={retry} reference={data.manifest.snapshot_id} /> : <Body data={data} />)}
     </Screen>
   )
 }
