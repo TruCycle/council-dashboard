@@ -2,7 +2,7 @@ import { cell, COUNT_IDS, COUNT_LABELS, type Cell } from '@council/contracts'
 import { describe, expect, it } from 'vitest'
 import { standin } from '../test/standin'
 import { withCouncilFiles } from '../test/councilFiles'
-import { cellText, csvField, snapshotCsv, snapshotFileName, SNAPSHOT_CSV_HEADER } from './snapshotCsv'
+import { cellText, csvField, EXPORT_CONTENTS, exportContent, HIDDEN, snapshotCsv, snapshotFileName, SNAPSHOT_CSV_HEADER } from './snapshotCsv'
 
 /** A small RFC 4180 reader for the tests. */
 function parse(text: string): string[][] {
@@ -167,5 +167,62 @@ describe('snapshotCsv', () => {
 
   it('names the file after the snapshot', () => {
     expect(snapshotFileName(standin)).toBe(`trucycle-council-snapshot_${standin.manifest.snapshot_id}.csv`)
+  })
+})
+
+describe('KQ-03 gap 5: the content picker of S10', () => {
+  const sectionsOf = (text: string) => new Set(body(text).slice(1).map((row) => row[0]))
+  const about = 'About this file'
+
+  it('has four choices: all tables, the counts, the outcomes by item type, the zones', () => {
+    expect(EXPORT_CONTENTS.map((c) => [c.value, c.label])).toEqual([
+      ['all', 'All tables'],
+      ['counts', 'Counts'],
+      ['outcomes', 'Outcomes by item type'],
+      ['zones', 'Zones'],
+    ])
+  })
+
+  it('writes the About rows and the sections of the chosen table only', () => {
+    expect(sectionsOf(snapshotCsv(standin, undefined, 'all'))).toEqual(
+      new Set([about, 'Counts this week', 'Counts the week before', 'Outcomes by item type', 'Zones']),
+    )
+    expect(sectionsOf(snapshotCsv(standin, undefined, 'counts'))).toEqual(new Set([about, 'Counts this week', 'Counts the week before']))
+    expect(sectionsOf(snapshotCsv(standin, undefined, 'outcomes'))).toEqual(new Set([about, 'Outcomes by item type']))
+    expect(sectionsOf(snapshotCsv(standin, undefined, 'zones'))).toEqual(new Set([about, 'Zones']))
+  })
+
+  it('is the same file as before when all tables are chosen', () => {
+    expect(snapshotCsv(standin)).toBe(snapshotCsv(standin, undefined, 'all'))
+  })
+
+  it('keeps the rows of a table exactly as in the full file: no new row, no new total', () => {
+    const full = body(snapshotCsv(standin))
+    for (const content of ['counts', 'outcomes', 'zones'] as const) {
+      const part = body(snapshotCsv(standin, undefined, content)).slice(1)
+      for (const row of part) expect(full).toContainEqual(row)
+    }
+  })
+
+  it('keeps a hidden column hidden in a file of one table', () => {
+    const guard = { screens: new Set<never>(), zoneColumns: new Set(['listed'] as const) }
+    const rows = body(snapshotCsv(standin, guard, 'zones')).filter((r) => r[0] === 'Zones' && r[2] === 'Listed')
+    expect(rows.length).toBe(standin.zones.zones.length + 1)
+    for (const row of rows) expect(row[3]).toBe(HIDDEN)
+  })
+
+  it('names the file by its snapshot and, for one table, by the table', () => {
+    expect(snapshotFileName(standin)).toBe('trucycle-council-snapshot_2026-11-30-r1.csv')
+    expect(snapshotFileName(standin, 'all')).toBe('trucycle-council-snapshot_2026-11-30-r1.csv')
+    expect(snapshotFileName(standin, 'zones')).toBe('trucycle-council-snapshot_2026-11-30-r1_zones.csv')
+    expect(snapshotFileName(standin, 'outcomes')).toBe('trucycle-council-snapshot_2026-11-30-r1_outcomes.csv')
+  })
+
+  it('reads a content value from the address only when it is one of the choices', () => {
+    expect(exportContent('zones')).toBe('zones')
+    expect(exportContent('counts')).toBe('counts')
+    expect(exportContent(null)).toBe('all')
+    expect(exportContent('operations')).toBe('all')
+    expect(exportContent('ZONES')).toBe('all')
   })
 })

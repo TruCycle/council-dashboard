@@ -3,7 +3,7 @@ import type { Cell, ExchangeChannel, Flows, MaterialType } from '@council/contra
 import { screenIsUnsafe } from '../data/guards'
 import type { Showcase } from '../data/source'
 import { formatWeek } from '../lib/format'
-import { Card, DataTable, LabelKey, LoadErrorCard, StateCell, type Column } from '../parts'
+import { Card, DataTable, definitionPath, LabelKey, LoadErrorCard, StateCell, StatTile, type Column } from '../parts'
 import { Screen } from './Screen'
 
 /** The names of the material types of the contract (provisional list, D-39). */
@@ -65,6 +65,20 @@ function Body({ data }: { data: Showcase }) {
 
   return (
     <>
+      {/* The four channel tiles repeat the published cell of each channel. Nothing is added. */}
+      <section aria-label="Exchanges by channel this week" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {EXCHANGE_CHANNELS.map((ch, i) => (
+          <StatTile
+            key={ch}
+            label={CHANNEL_LABELS[ch]}
+            cell={channelOf(ch)}
+            tone={i === 0 ? 'tinted' : 'plain'}
+            definitionTo={definitionPath(`channel_${ch}`)}
+            caption="Exchanges this week"
+          />
+        ))}
+      </section>
+
       <div className="grid items-start gap-4 xl:grid-cols-2">
         <Card
           title="Exchanges by channel"

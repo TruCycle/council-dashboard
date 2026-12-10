@@ -1,7 +1,8 @@
 import { definitionAnchor, METRIC_DICTIONARY, type MetricEntry } from '@council/contracts'
-import { useEffect, useId } from 'react'
-import { useLocation } from 'react-router-dom'
-import { Badge, Card, CouncilShell, SourceBadge } from '../parts'
+import { useEffect, useId, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { Badge, Card, CouncilShell, DataTable, definitionPath, SourceBadge, TEXT_LINK, type Column } from '../parts'
+import { Picker } from './Picker'
 
 /** The groups of the dictionary, in the order of the file. */
 function groups(entries: readonly MetricEntry[]): [string, MetricEntry[]][] {
@@ -54,6 +55,46 @@ function Entry({ entry }: { entry: MetricEntry }) {
   )
 }
 
+const ALL_GROUPS = 'all'
+
+const SUMMARY_COLUMNS: Column<MetricEntry>[] = [
+  {
+    key: 'measure',
+    header: 'Measure',
+    render: (e) => (
+      <Link to={definitionPath(e.id)} className={`${TEXT_LINK} -my-3 inline-flex min-h-11 items-center`}>
+        {e.label}
+      </Link>
+    ),
+  },
+  { key: 'group', header: 'Group', render: (e) => e.group },
+  { key: 'source', header: 'Source', render: (e) => (e.source === 'council_supplied' ? 'Council-supplied' : 'TruCycle app') },
+  {
+    key: 'method',
+    header: `Method ${METRIC_DICTIONARY.method_version}`,
+    render: (e) => <Badge tone={e.captured_v1 === 'captured' ? 'soft' : 'notCaptured'}>{e.captured_v1 === 'captured' ? 'Captured' : 'Not captured'}</Badge>,
+  },
+]
+
+/** One table of every entry. The group picker only changes which rows show. */
+function Summary() {
+  const [group, setGroup] = useState(ALL_GROUPS)
+  const all = groups(METRIC_DICTIONARY.entries)
+  const rows = group === ALL_GROUPS ? METRIC_DICTIONARY.entries : METRIC_DICTIONARY.entries.filter((e) => e.group === group)
+  return (
+    <Card title="All definitions" caption="One row for each count and measure. Open a name for its full definition, further down this page.">
+      <Picker
+        label="Group"
+        options={[{ value: ALL_GROUPS, label: 'All groups' }, ...all.map(([name]) => ({ value: name, label: name }))]}
+        value={group}
+        onPick={setGroup}
+        className="mt-3"
+      />
+      <DataTable caption="All definitions" columns={SUMMARY_COLUMNS} rows={rows} rowKey={(e) => e.id} className="mt-3" />
+    </Card>
+  )
+}
+
 /**
  * S11 Definitions. It shows the metric dictionary of the contract
  * (contracts/dictionary/metrics.json). The text is in the bundle: the page
@@ -82,6 +123,7 @@ export function S11Definitions() {
       lead={`What each count and measure means, where it comes from and its known limits. Method ${METRIC_DICTIONARY.method_version}.`}
       council=""
     >
+      <Summary />
       {groups(METRIC_DICTIONARY.entries).map(([group, entries]) => (
         <Card key={group} title={group}>
           <div className="mt-3.5 flex flex-col gap-3">

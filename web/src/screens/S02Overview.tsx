@@ -1,12 +1,15 @@
 import { cell } from '@council/contracts'
 import type { Cell, ZoneMeasure } from '@council/contracts'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { screenIsUnsafe, unsafeLineNames, unsafeZoneColumns, type GuardedZoneColumn } from '../data/guards'
 import { outcomeParts, sharePercent } from '../data/outcomeParts'
 import type { Showcase } from '../data/source'
 import { formatCount } from '../lib/format'
 import { CAPTION, Card, DataTable, DefinitionLinks, definitionPath, LabelKey, LoadErrorCard, OutcomeBar, StateCell, StatTile, TEXT_LINK, type Column } from '../parts'
+import { Picker } from './Picker'
 import { Screen } from './Screen'
+import { ALL_ZONES, AREA_NOT_KNOWN, filterZoneRows, zoneOptions } from './zoneFilter'
 
 interface OutcomeLine {
   id: string
@@ -54,6 +57,7 @@ function zoneColumns(unsafe: Set<GuardedZoneColumn>): Column<ZoneLine>[] {
 }
 
 function Body({ data, retry }: { data: Showcase; retry: () => void }) {
+  const [zone, setZone] = useState(ALL_ZONES)
   // The guard of contract 1.2 on every line of S2, S3 and S4 together. When a
   // line other than a zone column gives away a hidden figure, no figure is shown.
   const unsafeLines = unsafeLineNames(data)
@@ -69,10 +73,15 @@ function Body({ data, retry }: { data: Showcase; retry: () => void }) {
   const peer = rates.peer_handover.percent
 
   const unsafe = unsafeZoneColumns(data, unsafeLines)
-  const zoneRows: ZoneLine[] = [
-    ...data.zones.zones.slice(0, ZONE_ROW_LIMIT).map((z) => ({ key: z.zone_code, name: z.name, measures: z.measures })),
-    { key: 'area-not-known', name: 'Area not known', measures: data.zones.unknown_area },
+  const allZoneRows: ZoneLine[] = [
+    ...data.zones.zones.map((z) => ({ key: z.zone_code, name: z.name, measures: z.measures })),
+    { key: AREA_NOT_KNOWN, name: 'Area not known', measures: data.zones.unknown_area },
   ]
+  // All zones: the first wards and "Area not known". One zone: that row only.
+  const zoneRows: ZoneLine[] =
+    zone === ALL_ZONES
+      ? [...allZoneRows.slice(0, Math.min(ZONE_ROW_LIMIT, data.zones.zones.length)), allZoneRows.at(-1)!]
+      : filterZoneRows(allZoneRows, zone, (r) => r.key)
 
   return (
     <>
@@ -128,7 +137,11 @@ function Body({ data, retry }: { data: Showcase; retry: () => void }) {
           <DefinitionLinks ids={['C1', ...parts.map((p) => p.id)]} className="mt-3" />
         </Card>
         <div className="flex min-w-0 flex-col gap-4">
-          <Card title="By zone" caption="Listed items and handovers, for the first wards.">
+          <Card
+            title="By zone"
+            caption={zone === ALL_ZONES ? 'Listed items and handovers, for the first wards.' : 'Listed items and handovers, for one zone.'}
+          >
+            <Picker label="Zone" options={zoneOptions(data.zones)} value={zone} onPick={setZone} className="mt-3" />
             {unsafe.size > 0 ? (
               <p role="note" className="mt-3 rounded-tc-md bg-tc-brand-soft px-4 py-3 font-semibold text-tc-brand-ink">
                 Some figures are hidden on this view
