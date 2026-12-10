@@ -78,7 +78,13 @@ export function createWorker(deps: Partial<WorkerDeps> = {}) {
     const tenant = councilFromClaims(verified.payload, config.allowedCouncils)
     if (!tenant) return plain(403)
 
-    if (upload) return handleUpload(request, url, tenant, { uploads: config.uploads, newId, now })
+    if (upload) {
+      // D-38 stays closed by default. The web UI flag alone cannot deny a
+      // direct HTTP request. Authenticate first, then deny without reading
+      // the body or writing to storage when the server capability is off.
+      if (!config.uploadsEnabled) return plain(404)
+      return handleUpload(request, url, tenant, { uploads: config.uploads, newId, now })
+    }
     if (isDataFamily(url.pathname)) return handleData(url, tenant, config.snapshots)
     return serveApp(request, url, config.assets)
   }

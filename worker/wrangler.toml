@@ -32,3 +32,6 @@ bucket_name = "replace-me-council-uploads-staging" # REPLACE_ME: real bucket nam
 ACCESS_TEAM_DOMAIN = "REPLACE_ME.cloudflareaccess.com"
 ACCESS_AUD = "REPLACE_ME"
 ALLOWED_COUNCILS = "council-a,council-b,council-c"
+# Server capability, independent of the web flag. D-38 is open: keep off.
+# Only the exact string "true" enables the route. The owner changes this.
+UPLOADS_ENABLED = "false"

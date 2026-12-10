@@ -32,6 +32,8 @@ export interface Env {
   ACCESS_TEAM_DOMAIN?: unknown
   ACCESS_AUD?: unknown
   ALLOWED_COUNCILS?: unknown
+  /** Server capability: only the exact string 'true' enables uploads. */
+  UPLOADS_ENABLED?: unknown
   SNAPSHOTS?: unknown
   UPLOADS?: unknown
   ASSETS?: unknown
