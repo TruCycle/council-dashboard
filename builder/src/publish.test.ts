@@ -1,18 +1,22 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { snapshotIndexPath, snapshotPath, SNAPSHOT_FILES, type ReportingEvent, type SnapshotIndex } from '@council/contracts'
 import { COUNCILS, DEFAULT_CUTOFF_AT, getDefaultEvents } from '@council/fixtures'
 import { buildSnapshot, type BuildOptions } from './build'
 import { publishSnapshot } from './publish'
 import { METHOD_V1_CAPTURED } from './reconcile'
 
-const TMP_ROOT = '/tmp/claude-0/s/391907282619/scratchpad/kb-tmp'
-
+const made: string[] = []
 function tempDir(): string {
-  mkdirSync(TMP_ROOT, { recursive: true })
-  return mkdtempSync(join(TMP_ROOT, 'publish-'))
+  const dir = mkdtempSync(join(tmpdir(), 'council-builder-'))
+  made.push(dir)
+  return dir
 }
+afterAll(() => {
+  for (const dir of made) rmSync(dir, { recursive: true, force: true })
+})
 
 const base: BuildOptions = {
   councilId: 'council-a',
