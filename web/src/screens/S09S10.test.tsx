@@ -159,6 +159,18 @@ describe('S9 Council data', () => {
     expect(table.querySelector('tfoot')).toBeNull()
   })
 
+  it('shows the load error card, and no figure, when a TruCycle cell of a comparison gives a figure away (review 4 minor 2)', async () => {
+    cleanup()
+    fetchSpy.mockRestore()
+    // C1 of the week is published; the comparison hides it again: the reader has it.
+    const leaky = { ...data.councilData, comparisons: [{ label: 'Items listed', trucycle: { state: 'suppressed' }, council: null, figure: 'listed' }] }
+    fetchSpy = serveSnapshot(data, { [filePath(data, 'council-data.json')]: { body: leaky } })
+    show(<S09CouncilData />)
+    expect(await screen.findByRole('heading', { level: 2, name: 'The data did not load' })).toBeTruthy()
+    expect(screen.queryByRole('table', { name: /Side by side/ })).toBeNull()
+    expect(document.querySelector('[data-state]')).toBeNull()
+  })
+
   it('has a route and a menu entry', async () => {
     render(
       <MemoryRouter initialEntries={['/council-data']}>

@@ -47,6 +47,7 @@
  */
 import {
   cell,
+  COMPARISON_FIGURES,
   CONTRACT_VERSION,
   COUNT_IDS,
   EXCHANGE_CHANNELS,
@@ -62,6 +63,7 @@ import {
   ZONE_MEASURES,
   type Cell,
   type Chain,
+  type ComparisonFigure,
   type CouncilData,
   type CountId,
   type Exports,
@@ -164,6 +166,13 @@ export interface BuildReport {
 }
 
 const FUNNEL_STAGES = ['C1', 'C2', 'C7', 'C3', 'C8'] as const
+/** Counts that are stages of the listed items: each is C1 or less (a relation 'le'). */
+const STAGE_COUNT_IDS = ['C2', 'C7'] as const
+/** Zone measures that are a subset of another measure of the same ward: [part, total]. */
+const ZONE_SUBSETS: readonly (readonly [ZoneMeasure, ZoneMeasure])[] = [
+  ['handed_over', 'listed'],
+  ['recycling_point_use', 'handed_over'],
+]
 const NOT_KNOWN_CATEGORY = 'Not known'
 const PARTNER_CHANNELS = ['b2c', 'b2b'] as const
 
@@ -175,6 +184,19 @@ const zoneId = (m: ZoneMeasure, code: string) => `zones:${m}:${code}`
 const outcomeCellId = (category: string, id: string) => `outcomes:${category}:${id}`
 const outcomeRowId = (category: string) => `outcomes:${category}:listed`
 const partnerId = (label: string) => `partner:${label}`
+type WeeklyFigure = Exclude<ComparisonFigure, `${string}_4_weeks`>
+/** The id of the weekly figure of a comparison (contract 1.3): the same id as in the other files. */
+const weeklyFigureId: Record<WeeklyFigure, (week: string) => string> = {
+  listed: (week) => countId('C1', week),
+  handed_over: handedOverId,
+  flytipping_reports: flytippingId,
+}
+/** The four listing weeks that end with `week`, oldest first. */
+const fourWeeksTo = (week: string) => [addDays(week, -21), addDays(week, -14), addDays(week, -7), week]
+/** The figure id of the TruCycle cell of a comparison. A four-week figure is a sum of its own (`4w:<figure>@<week>`). */
+function comparisonFigureId(figure: ComparisonFigure, week: string): string {
+  return figure.endsWith('_4_weeks') ? `4w:${figure.replace(/_4_weeks$/, '')}@${week}` : weeklyFigureId[figure as WeeklyFigure](week)
+}
 const WEEK_TAG = /@(\d{4}-\d{2}-\d{2})$/
 /** The week of a figure id with a week tag, or null (a figure of the snapshot's own week). */
 const weekOfId = (id: string): string | null => WEEK_TAG.exec(id)?.[1] ?? null
@@ -285,6 +307,8 @@ export function buildSnapshotWithReport(events: readonly unknown[], options: Bui
     plan.figure(countId(id, W), raw[id], { locked: true, notCaptured: !captured.has(id), file: 'overview' })
   }
   plan.line(`outcomes of ${W}`, OUTCOME_COUNT_IDS.map((id) => countId(id, W)), countId('C1', W))
+  // C2 and C7 are stages of listed items (dictionary): each is C1 or less.
+  for (const id of STAGE_COUNT_IDS) plan.line(`${id} <= C1 of ${W}`, [countId(id, W)], countId('C1', W), { relation: 'le' })
   plan.figure(handedOverId(W), raw.C3 + raw.C8, { file: 'flows' })
   plan.line(`C3 + C8 of ${W}`, [countId('C3', W), countId('C8', W)], handedOverId(W))
   plan.figure(flytippingId(W), reportsOf(W).length, { file: 'flytipping' })
@@ -338,6 +362,8 @@ export function buildSnapshotWithReport(events: readonly unknown[], options: Bui
     (p) => exchanges.filter((i) => i.handover?.partner_org_id === p.partner_org_id && (PARTNER_CHANNELS as readonly string[]).includes(i.handover.channel)).length,
   )
   plan.list('partners', partnerIds, partnerRaw, 'flows:b2c+b2b', { files: ['leaderboard'], optional: true })
+  // Whether or not every b2c and b2b handover has a configured partner, the partners handed over b2c + b2b or less.
+  if (partnerIds.length > 0) plan.line('partners <= b2c + b2b', partnerIds, 'flows:b2c+b2b', { relation: 'le' })
 
   // --- Zones ------------------------------------------------------------------
   const zoneCodes = [...council.zones.map((z) => z.zone_code), UNKNOWN_ZONE]
@@ -356,6 +382,11 @@ export function buildSnapshotWithReport(events: readonly unknown[], options: Bui
   for (const m of ZONE_MEASURES) {
     const files = ['zones', ...(m === 'flytipping_reports' ? ['flytipping'] : []), ...(m === 'listed' || m === 'handed_over' ? ['leaderboard'] : [])]
     plan.list(`zones ${m}`, zoneCodes.map((z) => zoneId(m, z)), zoneRaw[m], zoneTotals[m], { files })
+  }
+  // Subsets by the ward of the listing (dictionary, review 4 BLK-1): in each
+  // ward, handed over <= listed and recycling point use <= handed over.
+  for (const code of zoneCodes) {
+    for (const [part, total] of ZONE_SUBSETS) plan.line(`ward ${code}: ${part} <= ${total}`, [zoneId(part, code)], zoneId(total, code), { relation: 'le' })
   }
 
   // --- Earlier revisions of this week (revision rule) -----------------------
@@ -594,10 +625,18 @@ export function publishedLines(files: SnapshotFiles): Line[] {
     if (!c) throw new Error(`Snapshot of ${W}: no figure ${id}`)
     return c
   }
-  const line = (name: string, parts: readonly string[], total: string): Line => ({ name, parts: parts.map(get), partIds: [...parts], total: get(total), totalId: total })
+  const line = (name: string, parts: readonly string[], total: string, relation: Line['relation'] = 'eq'): Line => ({
+    name,
+    parts: parts.map(get),
+    partIds: [...parts],
+    total: get(total),
+    totalId: total,
+    relation,
+  })
   const lines: Line[] = [
     line(`outcomes of ${W}`, OUTCOME_COUNT_IDS.map((id) => countId(id, W)), countId('C1', W)),
     line(`C3 + C8 of ${W}`, [countId('C3', W), countId('C8', W)], handedOverId(W)),
+    ...STAGE_COUNT_IDS.map((id) => line(`${id} <= C1 of ${W}`, [countId(id, W)], countId('C1', W), 'le')),
   ]
   const categories = files['outcomes.json'].rows.map((r) => r.category)
   if (categories.length > 0) {
@@ -618,6 +657,32 @@ export function publishedLines(files: SnapshotFiles): Line[] {
     recycling_point_use: channelId('recycling_point'),
   }
   for (const m of ZONE_MEASURES) lines.push(line(`zones ${m}`, codes.map((code) => zoneId(m, code)), totals[m]))
+  for (const code of codes) {
+    for (const [part, total] of ZONE_SUBSETS) lines.push(line(`ward ${code}: ${part} <= ${total}`, [zoneId(part, code)], zoneId(total, code), 'le'))
+  }
+  // A four-week comparison (contract 1.3) is the sum of the figure of each of
+  // the four weeks. A week that no file publishes is an unknown figure.
+  for (const c of files['council-data.json'].comparisons) {
+    if (c.figure === undefined || !c.figure.endsWith('_4_weeks')) continue
+    const base = c.figure.replace(/_4_weeks$/, '') as WeeklyFigure
+    const parts = fourWeeksTo(W).map((week) => weeklyFigureId[base](week))
+    const total = comparisonFigureId(c.figure, W)
+    lines.push({
+      name: `four weeks ${base}`,
+      parts: parts.map((id) => cells.get(id) ?? cell.noFigure()),
+      partIds: parts,
+      total: get(total),
+      totalId: total,
+      relation: 'eq',
+    })
+  }
+  // The partners against b2c + b2b, a sum that is published nowhere.
+  const partners = files['leaderboard.json'].partners.map((p) => partnerId(p.label))
+  if (partners.length > 0) {
+    const sum = { id: 'flows:b2c+b2b', cell: cell.noFigure() }
+    lines.push({ name: 'b2c + b2b', parts: PARTNER_CHANNELS.map((ch) => get(channelId(ch))), partIds: PARTNER_CHANNELS.map(channelId), total: sum.cell, totalId: sum.id })
+    lines.push({ ...line('partners <= b2c + b2b', partners, partners[0]!, 'le'), total: sum.cell, totalId: sum.id })
+  }
   return lines
 }
 
@@ -682,6 +747,13 @@ export function publishedFigures(files: SnapshotFiles): { where: string; id: str
     put(`leaderboard.partner.${row.label}.listed`, null, row.measures.listed)
     put(`leaderboard.partner.${row.label}.rate.denominator`, null, row.handover_rate.denominator)
   })
+  // Review 4 minor 2: the TruCycle cell of a comparison has the id of its figure (contract 1.3).
+  files['council-data.json'].comparisons.forEach((c, i) => {
+    const where = `council-data.comparisons.${i}.trucycle`
+    if (c.figure === undefined && c.trucycle.state === 'no_figure') return put(where, null, c.trucycle)
+    if (!(COMPARISON_FIGURES as readonly unknown[]).includes(c.figure)) throw new Error(`Snapshot: ${where} has no known figure id`)
+    put(where, comparisonFigureId(c.figure!, W), c.trucycle)
+  })
   return out
 }
 
@@ -712,13 +784,20 @@ function countCells(value: unknown): number {
   return 0
 }
 
-/** Fail closed: a last check of what leaves the builder. */
-function assertPublishable(files: SnapshotFiles, k: number, council: CouncilConfig, councils: readonly CouncilConfig[]): void {
+/**
+ * Fail closed: a last check of what leaves the builder. Every value is a
+ * whole number of k or more; every partial_total shows k or more (review 4
+ * SF-4); no id of another council.
+ */
+export function assertPublishable(files: SnapshotFiles, k: number, council: CouncilConfig, councils: readonly CouncilConfig[]): void {
   const walk = (value: unknown): void => {
     if (Array.isArray(value)) value.forEach(walk)
     else if (typeof value === 'object' && value !== null) {
-      const v = value as { state?: unknown; value?: unknown }
-      if (v.state === 'value' && (typeof v.value !== 'number' || v.value < k)) throw new Error('A value below k would be published')
+      const v = value as { state?: unknown; value?: unknown; at_least?: unknown }
+      if (v.state === 'value' && !(Number.isInteger(v.value) && (v.value as number) >= k)) throw new Error('A value below k would be published')
+      if (v.state === 'partial_total' && !(Number.isInteger(v.at_least) && (v.at_least as number) >= k)) {
+        throw new Error('A partial_total below k would be published')
+      }
       Object.values(value).forEach(walk)
     }
   }

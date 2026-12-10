@@ -105,9 +105,9 @@ describe('loadShowcase', () => {
     await expect(loadShowcase()).rejects.toThrow(/contract/i)
   })
 
-  it('accepts contract 1.2.0, the version of this build, and 1.1.0 (same major: the rule of this guard)', async () => {
-    expect(CONTRACT_VERSION).toBe('1.2.0')
-    for (const version of ['1.2.0', '1.1.0']) {
+  it('accepts contract 1.3.0, the version of this build, and 1.2.0 and 1.1.0 (same major: the rule of this guard)', async () => {
+    expect(CONTRACT_VERSION).toBe('1.3.0')
+    for (const version of ['1.3.0', '1.2.0', '1.1.0']) {
       serveSnapshot(changed((d) => (d.manifest.contract_version = version)))
       await expect(loadShowcase(), version).resolves.toBeTruthy()
       vi.restoreAllMocks()

@@ -22,9 +22,28 @@
  *   hidden cells with a small sum. `Line` has optional `partIds` and `totalId`.
  * - Effect on callers: the same raw counts can give more hidden cells than in
  *   1.1. The Cell states and `cellFromCount` do not change.
+ *
+ * CHANGES IN 1.3.0 (review 4 BLK-1 and minor 1)
+ * - `Line` has an optional `relation`: `'eq'` (the default, as in 1.2) or
+ *   `'le'`: the parts add up to the total or less. A reader knows such facts
+ *   from the published meanings (for example handed over <= listed in a
+ *   ward). `auditLines` uses them in its bounds. A line with no relation is
+ *   an equality, so 1.2 callers do not change.
+ * - `auditLines` reports `inconsistent` for a line whose published figures
+ *   disagree, also when every figure of the line is exact (for example a
+ *   stage of 999 that is C1 of 412), and for lines that give one unpublished
+ *   figure two values. Before 1.3 such lines were skipped.
+ * - `CouncilData.comparisons[].figure` (optional): the id of the TruCycle
+ *   figure that a comparison shows, so that an audit can link it to the same
+ *   figure in other files (review 4 minor 2). See `COMPARISON_FIGURES`.
+ *   A TruCycle cell that is not `no_figure` must have it.
+ * - The relations ('le') that the builder and the web guard use, from the
+ *   metric dictionary: C2 <= C1 and C7 <= C1 (each week); in each ward and
+ *   in the unknown area, handed_over <= listed and recycling_point_use <=
+ *   handed_over; the partners together <= b2c + b2b.
  */
 
-export const CONTRACT_VERSION = '1.2.0'
+export const CONTRACT_VERSION = '1.3.0'
 
 /** A count below this threshold is never published. */
 export const SUPPRESSION_K = 5
@@ -90,7 +109,9 @@ export function cellFromCount(count: number, k: number = SUPPRESSION_K): Cell {
 // A line is a set of parts and the total that they add up to: a table row, a
 // table column, the row or column of totals, or the wards of one measure
 // against a count that a different file publishes. A reader can combine every
-// published line. So a hidden figure is safe only when no system of lines,
+// published line. A line with relation 'le' (contract 1.3) says only that
+// the parts add up to the total or less: a subset that a reader knows from
+// the published meanings. So a hidden figure is safe only when no system of lines,
 // with the known bounds of each cell, fixes it or shows that it is below k.
 //
 // What a reader knows of each cell:
@@ -125,7 +146,17 @@ export interface Line {
   partIds?: readonly (string | undefined)[]
   /** Optional. The identity of the total, as for `partIds`. */
   totalId?: string
+  /**
+   * Optional (contract 1.3). `'eq'` (the default): the parts add up to the
+   * total. `'le'`: the parts add up to the total or less (a subset: for
+   * example the items of a ward that were handed over, against the items of
+   * that ward that were listed).
+   */
+  relation?: LineRelation
 }
+
+export const LINE_RELATIONS = ['eq', 'le'] as const
+export type LineRelation = (typeof LINE_RELATIONS)[number]
 
 /** A hidden figure that a reader can find, or a set of lines that disagree. */
 export interface RecoverableCell {
@@ -211,11 +242,12 @@ class BoundsLp {
   }
 
   private solve(j: number, sign: number): number {
-    const t = this.rows.map((row) => row.slice())
-    const basis = this.basis.slice()
+    // Each solve starts from the basis that the last one ended on: every
+    // basis of the table is feasible, so the optimum is the same, with fewer
+    // pivots (contract 1.3: the inequality lines make the groups larger).
     const cost = new Array<number>(this.n).fill(0)
     cost[j] = sign
-    const value = BoundsLp.optimise(t, basis, cost, this.n)
+    const value = BoundsLp.optimise(this.rows, this.basis, cost, this.n)
     return value === null ? Infinity : value
   }
 
@@ -236,13 +268,18 @@ class BoundsLp {
   /** Maximises cost . x from a feasible basis. Null when it has no limit. */
   private static optimise(t: number[][], basis: number[], cost: number[], cols: number): number | null {
     const rhs = (t[0]?.length ?? cols + 1) - 1
+    const inBasis = new Array<boolean>(cols).fill(false)
+    for (const j of basis) if (j < cols) inBasis[j] = true
     for (let guard = 0; guard < 10_000; guard++) {
       // Reduced costs.
       let enter = -1
+      // Only the rows whose basic variable has a cost add to the reduced costs.
+      const costed: number[] = []
+      for (let i = 0; i < t.length; i++) if (cost[basis[i]!] !== 0) costed.push(i)
       for (let j = 0; j < cols && enter < 0; j++) {
-        if (basis.includes(j)) continue
+        if (inBasis[j]) continue
         let d = cost[j]!
-        for (let i = 0; i < t.length; i++) d -= cost[basis[i]!]! * t[i]![j]!
+        for (const i of costed) d -= cost[basis[i]!]! * t[i]![j]!
         if (d > 1e-9) enter = j
       }
       if (enter < 0) return t.reduce((s, row, i) => s + cost[basis[i]!]! * row[rhs]!, 0)
@@ -258,6 +295,8 @@ class BoundsLp {
         }
       }
       if (leave < 0) return null
+      if (basis[leave]! < cols) inBasis[basis[leave]!] = false
+      inBasis[enter] = true
       BoundsLp.pivot(t, basis, leave, enter)
     }
     throw new Error('The suppression audit did not converge')
@@ -302,9 +341,15 @@ const WATCH_RANK: Record<Watch, number> = { none: 0, small: 1, protect: 2 }
 export function auditLines(lines: readonly Line[], k: number = SUPPRESSION_K): RecoverableCell[] {
   cellFromCount(0, k)
   const vars = new Map<string, AuditVar>()
+  /** One equation for each line: sum coef * x = 0. An 'le' line has a slack figure of 0 or more. */
   const equations: Map<string, number>[] = []
+  const slack = new Set<string>()
 
   lines.forEach((line, li) => {
+    const relation = line.relation ?? 'eq'
+    if (!(LINE_RELATIONS as readonly string[]).includes(relation)) {
+      throw new RangeError(`Line ${line.name}: unknown relation ${JSON.stringify(relation)}`)
+    }
     const coef = new Map<string, number>()
     const use = (c: Cell, id: string, sign: number) => {
       const d = domainOf(c)
@@ -322,10 +367,24 @@ export function auditLines(lines: readonly Line[], k: number = SUPPRESSION_K): R
     }
     line.parts.forEach((p, i) => use(p, line.partIds?.[i] ?? `${li}:${i}`, 1))
     use(line.total, line.totalId ?? `${li}:total`, -1)
+    if (relation === 'le') {
+      // parts - total + slack = 0, with slack >= 0: the parts are the total or less.
+      const id = `\u0000slack ${li}`
+      slack.add(id)
+      vars.set(id, { id, lo: 0, hi: Infinity, watch: 'none', lines: new Set([li]), order: vars.size })
+      coef.set(id, 1)
+    }
     equations.push(coef)
   })
 
   const found = new Map<string, RecoverableCell>()
+  /** Lines whose published figures disagree, when no hidden figure of them can carry the finding. */
+  const badLines: { li: number; finding: RecoverableCell }[] = []
+  const reportLine = (li: number) => {
+    if (badLines.some((b) => b.li === li)) return
+    const line = lines[li]!
+    badLines.push({ li, finding: { id: line.totalId ?? `${li}:total`, lines: [line.name], lower: 0, upper: null, reason: 'inconsistent' } })
+  }
   const report = (v: AuditVar, lower: number, upper: number, reason: RecoverableCell['reason']) => {
     found.set(v.id, {
       id: v.id,
@@ -360,10 +419,15 @@ export function auditLines(lines: readonly Line[], k: number = SUPPRESSION_K): R
     parent.set(id, r)
     return r
   }
-  for (const eq of equations) {
+  equations.forEach((eq, li) => {
     const ids = [...eq.keys()].filter((id) => parent.has(id) && eq.get(id) !== 0)
     for (const id of ids.slice(1)) parent.set(root(id), root(ids[0]!))
-  }
+    // A line of exact figures only: it must hold as it is (contract 1.3).
+    if (ids.length === 0) {
+      const sum = [...eq].reduce((a, [id, c]) => a + c * vars.get(id)!.lo, 0)
+      if (Math.abs(sum) > 1e-9) reportLine(li)
+    }
+  })
   const groups = new Map<string, AuditVar[]>()
   for (const v of unknown) {
     const r = root(v.id)
@@ -374,8 +438,10 @@ export function auditLines(lines: readonly Line[], k: number = SUPPRESSION_K): R
     const index = new Map(group.map((v, j) => [v.id, j]))
     const a: number[][] = []
     const b: number[] = []
-    for (const eq of equations) {
+    const rowLines: number[] = []
+    for (const [li, eq] of equations.entries()) {
       if (![...eq.keys()].some((id) => index.has(id) && eq.get(id) !== 0)) continue
+      rowLines.push(li)
       // sum coef * x = 0, with x = lo + y for an unknown and x fixed otherwise.
       const row = new Array<number>(group.length).fill(0)
       let rhs = 0
@@ -390,7 +456,10 @@ export function auditLines(lines: readonly Line[], k: number = SUPPRESSION_K): R
     }
     const lp = new BoundsLp(a, b, group.length)
     if (!lp.feasible) {
-      for (const v of group) if (v.watch !== 'none') report(v, v.lo, Infinity, 'inconsistent')
+      const watched = group.filter((v) => v.watch !== 'none')
+      for (const v of watched) report(v, v.lo, Infinity, 'inconsistent')
+      // Only exact or unpublished figures disagree: report the lines (contract 1.3).
+      if (watched.length === 0) rowLines.forEach(reportLine)
       continue
     }
     group.forEach((v, j) => {
@@ -404,7 +473,11 @@ export function auditLines(lines: readonly Line[], k: number = SUPPRESSION_K): R
     })
   }
 
-  return [...found.values()].sort((x, y) => vars.get(x.id)!.order - vars.get(y.id)!.order)
+  const order = (f: RecoverableCell) => vars.get(f.id)?.order ?? Infinity
+  return [
+    ...[...found.values()].sort((x, y) => order(x) - order(y)),
+    ...badLines.sort((x, y) => x.li - y.li).map((b) => b.finding),
+  ]
 }
 
 /**
@@ -1083,10 +1156,38 @@ export interface UploadRecord {
 }
 export * from './upload'
 
+/**
+ * The TruCycle figure that a comparison of council data shows (contract 1.3).
+ * - `listed`, `handed_over`, `flytipping_reports`: the figure of the listing
+ *   week of the snapshot (C1, C3 + C8, the fly-tipping reports of the week).
+ * - `..._4_weeks`: the sum of that figure over the four listing weeks that end
+ *   with the week of the snapshot (the weeks of `flows.frequency` and of
+ *   `flytipping.trend`).
+ */
+export const COMPARISON_FIGURES = [
+  'listed',
+  'handed_over',
+  'flytipping_reports',
+  'listed_4_weeks',
+  'handed_over_4_weeks',
+  'flytipping_reports_4_weeks',
+] as const
+export type ComparisonFigure = (typeof COMPARISON_FIGURES)[number]
+
 export interface CouncilData {
   uploads: UploadRecord[]
   /** Side by side. A TruCycle count and a council figure are never added. */
-  comparisons: { label: string; trucycle: Cell; council: CouncilFigure | null }[]
+  comparisons: {
+    label: string
+    trucycle: Cell
+    council: CouncilFigure | null
+    /**
+     * The TruCycle figure of `trucycle` (contract 1.3). Required when
+     * `trucycle` is not `no_figure`, so that every audit links it to the
+     * same figure in the other files.
+     */
+    figure?: ComparisonFigure
+  }[]
 }
 
 export interface Exports {

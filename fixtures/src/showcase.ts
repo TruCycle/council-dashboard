@@ -677,7 +677,8 @@ const councilData: CouncilData = {
   // Two sources, two columns. No combined total. The TruCycle counts are for
   // the four listing weeks of `by_week`. The council figures are for November.
   comparisons: [
-    { label: 'Bulky items listed for reuse', trucycle: cellFromCount(sum(byWeek.map((w) => w.C1))), council: null },
+    // `figure` (contract 1.3): the id of the same figure in the other files.
+    { label: 'Bulky items listed for reuse', trucycle: cellFromCount(sum(byWeek.map((w) => w.C1))), council: null, figure: 'listed_4_weeks' },
     {
       label: 'Bulky waste collections booked',
       trucycle: cell.noFigure(),
@@ -691,6 +692,7 @@ const councilData: CouncilData = {
         sum(byWeek.map((w) => w.C3 + w.C8)),
       ),
       council: null,
+      figure: 'handed_over_4_weeks',
     },
     {
       label: 'Reuse shop throughput',
@@ -706,6 +708,7 @@ const councilData: CouncilData = {
         sum(byWeek.map((w) => w.flytipping_reports)),
       ),
       council: null,
+      figure: 'flytipping_reports_4_weeks',
     },
   ],
 }

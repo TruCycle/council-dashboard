@@ -148,10 +148,13 @@ describe('screen guard: S17', () => {
     expect(screenIsUnsafe(data, 'S17')).toBe(true)
   })
 
-  it('withholds S17 when one hidden partner is pinned by the partner channels', () => {
-    // b2c + b2b is published; three partners shown and one hidden gives the hidden one away.
+  it('withholds S17 when one hidden partner is bounded below k by the partner channels', () => {
+    // b2c + b2b = 46 is published. The partners hand over 46 or less
+    // (contract 1.3): 20 + 14 + 8 shown leaves 4 or less for the hidden one.
     const data = withBoard((b) => ((b.partners[3] as Row).measures.handed_over = cell.suppressed()))
     ;(data.leaderboard.partners[3] as Row).handover_rate.numerator = cell.suppressed()
+    ;(data.leaderboard.partners[0] as Row).measures.handed_over = cell.value(20)
+    ;(data.leaderboard.partners[0] as Row).handover_rate.numerator = cell.value(20)
     expect(unsafeLineNames(data).has('leaderboard partners handed_over')).toBe(true)
     expect(screenIsUnsafe(data, 'S17')).toBe(true)
   })
@@ -161,7 +164,7 @@ describe('screen guard: S17', () => {
     const data = structuredClone(standin)
     data.zones.zones.forEach((z) => (z.measures.listed = cell.value(50)))
     ;(data.zones.zones[7] as Showcase['zones']['zones'][number]).measures.listed = cell.suppressed()
-    data.zones.unknown_area.listed = cell.zero()
+    data.zones.unknown_area.listed = cell.value(9)
     expect(screenIsUnsafe(data, 'S2')).toBe(false)
     expect(screenIsUnsafe(data, 'S17')).toBe(true)
   })
