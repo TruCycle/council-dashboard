@@ -8,7 +8,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { readLines } from './lib.mjs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { readLines } from './lib.mjs'
 
 test('source reader: CRLF comments have the same R-23 result as LF comments', () => {
   const dir = mkdtempSync(join(tmpdir(), 'r23-crlf-'))
