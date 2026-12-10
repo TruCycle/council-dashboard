@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { describe, expect, it } from 'vitest'
 import { COUNT_IDS, EVENT_TYPES, sumRuleHolds, type ReportingEvent } from '@council/contracts'
 import {
@@ -80,26 +81,31 @@ describe('generateEvents', () => {
     const ids = new Set<string>()
     const zonesOf = new Map(COUNCILS.map((c) => [c.id as string, new Set(c.zones.map((z) => z.zone_code))]))
     const weeks = new Set(weekStarts())
+    const eventTypes = new Set<string>(EVENT_TYPES)
+    const utcTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/
     const seenTypes = new Set<string>()
     const seenPairs = new Set<string>()
+    // Every fixture event still gets every rule below. Node's strict assertions
+    // avoid creating thousands of Vitest matcher wrappers in this hot loop;
+    // each failure keeps the event id and the rule that failed.
     for (const event of events) {
-      expect(ids.has(event.event_id)).toBe(false)
+      assert.equal(ids.has(event.event_id), false, `${event.event_id}: duplicate event id`)
       ids.add(event.event_id)
-      expect(EVENT_TYPES).toContain(event.type)
+      assert.equal(eventTypes.has(event.type), true, `${event.event_id}: unknown event type`)
       seenTypes.add(event.type)
-      expect(event.occurred_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/)
+      assert.match(event.occurred_at, utcTime, `${event.event_id}: timestamp must be UTC ISO seconds`)
       const week = listingWeekStart(event.occurred_at)
-      expect(weeks.has(week)).toBe(true)
+      assert.equal(weeks.has(week), true, `${event.event_id}: event is outside the fixture weeks`)
       seenPairs.add(`${event.council_id}|${week}`)
       const zones = zonesOf.get(event.council_id)
-      expect(zones).toBeDefined()
-      if (event.zone_code !== null) expect(zones?.has(event.zone_code)).toBe(true)
-      if (event.type === 'flytipping.reported') expect(event.item_id).toBeNull()
+      assert.notEqual(zones, undefined, `${event.event_id}: unknown council`)
+      if (event.zone_code !== null) assert.equal(zones?.has(event.zone_code), true, `${event.event_id}: unknown council ward`)
+      if (event.type === 'flytipping.reported') assert.equal(event.item_id, null, `${event.event_id}: fly-tipping must not identify an item`)
       if (event.type === 'handover.recorded' || event.type === 'recycling_point.used') {
-        expect(event.channel).toBeDefined()
+        assert.notEqual(event.channel, undefined, `${event.event_id}: channel is missing`)
       }
       if (event.type.startsWith('item.') || event.type.startsWith('handover.')) {
-        expect(event.item_id).not.toBeNull()
+        assert.notEqual(event.item_id, null, `${event.event_id}: item or handover must identify an item`)
       }
     }
     expect([...seenTypes].sort()).toEqual([...EVENT_TYPES].sort())
