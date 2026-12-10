@@ -105,10 +105,10 @@ export function ZoneMap({ boundary, wards, measureLabel, selected, onSelect, cla
     const label = document.createElement('span')
     label.className = 'block text-center'
     const name = document.createElement('span')
-    name.className = 'tc-ward-name block max-w-[72px] whitespace-normal break-words text-[10px] font-medium leading-3'
+    name.className = 'tc-ward-name block max-w-[40px] whitespace-normal break-words text-[10px] font-medium leading-3 sm:max-w-[72px]'
     name.textContent = ward.name
     const value = document.createElement('span')
-    value.className = `${WARD_LABEL} block`
+    value.className = `${WARD_LABEL} block max-w-[40px] whitespace-normal break-words text-[10px] leading-3 sm:max-w-[72px] sm:text-xs sm:leading-4`
     value.setAttribute('data-zone', ward.zone_code)
     // The same wording as the table cell. "Suppressed" has no number.
     value.textContent = describeCell(ward.cell).visible
