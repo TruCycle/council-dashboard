@@ -24,6 +24,20 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 04:15 (UK) — Claude Code (cloud session) — silos K0, KA, KD
+
+**Linear:** DEP-345 (K0), DEP-332 (KA), DEP-334 (KD)
+**Done:**
+- K0: workspaces, CI, contract 1.1 (`contracts/src/index.ts`), shared suppression helpers, R-23, palette and bundle checks, snapshot writer (`scripts/write-snapshots.ts`).
+- KA: three invented councils, event generator, expected totals, edge events, showcase from one raw model, uploads, boundaries.
+- KD: shell, shared parts, screens S1, S2, S3, S4, S18. The web app reads published files from `/data/` and checks them at run time.
+- All three are merged on `silo-k0/integration`. Nothing is on `main`.
+**State:** `npm run check` and `npm run check:dist` pass on `silo-k0/integration` (228 unit tests, 11 script tests). Review round 1: KA failed, K0 and KD passed with fixes. The fixes are in. Review round 2 was started on the integration head; read Linear DEP-345 for its result.
+**Open PRs:** none. The owner opens PRs.
+**Blockers:** No `main` branch yet. The organisation is on the GitHub Free plan, so this private repository has no branch protection. The tag `contract-v1` could not be pushed.
+**Next 3 actions:** 1. Close the round 2 review findings. 2. Owner opens the PR from `silo-k0/integration`. 3. Start KC (Worker and isolation) and KB (builder).
+**Waiting on the owner:** GitHub plan and repository visibility. D-25 (subdomain). D-33. D-39 (material list). Contract gaps for version 2 are listed on DEP-345.
+
 ## 2026-12-10 02:30 (UK) — Claude Code (cloud session) — silo K0
 
 **Linear:** DEP-331 (tracker)
