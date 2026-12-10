@@ -24,6 +24,15 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 14:38 (UK) — Cursor Grok Build — silo KQ
+**Linear:** DEP-339
+**Done:** The leaderboard guard now rejects a whole percent that is not `Math.round(100 * numerator / denominator)` when both parts are published values. The test failed first, then the check was added in `assertRankRows`. A null percent is still allowed. This does not hide or reveal a count: both parts are already published. It stops a file from showing a share its parts do not support.
+**State:** `web/src/data/leaderboard.test.ts` passed, 29 tests. The full `npm run check` was not re-run after this change. CI on CD#8 will run again when this commit is pushed.
+**Open PRs:** CD#8 (this branch, draft, CI was green on `96baf100`). CD#3, CD#6, CD#7, CD#4.
+**Blockers:** review round 6. KQ-03.
+**Next 3 actions:** 1. CI on the new head of CD#8. 2. Integration answers the DEP-345 question. 3. Do not merge CD#3 or CD#8, and do not deploy `main`.
+**Waiting on the owner:** D-25, D-39, D-41.
+
 ## 2026-12-10 14:29 (UK) — Cursor Grok Build — silo KQ
 **Linear:** DEP-339
 **Done:** `npm run check` passed on `silo-kq/r6-read` (typecheck, lint, 1342 unit tests, 61 script tests, palette 65 files, R-23 68 files, build). The nine extra category-group seeds are in that 1342. Then `check:dist` passed (built CSS and bundle, 17 files, 36 patterns) and `audit:prod` reported 0 vulnerabilities. `build:deploy` and `check:deploy` were not re-run. This is not a review round 6 pass.
@@ -59,20 +68,3 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Blockers:** review round 6. The questions on DEP-345 are still open.
 **Next 3 actions:** 1. Integration says whether these twelve seeds close round 6. 2. Act on that answer. 3. Owner names the merge of CD#3 after a pass.
 **Waiting on the owner:** D-25, D-39, D-41. Do not deploy `main`.
-
-## 2026-12-10 15:30 (UK) — Claude Code (integration session) — silo K0
-
-**Linear:** DEP-345
-**Done:** All round 5 fixes are merged into `silo-k0/integration`:
-- `silo-kc/r5-upload-404`: m-A, m-B and K09.
-- `silo-k0/r5-r23-gaps`: SF-A, and mutants R01 to R12.
-- `silo-k0/r5-category-material`: BLK-A, and mutants B02 to B05. **Contract 1.4.0** adds `Flows.category_groups`. Every silo must use it.
-
-HANDOFF.md is trimmed to the last five entries, as AGENTS.md requires. Older entries are in git history before this commit. They include the Antigravity, Codex assessment, KF, KG and KH entries, and the review 4 fix entries.
-
-Review 5 m-C: silo KB's sessions (`e023f0e`, `8452ca6`, cross-week history rule) had no entry. Their work is in the K0 entries of 09:30 and 11:30, and on DEP-346.
-**State:** on this commit, `npm run check` pass (1333 unit, 61 script, R-23 68 files), `check:dist` pass, `build:deploy` and `check:deploy` pass, `audit:prod` 0 vulnerabilities. Review round 6 comes next.
-**Open PRs:** none new. After review round 6 passes, the owner opens the PR `silo-k0/integration` → `main`.
-**Blockers:** review round 6.
-**Next 3 actions:** 1. Review round 6. 2. Give the owner the PR text. 3. Staging after D-25.
-**Waiting on the owner:** D-25 (no Worker, subdomain or R2 bucket until `main` is fixed), D-39 (a fixed category→material map could hide fewer cells than per-week groups), D-41, optional branch protection on `main`.
