@@ -24,6 +24,22 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 11:00 (UK) — Claude Code (builder subagent) — silo KC
+
+**Linear:** DEP-333 (KC), tracker DEP-331. Review 4 upload and minor fixes. Branch `silo-kc/r4-uploads-off`.
+**Done:**
+- 202507e SF-5: the Worker serves exactly `/templates/<dataset>.csv`, and no other CSV.
+- 7cef7ff m3: the CSV formula check finds full-width signs and a tab, CR or LF in the leading space.
+- 1b97386 m6: the upload validator refuses control and bidi characters and checks zone codes.
+- 10c1824, 20865ed SF-1: server flag `UPLOADS_ENABLED` (off unless exactly "true"; `wrangler.toml` says "false"). Off: every `/upload` path and method is the unknown-path 404, before the method and token checks. On: Access token with a person identity, `Sec-Fetch-Site: same-origin` AND an equal Origin, 20 files for each council for each UTC day (429), zone codes from the token council's boundary (503 if not readable).
+- bb7e6e5, 5ffee69 m4: the Worker sets `X-Council-Role` on `/data/index.json` from the token. The web asks for operations.json only on "staff" (or no hint). The Worker still 404s officers.
+- 6dec39a, d6c5980, a98de6a: merged `origin/main` and `origin/codex/silo-k0-assessment`. One upload flag kept (the router check); the duplicate config field and post-token check were removed. Both flag test files kept.
+**State:** `npm run check` pass (1175 unit tests, 43 script tests). `check:dist`, `build:deploy`, `check:deploy` pass. `audit:prod` 0 vulnerabilities. Pushed.
+**Open PRs:** none. The owner opens PRs.
+**Blockers:** none.
+**Next 3 actions:** 1. Independent security review of the KC commits (Worker upload, role hint). 2. BLK-1, SF-2, SF-3, SF-4 of review 4 (other silos). 3. Owner decides D-38 (uploads stay off until then).
+**Waiting on the owner:** D-38 (turn uploads on). The daily limit (20) is a builder choice; confirm or change.
+
 ## 2026-12-10 09:55 (UK) — Antigravity — silo K0
 
 **Linear:** DEP-345 (K0), DEP-331 (tracker)
