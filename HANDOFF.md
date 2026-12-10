@@ -24,6 +24,15 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 15:48 (UK) — Cursor Grok Build — silo KQ
+**Linear:** DEP-339, DEP-347
+**Done:** Integration posted the KQ-03 triage on DEP-339 at 15:47 UK. Fourteen differences are deliberate. Seven gaps wait until after review round 6. Seven owner questions are listed on DEP-347 and are not decided. `doc/qa/kq-03-local-preview.md` now points at that triage. No screen changed.
+**State:** No new test. CI on `b6efa4d` was already green. This is not a review round 6 pass.
+**Open PRs:** CD#8 (this branch, draft). CD#7 at `a3b83bf`. CD#3, CD#6, CD#4, CD#5.
+**Blockers:** review round 6. The seven gaps stay unbuilt until after that pass. KQ-03 on staging. D-25.
+**Next 3 actions:** 1. Owner restarts review round 6. 2. After a pass, one small package for the seven gaps. 3. Do not merge CD#3 or CD#8, and do not deploy `main`.
+**Waiting on the owner:** restart of review round 6, named merge of CD#3 after a pass, the seven open questions on DEP-347, D-25, D-39, D-41.
+
 ## 2026-12-10 15:40 (UK) — Cursor Grok Build — silo KQ
 **Linear:** DEP-345, DEP-339
 **Done:** Integration's 15:32 UK answer is recorded here. `silo-kq/footer-acceptance` at `a3b83bf` already contains `aaa7e53`, so there is no merge commit. The local section 21 comparison is `doc/qa/kq-03-local-preview.md` (local preview, not staging). The staging run sheet is `doc/qa/staging-run-sheet.md`. No screen was a pixel match.
@@ -58,13 +67,4 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Open PRs:** CD#8 (this branch, draft, CI was green on `96baf100`). CD#3, CD#6, CD#7, CD#4.
 **Blockers:** review round 6. KQ-03.
 **Next 3 actions:** 1. CI on the new head of CD#8. 2. Integration answers the DEP-345 question. 3. Do not merge CD#3 or CD#8, and do not deploy `main`.
-**Waiting on the owner:** D-25, D-39, D-41.
-
-## 2026-12-10 14:29 (UK) — Cursor Grok Build — silo KQ
-**Linear:** DEP-339
-**Done:** `npm run check` passed on `silo-kq/r6-read` (typecheck, lint, 1342 unit tests, 61 script tests, palette 65 files, R-23 68 files, build). The nine extra category-group seeds are in that 1342. Then `check:dist` passed (built CSS and bundle, 17 files, 36 patterns) and `audit:prod` reported 0 vulnerabilities. `build:deploy` and `check:deploy` were not re-run. This is not a review round 6 pass.
-**State:** Those commands passed at 14:25 to 14:29 UK.
-**Open PRs:** CD#3, CD#6, CD#7, CD#4. No new PR.
-**Blockers:** review round 6. KQ-03.
-**Next 3 actions:** 1. Integration answers the DEP-345 question. 2. Owner names the merge of CD#3 after a pass. 3. Do not deploy `main`.
 **Waiting on the owner:** D-25, D-39, D-41.

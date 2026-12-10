@@ -2,6 +2,8 @@
 
 **Label:** local preview, not staging. This is not a review round 6 pass and it is not gate G5 closed.
 
+**Triage.** Integration recorded the sort on DEP-339 at 15:47 UK. Fourteen differences are deliberate (the PRD image is stale). Seven are small gaps and wait until after review round 6, so they do not change `aaa7e53`. Seven need an owner decision or a contract change; those are listed on DEP-347 and are not decided. This file does not change a screen.
+
 **What was compared.** The 16 images under the section 21 captions in the PRD (v1.10). They were read from the document. They are not copied into this repository.
 
 **What was served.** `npm run build` on `silo-kq/r6-read`, snapshot `2026-11-30-r1`, then a local preview at 1440 px. The screen source matches `aaa7e53` except the leaderboard percent guard, which does not change a screen when both parts of a rate are already published. `npm run build:deploy` was not the preview: that build leaves out `web/public/data`, so the data screens would be empty rather than the pictures in section 21.
