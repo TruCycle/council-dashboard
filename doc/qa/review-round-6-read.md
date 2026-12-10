@@ -1,0 +1,20 @@
+# Review round 6 — read only (not a pass)
+
+Silo KQ. Base: `silo-k0/integration` at `aaa7e53`, contract 1.4.0. This note records a read. It is not an independent review pass.
+
+## What was read
+
+- `builder/src/build.ts`: category groups are built from the week's handed-over items and added as plan lines before suppression. They are published on `flows.json`.
+- `contracts/src/index.ts`: `categoryGroups` and `auditLines`. A suppressed cell is an unknown from 1 upward. A line that pins it, or bounds it below k, is a finding.
+- `web/src/data/assertSnapshot.ts`: a 1.4 file must have `category_groups`. A material that is not zero, and a category whose C3 or C8 is not zero, must be in a group.
+- `worker/src/index.ts`: when `UPLOADS_ENABLED` is not exactly `"true"`, an `/upload` path is not special. It follows the same steps as any unknown path outside `/data/` (405, 401, 503, 403, then the app). No body is read.
+
+## What was not done
+
+- `npm run check` was not re-run for this note.
+- The external `xaudit5` run named in the 15:10 UK HANDOFF entry was not repeated.
+- This is not a pass of review round 6.
+
+## Mismatch seen, not edited here
+
+CD#4 (`silo-kh/l3-l4-governance-drafts`) still describes contract 1.3.0, and it says a flag-off `POST /upload` returns 404. The Worker on `aaa7e53` does not do that. Those files were left on KH's branch.
