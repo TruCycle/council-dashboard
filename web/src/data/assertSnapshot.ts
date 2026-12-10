@@ -1,7 +1,16 @@
 // The run-time guard of a snapshot. The web app trusts no file before this
 // check passes. A bad file is an error for the user ("The data did not
 // load"), never a zero and never a guess.
-import { CELL_STATES, CONTRACT_VERSION, COUNT_IDS, SNAPSHOT_FILES, SUPPRESSION_K } from '@council/contracts'
+import {
+  ACCOUNT_BANDS,
+  CELL_STATES,
+  CONTRACT_VERSION,
+  COUNT_IDS,
+  MIN_ACCOUNTS_FOR_BOARD,
+  MIN_COUNCILS_FOR_POSITION,
+  SNAPSHOT_FILES,
+  SUPPRESSION_K,
+} from '@council/contracts'
 import type { SnapshotFile } from '@council/contracts'
 import type { Showcase } from './showcase'
 
@@ -98,6 +107,78 @@ function cells(file: string, where: string, record: unknown, keys: readonly stri
   for (const key of keys) assertCell(file, `${where}.${key}`, (record as Json)[key], k)
 }
 
+function isWhole(value: unknown, min: number, max = Number.MAX_SAFE_INTEGER): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max
+}
+
+/** True when the object has exactly these keys, so that no other figure travels in it. */
+function hasKeys(value: Json, keys: readonly string[]): boolean {
+  const own = Object.keys(value).sort()
+  const want = [...keys].sort()
+  return own.length === want.length && own.every((key, i) => key === want[i])
+}
+
+const FILE_LB = 'leaderboard.json'
+
+/** Ranked rows: ranks 1, 2, 3 ... in order, a label, two measures and a rate. */
+function assertRankRows(where: string, rows: unknown, k: number): void {
+  need(FILE_LB, Array.isArray(rows), `${where} are missing`)
+  ;(rows as unknown[]).forEach((row, i) => {
+    const at = `${where}[${i}]`
+    need(FILE_LB, isObject(row) && hasKeys(row, ['rank', 'label', 'measures', 'handover_rate']), `${at} is not a ranked row`)
+    const r = row as Json
+    need(FILE_LB, r.rank === i + 1, `${at} is not in rank order`)
+    need(FILE_LB, typeof r.label === 'string' && r.label.length > 0, `${at} has no label`)
+    need(FILE_LB, isObject(r.measures) && hasKeys(r.measures, ['listed', 'handed_over']), `${at} has bad measures`)
+    cells(FILE_LB, `${at}.measures`, r.measures, ['listed', 'handed_over'], k)
+    const rate = r.handover_rate
+    need(FILE_LB, isObject(rate) && hasKeys(rate, ['numerator', 'denominator', 'percent']), `${at} has a bad rate`)
+    cells(FILE_LB, `${at}.handover_rate`, rate, ['numerator', 'denominator'], k)
+    const { numerator, denominator, percent } = rate as { numerator: Json; denominator: Json; percent: unknown }
+    // A percent is published only when both parts are published values (the
+    // rule of the builder). Else a percent could give away a hidden part.
+    const both = numerator.state === 'value' && denominator.state === 'value'
+    need(FILE_LB, percent === null || (both && isWhole(percent, 0)), `${at} has a percent that its parts do not allow`)
+  })
+}
+
+/**
+ * leaderboard.json (S17):
+ * - the council position is null, or a position of MIN_COUNCILS_FOR_POSITION
+ *   or more councils, with a quartile, and no other key (no name of a council);
+ * - the ranked zones and partners (see assertRankRows);
+ * - the accounts board: rows are null, or MIN_ACCOUNTS_FOR_BOARD rows or more
+ *   of a rank, a code name and a band of the contract, and only when the board
+ *   is enabled.
+ */
+function assertLeaderboard(board: Json, k: number): void {
+  const position = board.council_position
+  if (position !== null) {
+    need(FILE_LB, isObject(position) && hasKeys(position, ['position', 'of', 'quartile']), 'the council position is bad')
+    const p = position as Json
+    need(FILE_LB, isWhole(p.of, MIN_COUNCILS_FOR_POSITION), `a position needs ${MIN_COUNCILS_FOR_POSITION} or more councils`)
+    need(FILE_LB, isWhole(p.position, 1, p.of as number), 'the position is not one of the councils')
+    need(FILE_LB, isWhole(p.quartile, 1, 4), 'the quartile is not 1 to 4')
+  }
+  assertRankRows('zones', board.zones, k)
+  assertRankRows('partners', board.partners, k)
+
+  const accounts = board.accounts
+  need(FILE_LB, isObject(accounts) && hasKeys(accounts, ['enabled', 'rows']), 'accounts are missing')
+  const { enabled, rows } = accounts as Json
+  need(FILE_LB, typeof enabled === 'boolean', 'accounts.enabled is not true or false')
+  if (rows === null) return
+  need(FILE_LB, enabled === true, 'the accounts board has rows but is not enabled')
+  need(FILE_LB, Array.isArray(rows) && rows.length >= MIN_ACCOUNTS_FOR_BOARD, `the accounts board has fewer than ${MIN_ACCOUNTS_FOR_BOARD} rows`)
+  ;(rows as unknown[]).forEach((row, i) => {
+    need(FILE_LB, isObject(row) && hasKeys(row, ['rank', 'code_name', 'band']), `accounts row ${i} is bad`)
+    const r = row as Json
+    need(FILE_LB, r.rank === i + 1, `accounts row ${i} is not in rank order`)
+    need(FILE_LB, typeof r.code_name === 'string' && r.code_name.length > 0, `accounts row ${i} has no code name`)
+    need(FILE_LB, (ACCOUNT_BANDS as readonly unknown[]).includes(r.band), `accounts row ${i} has a band that is not in the contract`)
+  })
+}
+
 /**
  * Checks the files of one snapshot and returns them as a showcase.
  * - Each file is an object.
@@ -111,6 +192,8 @@ function cells(file: string, where: string, record: unknown, keys: readonly stri
  *   know is an error: it is not shown as a number. A value or a partial total
  *   below k, or a value of 0, is an error (see assertCell).
  * - The parts that the screens read are there.
+ * - leaderboard.json follows the position, ranking, rate and accounts rules
+ *   of the contract (see assertLeaderboard).
  */
 export function assertSnapshot(snapshotId: string, files: Record<SnapshotFile, unknown>): Showcase {
   for (const file of SNAPSHOT_FILES) need(file, isObject(files[file]), 'the file is not an object')
@@ -171,8 +254,10 @@ export function assertSnapshot(snapshotId: string, files: Record<SnapshotFile, u
     assertCell('flytipping.json', 'reports', (week as Json).reports, k)
   }
 
-  // The checks above cover what the screens of silo KD read. Each screen
-  // silo adds the checks of its own file here.
+  assertLeaderboard(files['leaderboard.json'] as Json, k)
+
+  // The checks above cover what the screens of silo KD and S17 read. Each
+  // screen silo adds the checks of its own file here.
   const showcase: Partial<Record<keyof Showcase, unknown>> = {}
   for (const file of SNAPSHOT_FILES) showcase[SNAPSHOT_KEYS[file]] = files[file]
   return showcase as Showcase

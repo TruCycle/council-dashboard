@@ -24,6 +24,16 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 07:55 (UK) — Claude Code (builder subagent) — silo KE
+
+**Linear:** DEP-335
+**Done:** Screen S17 Leaderboard on branch `silo-ke/leaderboard` (commit 6544d23). RankTable part. Build flag `ACCOUNTS_BOARD = false` in `web/src/flags.ts`. Leaderboard checks in `assertSnapshot.ts`. S17 lines in `guards.ts` (same ward ids as zones.json, partners against b2c + b2b). Route `/leaderboard`.
+**State:** `npm run check` and `npm run check:dist` pass (785 unit tests, 40 files). S17 checked in a built preview with Playwright.
+**Open PRs:** none. The owner opens PRs.
+**Blockers:** none.
+**Next 3 actions:** 1. Independent review of the S17 commit. 2. Owner opens the PR from `silo-ke/leaderboard`. 3. K0 merges the one-line conflicts in `App.tsx` and `screens.test.tsx` with the S9 and S10 branch.
+**Waiting on the owner:** D-35 (accounts board). The flag stays off until then.
+
 ## 2026-12-10 04:15 (UK) — Claude Code (cloud session) — silos K0, KA, KD
 
 **Linear:** DEP-345 (K0), DEP-332 (KA), DEP-334 (KD)
