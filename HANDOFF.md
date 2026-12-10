@@ -24,6 +24,15 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 14:22 (UK) — Cursor Grok Build — silo KQ
+**Linear:** DEP-339
+**Done:** Re-ran the browser acceptance suite on this branch (built snapshot `2026-11-30-r1`, contract 1.4.0). `npm run build` then `npm run test:e2e`: 5 tests passed. Sixteen screens at 1440 and 390, axe 0, same-origin GET, keyboard on S2, S7 and S9, and rules R-23 to R-28. The evidence file `doc/qa/kq-acceptance-evidence.md` now describes this run. The older CD#2 write-up is in git history. KQ-03 (PRD section 21 images) was not run.
+**State:** e2e 5 passed. `npm run check` was not re-run. This is not a review round 6 pass, and it does not close G2 or G6.
+**Open PRs:** CD#3, CD#6, CD#7, CD#4. No new PR from this run.
+**Blockers:** review round 6. KQ-03 still needs the PRD images, which are not in the repo.
+**Next 3 actions:** 1. Integration answers the DEP-345 question on round 6. 2. Owner names the merge of CD#3 after a pass. 3. Leave KQ-03 open until the images are available without copying the confidential PRD into the repo.
+**Waiting on the owner:** D-25, D-39, D-41. Do not deploy `main`.
+
 ## 2026-12-10 14:20 (UK) — Cursor Grok Build — silo KQ
 **Linear:** DEP-339
 **Done:** On `silo-kq/r6-read`, the category-group reader now covers the twelve seeds named in the 15:10 UK entry. Seeds 4242, 512 and 101 were already tested. Seeds 2024, 23, 31337, 42, 7, 777, 9001, 99 and 1 were added and run: 9 passed, 0 findings. The reader is the in-repo one (`auditCouncil` plus the true groups and the guessed map). This is not the external xaudit5 run, and it is not a review round 6 pass.
@@ -73,15 +82,3 @@ Review 5 m-C: silo KB's sessions (`e023f0e`, `8452ca6`, cross-week history rule)
 **Blockers:** none.
 **Next 3 actions:** 1. Independent review of contract 1.4 (suppression). 2. Tell every silo: contract 1.4.0. 3. Owner decision D-39 (material list; a fixed map would allow fewer hidden cells).
 **Waiting on the owner:** D-39. Contract 1.4.0 is a K0 change.
-
-## 2026-12-10 12:27 (UK) — Claude Code (builder subagent) — silo K0
-
-**Linear:** DEP-331 (review round 5, R-23: SF-A and the R mutants of SF-B)
-**Done:** Branch `silo-k0/r5-r23-gaps` from `94a85eb`.
-- e33c7e0 Parsed R-23 check closes the bypass classes of review 5: computed member keys only a literal, a local name or number arithmetic; computed property names only literals; no member that reaches a window, a document, a constructor or a prototype, and no `.call`, `.apply` or `.bind`; global paths match exactly; no getter, setter or tagged template; element factories (`createElement` and others) not imported or aliased; a write method name fails outside the upload module; CSS `image-set()` and absolute CSS addresses fail; folding reads const arrays and exported constants of other modules; a built `to` route starts with `/` or `#`. Web change: `S09CouncilData.tsx` uses `MONTHS[month]`. Tests for B1 to B12 and for each parsed rule alone.
-- dc180c8 Control labels joined at run time fail; Leaflet `DomUtil` is an element factory; cross-module fold test.
-**State:** `npm run check` pass (1222 unit, 61 script tests, R-23 68 files). `check:dist`, `build:deploy`, `check:deploy` pass. The reviewer's B1 to B12 files are all caught. Mutants R01 to R12 are all killed; 20 new mutants of the new rules are all killed.
-**Open PRs:** none. The owner opens PRs.
-**Blockers:** none for R-23. BLK-A of review 5 (category fixes material) is open and is not in this branch.
-**Next 3 actions:** 1. Integration merges this branch into `silo-k0/integration`. 2. Independent review of the parsed R-23 rules. 3. BLK-A, SF-B builder and K09 mutants, minors of review 5.
-**Waiting on the owner:** BLK-A decision under D-39.
