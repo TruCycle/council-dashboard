@@ -1,7 +1,7 @@
 import { definitionAnchor, METRIC_DICTIONARY, type MetricEntry } from '@council/contracts'
 import { useEffect, useId } from 'react'
-import { useLocation } from 'react-router-dom'
-import { Badge, Card, CouncilShell, SourceBadge } from '../parts'
+import { Link, useLocation } from 'react-router-dom'
+import { Badge, Card, CouncilShell, SourceBadge, TEXT_LINK } from '../parts'
 
 /** The groups of the dictionary, in the order of the file. */
 function groups(entries: readonly MetricEntry[]): [string, MetricEntry[]][] {
@@ -9,6 +9,8 @@ function groups(entries: readonly MetricEntry[]): [string, MetricEntry[]][] {
   for (const e of entries) out.set(e.group, [...(out.get(e.group) ?? []), e])
   return [...out.entries()]
 }
+
+const dictionaryGroups = groups(METRIC_DICTIONARY.entries)
 
 const TERM = 'text-xs font-semibold uppercase tracking-[0.04em] text-tc-brand-muted'
 
@@ -82,7 +84,25 @@ export function S11Definitions() {
       lead={`What each count and measure means, where it comes from and its known limits. Method ${METRIC_DICTIONARY.method_version}.`}
       council=""
     >
-      {groups(METRIC_DICTIONARY.entries).map(([group, entries]) => (
+      <Card title="Find a definition">
+        <nav aria-label="Metric index" className="mt-3 grid gap-4 sm:grid-cols-2">
+          {dictionaryGroups.map(([group, entries]) => (
+            <div key={group}>
+              <p className={TERM}>{group}</p>
+              <ul className="mt-1">
+                {entries.map((entry) => (
+                  <li key={entry.id}>
+                    <Link to={`#${definitionAnchor(entry.id)}`} className={`${TEXT_LINK} inline-block py-2`}>
+                      {entry.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </nav>
+      </Card>
+      {dictionaryGroups.map(([group, entries]) => (
         <Card key={group} title={group}>
           <div className="mt-3.5 flex flex-col gap-3">
             {entries.map((entry) => (

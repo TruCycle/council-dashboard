@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Silo KH: S11 Definitions, the definition links of S2, S3 and S4, the staff
 // check, S12 Operations and S13 Admin.
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import {
   COUNT_LABELS,
   definitionAnchor,
@@ -49,6 +49,16 @@ function noControls() {
 }
 
 describe('S11 Definitions', () => {
+  it('links every metric in the index and focuses the selected definition', async () => {
+    show('/definitions')
+    const links = within(screen.getByRole('navigation', { name: 'Metric index' })).getAllByRole('link')
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(
+      METRIC_DICTIONARY.entries.map((entry) => `/definitions#${definitionAnchor(entry.id)}`),
+    )
+    fireEvent.click(links[0]!)
+    await waitFor(() => expect(document.activeElement?.id).toBe(definitionAnchor(METRIC_DICTIONARY.entries[0]!.id)))
+  })
+
   it('shows every entry of the dictionary with its anchor, label, meaning, source, capture and limits', async () => {
     show('/definitions')
     expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Definitions')
