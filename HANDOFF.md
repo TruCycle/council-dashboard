@@ -24,6 +24,21 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 20:40 (UK) — Claude Code (builder subagent) — silo K0
+
+**Linear:** DEP-331 (review round 6, verdict PASS: non-blocking findings SF-1, SF-2, m-1, m-3, CI)
+**Done:** Branch `silo-k0/r6-hardening` from `main` at `8c66573`. Contract stays 1.4.0. No snapshot shape changed.
+- b19c52d SF-1: R-23 parsed check. Each source of `Object.assign` is an object literal of fixed keys. A request property, request attribute, HTML sink, `type` or `on…` key fails (ping, src, srcset, data, action, innerHTML and others). A spread, a computed key or a getter fails. A source that is not a literal fails, unless the target is a new object literal. `Object.assign` only as a direct call; the global `Object` only as `Object.<name>`. `defineProperty`, `defineProperties` and `Reflect.set` already failed; tests added. The reviewer's ZzPing file now fails.
+- 480d634 SF-2: tests that kill WG6, WG10, WG11 (web guard), G08 and N07 (builder). N07 is not equivalent: the mutant hid 42 of 54 fixture outputs differently (more hidden cells).
+- fdf9c70 m-3: KC review note gives the current flag-off `/upload` answer.
+- 501b136 CI: both jobs on `ubuntu-24.04`; the browser install has up to 3 attempts. SHA pins unchanged.
+- ed6c71a m-1: `publishSnapshot` runs `auditLines(publishedLines(files))` before any write. A finding writes nothing.
+**State:** `npm run check` pass (1343 unit, 65 script, R-23 68 files). `check:dist`, `build:deploy`, `check:deploy` pass. `audit:prod` 0 vulnerabilities. `test:e2e` 5 of 5 pass (local Chromium, axe-core in a temporary tools folder).
+**Open PRs:** none. The owner opens PRs.
+**Blockers:** none.
+**Next 3 actions:** 1. Independent review of this branch. 2. Integration merges it into `silo-k0/integration`. 3. Watch the first CI run on `ubuntu-24.04`.
+**Waiting on the owner:** D-25, D-39, D-41 (unchanged).
+
 ## 2026-12-10 15:30 (UK) — Claude Code (integration session) — silo K0
 
 **Linear:** DEP-345
