@@ -24,6 +24,19 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 10:30 (UK) — Claude Code (builder subagent) — silo K0
+
+**Linear:** DEP-331 (review round 4, SF-2: R-23 check)
+**Done:**
+- 4d20de9 `findFileProblems`: one function for all R-23 problems of a file.
+- 74a0b6c `scripts/r23-ast.mjs`: the R-23 check also reads the parsed code (TypeScript compiler API), as an allow-list. Globals by fixed path only; fetch only in web/src/data with a fixed `data/` address and init `credentials`, `cache`, `headers.accept`, `signal`; the one upload POST; `sendUpload` only in UploadForm.tsx; UploadForm only under `UPLOADS_ENABLED` from flags.ts; no request elements, form controls or request attributes; no member call by a computed name; no run-time CSS `url()`; item action verbs fail in control labels.
+- 61 bypass cases and 9 allowed cases in `scripts/checks.test.mjs`. They failed on the old check.
+**State:** `npm run check` pass (1091 unit tests, 44 script tests). `npm run check:dist` pass. `npm run build:deploy` then `npm run check:deploy` pass. No real violation in web/src. Pushed `silo-k0/r4-r23-parsed`.
+**Open PRs:** none. The owner opens PRs.
+**Blockers:** none.
+**Next 3 actions:** 1. Independent review of the new check (security). 2. Merge into the K0 integration branch after review. 3. Optional: an ESLint rule for computed access on globals (editor feedback only).
+**Waiting on the owner:** none new.
+
 ## 2026-12-10 09:30 (UK) — Claude Code (builder subagent) — silo K0
 
 **Linear:** DEP-331 (review round 3 hardening)
