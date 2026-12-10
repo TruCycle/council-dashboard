@@ -5,7 +5,7 @@
 // fallback from one claim source to the other. Synthetic addresses only.
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { COUNCIL_MAP_MAX_ENTRIES, parseCouncilMap } from './council-map'
+import { COUNCIL_MAP_MAX_ENTRIES, hasDuplicateKey, parseCouncilMap, tenantFromCouncilMap } from './council-map'
 import {
   EMAIL_A_OFFICER,
   SERVICE_A,
@@ -27,6 +27,11 @@ const entry = (extra: Record<string, unknown> = {}) => ({ email: 'x.one@example.
 const json = (list: unknown) => JSON.stringify(list)
 /** The good test map with one more entry. */
 const plus = (extra: unknown) => json([...TEST_COUNCIL_MAP, extra])
+/** The good test map with one more entry, written as raw JSON text. */
+const plusRaw = (entryText: string) => `[${GOOD.slice(1, -1)},${entryText}]`
+/** A key of exactly `n` characters: an email or a service token name. */
+const emailOfLength = (n: number) => `${'a'.repeat(n - '@example.com'.length)}@example.com`
+const serviceOfLength = (n: number) => `${'s'.repeat(n - '.access'.length)}.access`
 const manyEntries = (n: number) =>
   json(Array.from({ length: n }, (_, i) => ({ email: `user${i}@example.com`, council: 'council-a', role: 'officer' })))
 
@@ -74,6 +79,22 @@ const INVALID_MAPS: [string, unknown][] = [
   ['an unknown role', plus(entry({ role: 'admin' }))],
   ['a role in upper case', plus(entry({ role: 'Staff' }))],
   ['a role that is not a string', plus(entry({ role: null }))],
+  // SF-1: a repeated key in one object. JSON.parse keeps the last value, so the
+  // map is refused before JSON.parse can hide the first one.
+  ['a repeated council key', plusRaw('{"email":"x.one@example.com","council":"council-a","council":"council-b","role":"officer"}')],
+  ['a repeated email key', plusRaw('{"email":"x.one@example.com","email":"x.two@example.com","council":"council-a","role":"officer"}')],
+  ['a repeated email key with the same value', plusRaw('{"email":"x.one@example.com","email":"x.one@example.com","council":"council-a","role":"officer"}')],
+  ['a repeated role key', plusRaw('{"email":"x.one@example.com","council":"council-a","role":"staff","role":"officer"}')],
+  ['a repeated service_token key', plusRaw('{"service_token":"svc-x.access","service_token":"svc-y.access","council":"council-a","role":"officer"}')],
+  ['a repeated council key via a \\u escape', plusRaw('{"email":"x.one@example.com","council":"council-a","\\u0063ouncil":"council-b","role":"officer"}')],
+  ['a repeated council key, both escaped', plusRaw('{"email":"x.one@example.com","cou\\u006Ecil":"council-a","\\u0063\\u006f\\u0075ncil":"council-b","role":"officer"}')],
+  ['a repeated role key via a \\u escape inside the key', plusRaw('{"email":"x.one@example.com","council":"council-a","role":"staff","r\\u006fle":"officer"}')],
+  ['a repeated key with whitespace around it', plusRaw('{ "email" : "x.one@example.com" ,\n "council" : "council-a" ,\t"council"\r: "council-b" , "role" : "officer" }')],
+  ['a repeated key in a nested object', plusRaw('{"email":"x.one@example.com","council":{"id":"council-a","id":"council-b"},"role":"officer"}')],
+  ['a repeated __proto__ key', plusRaw('{"email":"x.one@example.com","council":"council-a","role":"officer","__proto__":1,"__proto__":2}')],
+  // m-4: the 254-character key cap.
+  ['an email of 255 characters', plus(entry({ email: emailOfLength(255) }))],
+  ['a service_token of 255 characters', plus({ service_token: serviceOfLength(255), council: 'council-a', role: 'officer' })],
   ['a duplicate email', plus(entry({ email: EMAIL_A_OFFICER, council: 'council-a' }))],
   ['a duplicate email with another council', plus(entry({ email: EMAIL_A_OFFICER, council: 'council-c' }))],
   ['a duplicate service token', plus({ service_token: SERVICE_A, council: 'council-c', role: 'staff' })],
@@ -103,8 +124,100 @@ describe('parseCouncilMap', () => {
     })
   }
 
+  it('accepts an email and a service_token of exactly 254 characters', () => {
+    const email = emailOfLength(254)
+    const service = serviceOfLength(254)
+    expect(email).toHaveLength(254)
+    expect(service).toHaveLength(254)
+    expect(emailOfLength(255)).toHaveLength(255)
+    expect(serviceOfLength(255)).toHaveLength(255)
+    const map = parseCouncilMap(plus(entry({ email })), ALLOWED)
+    expect(map!.emails.get(email)).toEqual({ council: 'council-a', role: 'officer' })
+    const map2 = parseCouncilMap(plus({ service_token: service, council: 'council-b', role: 'staff' }), ALLOWED)
+    expect(map2!.serviceTokens.get(service)).toEqual({ council: 'council-b', role: 'staff' })
+  })
+
+  it('accepts the same key in different entries and escaped values (no repeated key in one object)', () => {
+    const text = plusRaw('{ "email" : "x.one@example.com", "council" : "council-\\u0062", "role" : "st\\u0061ff" }')
+    const map = parseCouncilMap(text, ALLOWED)
+    expect(map!.emails.get('x.one@example.com')).toEqual({ council: 'council-b', role: 'staff' })
+  })
+
   it('refuses a map with a council that is no longer in ALLOWED_COUNCILS', () => {
     expect(parseCouncilMap(GOOD, new Set(['council-a', 'council-c']))).toBeNull()
+  })
+})
+
+describe('hasDuplicateKey (SF-1)', () => {
+  const repeated: [string, string][] = [
+    ['a repeated key', '{"a":1,"a":2}'],
+    ['a repeated key after other keys', '{"a":1,"b":2,"c":3,"b":4}'],
+    ['a repeated key via a \\u escape', '{"council":1,"\\u0063ouncil":2}'],
+    ['a repeated key via an upper case \\u escape', '{"\\u004B":1,"K":2}'],
+    ['a repeated key via a \\/ escape', '{"a/b":1,"a\\/b":2}'],
+    ['a repeated key that holds an escaped quote', '{"a\\"b":1,"a\\u0022b":2}'],
+    ['a repeated key that holds a backslash', '{"a\\\\":1,"a\\u005c":2}'],
+    ['a repeated empty key', '{"":1,"":2}'],
+    ['a repeated key in a nested object', '{"a":{"x":1,"x":2}}'],
+    ['a repeated key deep in arrays', '[[{"a":[{"k":1,"k":2}]}]]'],
+    ['a repeated key after a nested object closes', '{"a":{"b":1},"c":[{"d":2}],"a":3}'],
+    ['a repeated key in the second entry', '[{"a":1},{"a":1,"a":1}]'],
+    ['a repeated key with whitespace', '{ "a" :1 ,\n\t"a"\r: 2 }'],
+  ]
+  for (const [name, text] of repeated) {
+    it(`finds ${name}`, () => {
+      expect(() => JSON.parse(text)).not.toThrow()
+      expect(hasDuplicateKey(text)).toBe(true)
+    })
+  }
+
+  const distinct: [string, string][] = [
+    ['an empty object', '{}'],
+    ['the same key in two objects', '[{"a":1},{"a":2}]'],
+    ['the same key at two levels', '{"a":{"a":{"a":1}}}'],
+    ['a key and a value with the same text', '{"a":"a","b":"a"}'],
+    ['keys that differ only by case', '{"a":1,"A":2}'],
+    ['a key that ends in an escaped backslash', '{"a\\\\":1,"a":2}'],
+    ['a key that holds an escaped quote and one that does not', '{"a\\"":1,"a":2}'],
+    ['a string value that looks like a repeated key', '{"a":"{\\"a\\":1,\\"a\\":2}"}'],
+    ['a string value with braces and colons', '{"a":"}:{,","b":"]["}'],
+    ['keys after a nested object closes', '{"a":{"b":1},"b":2}'],
+    ['the good test map', GOOD],
+  ]
+  for (const [name, text] of distinct) {
+    it(`does not flag ${name}`, () => {
+      expect(() => JSON.parse(text)).not.toThrow()
+      expect(hasDuplicateKey(text)).toBe(false)
+    })
+  }
+
+  it('does not flag the example map', () => {
+    const text = readFileSync(new URL('../COUNCIL_MAP.example.json', import.meta.url), 'utf8')
+    expect(hasDuplicateKey(text)).toBe(false)
+  })
+})
+
+describe('tenantFromCouncilMap reads own claims only (m-4)', () => {
+  const map = parseCouncilMap(GOOD, ALLOWED)!
+
+  it('an email on the prototype of the payload is not read', () => {
+    const payload = Object.create({ email: EMAIL_A_OFFICER }) as Record<string, unknown>
+    expect('email' in payload).toBe(true)
+    expect(tenantFromCouncilMap(payload, map)).toBeNull()
+  })
+
+  it('an email on the prototype does not hide an own service token common_name', () => {
+    const payload = Object.assign(Object.create({ email: 'nobody@example.com' }) as Record<string, unknown>, { common_name: SERVICE_A })
+    expect(tenantFromCouncilMap(payload, map)).toEqual({ council: 'council-a', role: 'officer' })
+  })
+
+  it('a common_name on the prototype of the payload is not read', () => {
+    const payload = Object.create({ common_name: SERVICE_A }) as Record<string, unknown>
+    expect(tenantFromCouncilMap(payload, map)).toBeNull()
+  })
+
+  it('an own email is read', () => {
+    expect(tenantFromCouncilMap({ email: EMAIL_A_OFFICER }, map)).toEqual({ council: 'council-a', role: 'officer' })
   })
 })
 
@@ -207,6 +320,19 @@ describe('wrangler.toml and the example map', () => {
   it('COUNCIL_MAP is not in wrangler.toml (a secret set by the owner)', () => {
     expect(toml).not.toMatch(/^\s*COUNCIL_MAP\s*=/m)
     expect(toml).not.toMatch(/@/)
+  })
+
+  it('wrangler.toml says: change COUNCIL_MAP first, then ALLOWED_COUNCILS (m-6)', () => {
+    expect(toml).toMatch(/^# .*change COUNCIL_MAP first, then ALLOWED_COUNCILS/im)
+  })
+
+  it('.gitignore keeps a real map and a local wrangler file out of git, but not the example (m-1)', () => {
+    const lines = readFileSync(new URL('../../.gitignore', import.meta.url), 'utf8').split('\n').map((l) => l.trim())
+    for (const rule of ['worker/COUNCIL_MAP.json', 'worker/COUNCIL_MAP*.json', '!worker/COUNCIL_MAP.example.json', 'worker/wrangler.local.toml']) {
+      expect(lines, rule).toContain(rule)
+    }
+    // The ! rule must come after the pattern it undoes.
+    expect(lines.indexOf('!worker/COUNCIL_MAP.example.json')).toBeGreaterThan(lines.indexOf('worker/COUNCIL_MAP*.json'))
   })
 
   it('the example map is valid for the councils of wrangler.toml and uses example domains only', () => {

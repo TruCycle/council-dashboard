@@ -11,7 +11,9 @@
 //     { "service_token": "abc123.access",   "council": "council-b", "role": "officer" }
 //   ]
 // Each entry has exactly one of `email` or `service_token`, plus `council` and
-// `role`, and no other key. Any bad entry makes the WHOLE map bad (null), and
+// `role`, and no other key. A key repeated in one object (also when it is
+// written with a JSON escape, such as `"\u0063ouncil"`) makes the map bad:
+// JSON.parse would keep only the last value. Any bad entry makes the WHOLE map bad (null), and
 // the Worker then answers 500 to every request: no partial use.
 import type { Role } from '@council/contracts'
 import type { Tenant } from './claims'
@@ -72,11 +74,73 @@ function readEntry(raw: unknown, allowed: ReadonlySet<string>): { space: 'email'
   return { space: 'service_token', key: name, tenant }
 }
 
+const WHITESPACE = new Set([' ', '\t', '\n', '\r'])
+
+/**
+ * True when one JSON object in `text` has the same key twice, at any depth.
+ * Keys are compared after JSON decoding, so `"council"` and `"\u0063ouncil"`
+ * are the same key. The same key in two objects, or at two levels, is not a
+ * repeat.
+ *
+ * `text` must be valid JSON (JSON.parse has accepted it). This is a small
+ * tokenizer: it tracks one set of keys for each open object; a string is a key
+ * when it is the first token of an object member (after `{` or `,` inside an
+ * object); every string, key or value, is skipped as a whole, so a brace,
+ * bracket, comma, colon or quote inside a string is never read as structure.
+ */
+export function hasDuplicateKey(text: string): boolean {
+  // One entry for each open object or array: the keys seen so far in an
+  // object, or null for an array.
+  const stack: (Set<string> | null)[] = []
+  // True when the next string is a key: just after `{` or after `,` in an object.
+  let expectKey = false
+  let i = 0
+  while (i < text.length) {
+    const c = text[i]!
+    if (c === '"') {
+      // Find the closing quote: a backslash always escapes the next character.
+      let end = i + 1
+      while (text[end] !== '"') {
+        if (end >= text.length) return true // not valid JSON: treat as bad
+        end += text[end] === '\\' ? 2 : 1
+      }
+      const top = stack[stack.length - 1]
+      if (expectKey && top) {
+        const key = JSON.parse(text.slice(i, end + 1)) as string
+        if (top.has(key)) return true
+        top.add(key)
+        expectKey = false
+      }
+      i = end + 1
+      continue
+    }
+    if (c === '{') {
+      stack.push(new Set())
+      expectKey = true
+    } else if (c === '[') {
+      stack.push(null)
+      expectKey = false
+    } else if (c === '}' || c === ']') {
+      stack.pop()
+      expectKey = false
+    } else if (c === ',') {
+      expectKey = stack[stack.length - 1] != null
+    } else if (c === ':') {
+      expectKey = false
+    } else if (!WHITESPACE.has(c)) {
+      // A number, true, false or null: no key, no structure.
+      expectKey = false
+    }
+    i += 1
+  }
+  return false
+}
+
 /**
  * Parses COUNCIL_MAP. Returns null when the value is not text, is not a JSON
  * array of good entries, is empty, is longer than COUNCIL_MAP_MAX_ENTRIES, has
- * a council that is not in `allowed`, or has a duplicate email or service
- * token. Null means a bad configuration: the Worker answers 500.
+ * a council that is not in `allowed`, has a key repeated in one object, or
+ * has a duplicate email or service token. Null means a bad configuration: the Worker answers 500.
  */
 export function parseCouncilMap(text: unknown, allowed: ReadonlySet<string>): CouncilMap | null {
   if (typeof text !== 'string' || text.length === 0 || text.length > MAX_TEXT_LENGTH) return null
@@ -86,6 +150,8 @@ export function parseCouncilMap(text: unknown, allowed: ReadonlySet<string>): Co
   } catch {
     return null
   }
+  // JSON.parse keeps the last of two equal keys: refuse the map instead.
+  if (hasDuplicateKey(text)) return null
   if (!Array.isArray(list) || list.length === 0 || list.length > COUNCIL_MAP_MAX_ENTRIES) return null
   const emails = new Map<string, Tenant>()
   const serviceTokens = new Map<string, Tenant>()

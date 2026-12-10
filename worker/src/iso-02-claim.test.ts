@@ -277,6 +277,8 @@ describe('ISO-02 email_map: the map decides, never a claim', () => {
     ['a service token name that is not a string', () => serviceToken([SERVICE_A])],
     ['an unmapped email with a mapped common_name (email wins, no fallback)', () => emailToken(EMAIL_UNMAPPED, { common_name: SERVICE_A })],
     ['an email that is not a string with a mapped common_name', () => emailToken(7, { common_name: SERVICE_A })],
+    ['an email null with a mapped common_name (no fallback)', () => emailToken(null, { common_name: SERVICE_A })],
+    ['an empty email with a mapped common_name (no fallback)', () => emailToken('', { common_name: SERVICE_A })],
   ]
   for (const [name, make] of refused) {
     it(`403: ${name}`, async () => {

@@ -50,3 +50,5 @@ CLAIM_SOURCE = "email_map"
 # It is never committed and never put in this file. Format: see
 # worker/COUNCIL_MAP.example.json (example addresses only). Until it is set,
 # or while it is not valid, every request gets 500 (fail closed).
+# Order of changes: change COUNCIL_MAP first, then ALLOWED_COUNCILS, because a
+# map council not in ALLOWED_COUNCILS makes the whole map invalid (500).
