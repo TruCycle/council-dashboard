@@ -24,6 +24,24 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 20:50 (UK) — Claude Code (builder subagent) — silo KG
+
+**Linear:** DEP-339 (KQ-03 triage: screen gaps)
+**Done:** Branch `silo-kg/screen-gaps` from `main` at `8c66573`. One commit for each gap:
+- 3150605 Gap 1: zone filter ("All zones") on S2, S7, S8 and S17. Published ward list only. A filtered table has no total row. New `screens/Picker.tsx` (a pill button that opens a list of buttons; no form control) and `screens/zoneFilter.ts`.
+- 2abd422 Gap 2: S5 channel tiles (the published `flows.by_channel` cells).
+- 1d66d33 Gap 3: S7 export link (`/exports?content=zones`), Leaflet metric scale bar, inline-SVG north arrow.
+- fb890a2 Gap 4: S8 tiles (reports this week, the week before, no ward). Banner kept.
+- 478f55b Gap 5: S10 snapshot picker (index.json only; an older snapshot loads with the same GET and checks) and content picker (all, counts, outcomes, zones). CSV only.
+- 8ae1e1a Gap 6: S11 summary table and Group picker. Full definitions kept. kh.test.tsx: the S11 control check is now an exact list (one Group picker button).
+- Gap 7 (S16 item-type table): not built. chain.json has no item-type data.
+- Free-text search box on S11: not built. R-23 refuses every `<input>` outside the upload form.
+**State:** `npm run check` pass (1380 unit, 61 script, R-23 70 files), `check:dist` pass, `build:deploy` and `check:deploy` pass, e2e 6 of 6 pass (0 axe violations; needs `KQ_TOOLS_DIR` with axe-core).
+**Open PRs:** none. The owner opens PRs.
+**Blockers:** none.
+**Next 3 actions:** 1. Independent review (S10 older-snapshot load, Picker a11y). 2. K0: move `screens/Picker.tsx` to `parts/` if wanted. 3. K0 decision on a search `<input>` for S11.
+**Waiting on the owner:** search box on S11 (needs an R-23 exception); S16 item-type data (needs a contract change).
+
 ## 2026-12-10 15:30 (UK) — Claude Code (integration session) — silo K0
 
 **Linear:** DEP-345
