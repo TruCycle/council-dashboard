@@ -36,7 +36,7 @@ These files are pointers. The plan and the backlog live outside the repo.
 ## 4. Working rules
 
 - **Silos.** K0 (integration), KA to KH (build), KQ (acceptance). Each silo owns its folders (see the Linear package). Work only in your silo. Ask integration (K0) before you change `contracts/`, a shared part, CI or an environment variable.
-- **Contract first.** `contracts/` is frozen at v1. A change to it is a K0 PR, and every silo is told.
+- **Contract first.** `contracts/` is frozen at v1 (`contracts/src/index.ts`). Design tokens are in `design/tokens.json`. A change to it is a K0 PR, and every silo is told.
 - **Names.** Branch: `silo-k<letter>/<short-name>`. PR title: `[K<letter>] <what changes> (<screen, rule or test id>)`. Label: `silo:k<letter>`. Write `CD#` for PRs of this repo, `BE#` for backend-api and `FE#` for web-frontend. Never write a bare `#`.
 - **Small PRs.** One concern for each PR. Keep it a draft until the merge gate passes.
 - **Tests first.** Write the test, see it fail, then fix.
@@ -60,17 +60,19 @@ These files are pointers. The plan and the backlog live outside the repo.
 
 ## 6. Commands
 
-Silo K0 defines the commands when it scaffolds the repo. Until then this table is empty on purpose. Do not guess a command.
-
 | Task | Command |
 |---|---|
-| Install | set by K0 |
-| Typecheck | set by K0 |
-| Lint | set by K0 |
-| Unit tests | set by K0 |
-| Isolation tests | set by K0 |
-| End-to-end tests | set by K0 |
-| Build | set by K0 |
+| Install | `npm ci` |
+| Typecheck | `npm run typecheck` |
+| Lint | `npm run lint` |
+| Unit tests | `npm run test:unit` |
+| Check-script tests | `npm run test:scripts` |
+| Palette check (R-24) | `npm run check:palette` |
+| Read-only check (R-23) | `npm run check:r23` |
+| Build | `npm run build` |
+| All of the above | `npm run check` |
+
+Isolation tests (KC) and end-to-end tests (KQ) get their commands when those silos start.
 
 Run all of these before you push. CI runs the same checks.
 
