@@ -237,11 +237,12 @@ class BoundsLp {
   }
 
   private solve(j: number, sign: number): number {
-    const t = this.rows.map((row) => row.slice())
-    const basis = this.basis.slice()
+    // Each solve starts from the basis that the last one ended on: every
+    // basis of the table is feasible, so the optimum is the same, with fewer
+    // pivots (contract 1.3: the inequality lines make the groups larger).
     const cost = new Array<number>(this.n).fill(0)
     cost[j] = sign
-    const value = BoundsLp.optimise(t, basis, cost, this.n)
+    const value = BoundsLp.optimise(this.rows, this.basis, cost, this.n)
     return value === null ? Infinity : value
   }
 
@@ -262,13 +263,18 @@ class BoundsLp {
   /** Maximises cost . x from a feasible basis. Null when it has no limit. */
   private static optimise(t: number[][], basis: number[], cost: number[], cols: number): number | null {
     const rhs = (t[0]?.length ?? cols + 1) - 1
+    const inBasis = new Array<boolean>(cols).fill(false)
+    for (const j of basis) if (j < cols) inBasis[j] = true
     for (let guard = 0; guard < 10_000; guard++) {
       // Reduced costs.
       let enter = -1
+      // Only the rows whose basic variable has a cost add to the reduced costs.
+      const costed: number[] = []
+      for (let i = 0; i < t.length; i++) if (cost[basis[i]!] !== 0) costed.push(i)
       for (let j = 0; j < cols && enter < 0; j++) {
-        if (basis.includes(j)) continue
+        if (inBasis[j]) continue
         let d = cost[j]!
-        for (let i = 0; i < t.length; i++) d -= cost[basis[i]!]! * t[i]![j]!
+        for (const i of costed) d -= cost[basis[i]!]! * t[i]![j]!
         if (d > 1e-9) enter = j
       }
       if (enter < 0) return t.reduce((s, row, i) => s + cost[basis[i]!]! * row[rhs]!, 0)
@@ -284,6 +290,8 @@ class BoundsLp {
         }
       }
       if (leave < 0) return null
+      if (basis[leave]! < cols) inBasis[basis[leave]!] = false
+      inBasis[enter] = true
       BoundsLp.pivot(t, basis, leave, enter)
     }
     throw new Error('The suppression audit did not converge')
