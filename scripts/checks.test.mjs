@@ -653,6 +653,17 @@ test('r23 (Review 5 SF-A): each bypass fails as a single file, with no other mod
   }
 })
 
+test('r23 (Review 5 SF-A): the whole check folds names across modules', () => {
+  const text = "import { CH, FE } from '../lib/names'\nexport const n = FE + CH\n"
+  assert.deepEqual(findFileProblems('web/src/screens/N.tsx', text), [], 'one file alone cannot fold the import')
+  const web = webTree({ 'src/lib/names.ts': R5_NAMES, 'src/screens/N.tsx': text })
+  try {
+    assert.ok(checkDirs([web]).problems.some((p) => p.endsWith('N.tsx:2 name built from strings: fetch')), checkDirs([web]).problems.join(' | '))
+  } finally {
+    rmSync(dirname(web), { recursive: true, force: true })
+  }
+})
+
 test('r23 (Review 5 SF-A): each bypass fails in a web folder, with its names module', () => {
   for (const [name, text] of R5_BYPASSES) {
     const web = webTree({ 'src/lib/names.ts': R5_NAMES, [`src/screens/${name}.tsx`]: text })
@@ -680,6 +691,8 @@ test('r23 (Review 5 SF-A): React element factories are refused under any name', 
   assert.ok(parsedReasons(SCR, "import * as R from 'react'\nconst { createElement: h } = R\nexport const x = h\n").includes('element factory imported: createElement'))
   assert.ok(parsedReasons(SCR, "import * as R from 'react'\nexport const h = R.createElement\n").includes('element factory used other than as a direct call: createElement'))
   assert.ok(parsedReasons(SCR, "export const make = document.createElement\n").includes('element factory used other than as a direct call: createElement'))
+  assert.ok(parsedReasons(SCR, "import { DomUtil } from 'leaflet'\nexport const f = () => DomUtil\n").includes('element factory imported: DomUtil'))
+  assert.ok(parsedReasons(SCR, "import * as L from 'leaflet'\nexport const f = () => L.DomUtil.create('form')\n").includes('element factory used other than as a direct call: DomUtil'))
 })
 
 test('r23 (Review 5 SF-A): a computed member key must be a literal or a local name', () => {
@@ -757,7 +770,10 @@ test('r23 (Review 5 SF-A): labels built with join, concat or templates are folde
   assert.deepEqual(parsedReasons(SCR, text).filter((r) => r.startsWith('item action word')), [])
   assert.ok(parsedReasons(SCR, text, project).some((r) => r.startsWith('item action word')))
   const name = "import { FE, CH } from '../lib/names'\nexport const n = FE + CH\n"
-  assert.ok(parsedReasons(SCR, name, project).includes('name built from strings: fetch'))
+  assert.ok(parsedReasons(SCR, name, project).includes('name built from strings: fetch'))  // A label joined at run time cannot be read, so it fails in a control.
+  assert.ok(parsedReasons(SCR, "export const A = ({ v }: { v: string[] }) => <button type=\"button\">{v.map((x) => x).join('')}</button>\n").includes('control label built at run time'))
+  assert.ok(parsedReasons(SCR, "import { Button } from '../parts/Button'\nexport const A = ({ v }: { v: string[] }) => <Button>{v.join('')}</Button>\n").includes('control label built at run time'))
+  assert.deepEqual(parsedReasons(SCR, "export const A = ({ v }: { v: string[] }) => <p>{v.join(', ')}</p>\n"), [])
 })
 
 test('r23 (Review 5 SF-A): a route must be a fixed same-origin path', () => {

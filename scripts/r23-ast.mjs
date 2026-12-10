@@ -244,8 +244,8 @@ const FORBIDDEN_MEMBERS = new Set([
   '__lookupGetter__',
   '__lookupSetter__',
 ])
-/** Functions that make React elements. Only `document.createElement` is called, directly, with a fixed tag. */
-const ELEMENT_FACTORIES = new Set(['createElement', 'createElementNS', 'cloneElement', 'createFactory', 'jsx', 'jsxs', 'jsxDEV'])
+/** Functions that make React (or Leaflet `DomUtil`) elements. Only `document.createElement` is called, directly, with a fixed tag. */
+const ELEMENT_FACTORIES = new Set(['createElement', 'createElementNS', 'cloneElement', 'createFactory', 'jsx', 'jsxs', 'jsxDEV', 'DomUtil'])
 /** A request method that writes. */
 const WRITE_METHOD = /^(?:post|put|patch|delete)$/i
 /** A CSS function that loads an address. */
@@ -789,6 +789,25 @@ function jsxChildText(element, ctx) {
   return out
 }
 
+/**
+ * True when a child of a control is a string joined at run time
+ * (`parts.join('')`, `a.concat(b)`) that the check cannot fold. The verb
+ * check reads only folded text, so such a label could hide a verb.
+ */
+function hasBuiltLabel(element, ctx) {
+  for (const child of element.children ?? []) {
+    if (ts.isJsxElement(child) && hasBuiltLabel(child, ctx)) return true
+    if (!ts.isJsxExpression(child) || !child.expression) continue
+    const e = strip(child.expression)
+    const sides = ts.isConditionalExpression(e) ? [e.whenTrue, e.whenFalse] : ts.isBinaryExpression(e) && e.operatorToken.kind !== ts.SyntaxKind.PlusToken ? [e.left, e.right] : [e]
+    for (const side of sides) {
+      const x = strip(side)
+      if (ts.isCallExpression(x) && ts.isPropertyAccessExpression(x.expression) && ['join', 'concat'].includes(x.expression.name.text) && fold(x, ctx) === undefined) return true
+    }
+  }
+  return false
+}
+
 /** Decodes HTML entities and JS escapes in JSX text. */
 function decode(text) {
   return text
@@ -1138,6 +1157,7 @@ export function findParsedProblems(file, text, project) {
       if (v !== undefined && CONTROL_VERB.test(decode(v)) && (control || key === 'aria-label')) add(el, `item action word in a label: ${decode(v).trim()}`)
     }
     if (control && ts.isJsxOpeningElement(el)) {
+      if (hasBuiltLabel(el.parent, ctx)) add(el, 'control label built at run time')
       const t = decode(jsxChildText(el.parent, ctx))
       if (CONTROL_VERB.test(t)) add(el, `item action word in a control: ${t.trim()}`)
     }
@@ -1148,6 +1168,7 @@ export function findParsedProblems(file, text, project) {
     if (ts.isJsxElement(node)) {
       const tag = jsxTagName(node.openingElement.tagName)
       if (tag && /^[A-Z]/.test(tag) && /(Button|Link)$/.test(tag)) {
+        if (hasBuiltLabel(node, ctx)) add(node, 'control label built at run time')
         const t = decode(jsxChildText(node, ctx))
         if (CONTROL_VERB.test(t)) add(node, `item action word in a control: ${t.trim()}`)
       }
