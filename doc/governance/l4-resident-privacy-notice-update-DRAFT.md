@@ -1,13 +1,13 @@
 # Resident Privacy Notice Addendum — Local Reuse & Council Impact Reporting (DEP-343 — DRAFT)
 
 > **DRAFT FOR OWNER AND LEGAL REVIEW — NOT PUBLISHED.**
-> Plain-English addendum to the TruCycle resident privacy notice explaining local council statistical reporting (`DEP-340`–`DEP-343`) before Gate B real-data enablement.
+> Plain-English draft explaining planned statistical reporting before Gate B. Technical baseline `aaa7e53` uses contract `1.4.0`. Round-six privacy review is pending.
 
 ---
 
 ## Summary: What We Share With Councils
 
-When you list an item, complete a handover, or report fly-tipping on TruCycle, TruCycle only shares **anonymous, combined statistics** with the relevant local council dashboard — **never your personal details**.
+If council reporting is enabled, TruCycle will share **combined statistics and reporting labels** with the relevant local council. The dashboard will not show your name, contact details or exact location.
 
 ---
 
@@ -18,6 +18,8 @@ To generate local council reuse statistics, TruCycle's system uses:
 - **Approximate ward area (`zone_code`):** before any reporting event is stored, TruCycle converts the item's location inside our own system into a local council ward code (or `"Area not known"` if outside a mapped ward).
 - **Broad category and route:** general item category/material (for example `furniture` or `electricals`) and exchange channel (`p2p`, `b2c`, `b2b`, or `recycling_point`).
 
+The weekly report may also show which broad item categories and material types are grouped together in the data for that week. These groups describe relationships in the report and carry no additional count. They do not show individual item records.
+
 ## 2. What Is Never Shared With Councils
 
 Local councils using `council.trucycle.co.uk` **never receive**:
@@ -27,7 +29,7 @@ Local councils using `council.trucycle.co.uk` **never receive**:
 
 ## 3. How Small Numbers Are Protected (`k = 5` Rule)
 
-To prevent anyone from working out an individual household from small local numbers:
+To reduce the risk of someone identifying a household from small local numbers:
 - Counts of `1`, `2`, `3`, or `4` are **hidden** on every screen, chart, table, and ward map.
 - Related totals and cross-screen combinations are also hidden automatically whenever publishing them could reveal a hidden small count.
 - If a council area has too few events in a week to protect small counts safely, no weekly report is published for that week.

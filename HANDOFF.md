@@ -24,6 +24,17 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 — Codex — Silo KH, L3/L4 technical draft alignment
+
+**Linear:** DEP-342 (L3), DEP-343 (L4).
+**Done:** Updated the four Markdown drafts in `doc/governance/` on `codex/silo-kh-contract-1-4-docs`, based on CD#4 at `8fa0e88`. Checked their technical statements against the CD#3 integration baseline `aaa7e53` (contract 1.4.0). The runbook now distinguishes flag-off Worker responses from Access edge responses and gives the `405` / `Allow: GET, HEAD` expectation for POST. The DPIA, agreement schedule and notice now describe weekly category and material metadata and preserve draft review status.
+**Ownership:** KH owns the four governance drafts. K0 owns integration and the round-six review. Owner and legal/DPO own sign-off and live setup decisions.
+**State:** Documentation and reference checks passed. Source behavior was cross-checked against the exact commit and existing flag-off parity evidence. No live validation was run for this documentation change.
+**Open PRs:** CD#3 remains the integration PR. CD#4 remains the governance PR. This follow-up branch is available for comparison with CD#4.
+**Blockers:** Round-six verdict, D-25 and D-33, live Access claim placement and staging isolation evidence, D-39/D-41 and other applicable owner decisions, and legal/DPO approval before Gate B.
+**Next 3 actions:** 1. Review these edits against CD#4. 2. Reconcile the drafts with the reviewed release SHA if round six changes it. 3. Verify the runbook on authorized synthetic staging after configuration is ready.
+
+
 ## 2026-12-10 12:27 (UK) — Antigravity — silo KH
 
 **Linear:** DEP-342 (L3), DEP-343 (L4)
