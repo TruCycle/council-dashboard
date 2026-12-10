@@ -24,6 +24,16 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 21:01 (UK) — Cursor Grok Build — silo KH
+
+**Linear:** DEP-342 (L3), DEP-343 (L4)
+**Done:** CD#4 took in `main` at `d916d02` (merge `9f72132`). Commit `d0700c4` rewrote the four drafts in `doc/governance/` for contract `1.4.0`. Weekly category groups are labels and relationship flags, with no extra group count. A flag-off `POST /upload` is `405` with `Allow: GET, HEAD`. The cited code baseline remains `8c66573`, the same tree as integration `aaa7e53`.
+**State:** GitHub `checks` and `e2e` passed on `5c704ab`. CI on this handoff commit is the check before merge. These drafts are not a legal sign-off. Category-group metadata is still an open privacy question.
+**Open PRs:** CD#4 (`silo-kh/l3-l4-governance-drafts` → `main`). CD#5 is closed. CD#6, CD#7 and CD#8 are merged.
+**Blockers:** Owner and legal sign-off of the four drafts before any production step.
+**Next 3 actions:** 1. CI on this commit. 2. Merge CD#4 once CI passes. 3. Leave production, DNS and Access unchanged.
+**Waiting on the owner:** Sign-off of the four drafts. D-25, D-33, D-38, D-39, D-41. Do not deploy `main`.
+
 ## 2026-12-10 20:55 (UK) — Cursor Grok Build — silo KQ
 
 **Linear:** DEP-339
@@ -60,20 +70,3 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Blockers:** none for these pages.
 **Next 3 actions:** 1. KQ adds acceptance checks for the three footer routes. 2. Owner reviews CD#5 after CD#3. 3. Review round 6 of `aaa7e53`, then the owner names the merge to `main`.
 **Waiting on the owner:** CD#3 and CD#5 by name; D-25; D-39; D-41.
-
-## 2026-12-10 15:30 (UK) — Claude Code (integration session) — silo K0
-
-**Linear:** DEP-345
-**Done:** All round 5 fixes are merged into `silo-k0/integration`:
-- `silo-kc/r5-upload-404`: m-A, m-B and K09.
-- `silo-k0/r5-r23-gaps`: SF-A, and mutants R01 to R12.
-- `silo-k0/r5-category-material`: BLK-A, and mutants B02 to B05. **Contract 1.4.0** adds `Flows.category_groups`. Every silo must use it.
-
-HANDOFF.md is trimmed to the last five entries, as AGENTS.md requires. Older entries are in git history before this commit. They include the Antigravity, Codex assessment, KF, KG and KH entries, and the review 4 fix entries.
-
-Review 5 m-C: silo KB's sessions (`e023f0e`, `8452ca6`, cross-week history rule) had no entry. Their work is in the K0 entries of 09:30 and 11:30, and on DEP-346.
-**State:** on this commit, `npm run check` pass (1333 unit, 61 script, R-23 68 files), `check:dist` pass, `build:deploy` and `check:deploy` pass, `audit:prod` 0 vulnerabilities. Review round 6 comes next.
-**Open PRs:** none new. After review round 6 passes, the owner opens the PR `silo-k0/integration` → `main`.
-**Blockers:** review round 6.
-**Next 3 actions:** 1. Review round 6. 2. Give the owner the PR text. 3. Staging after D-25.
-**Waiting on the owner:** D-25 (no Worker, subdomain or R2 bucket until `main` is fixed), D-39 (a fixed category→material map could hide fewer cells than per-week groups), D-41, optional branch protection on `main`.
