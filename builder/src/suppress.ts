@@ -78,6 +78,16 @@ export interface FigureOptions {
 
 const isHidden = (c: Cell): boolean => c.state === 'suppressed' || c.state === 'partial_total'
 
+/**
+ * The cell of a hidden total whose shown parts add up to `atLeast`: "22+"
+ * (partial_total) only when that is k or more, else suppressed. (In a plan
+ * a shown part is 0 or k or more, so the rule matters only as a guard; it is
+ * a function of its own so that a test holds it, review 4 SF-4.)
+ */
+export function hiddenTotalCell(atLeast: number, k: number): Cell {
+  return atLeast >= k ? cell.partialTotal(atLeast) : cell.suppressed()
+}
+
 interface Figure {
   id: string
   raw: number
@@ -468,7 +478,7 @@ export class SuppressionPlan {
         }, 0)
         atLeast = Math.max(atLeast, shown)
       }
-      if (atLeast >= this.k) return cell.partialTotal(atLeast)
+      return hiddenTotalCell(atLeast, this.k)
     }
     return cell.suppressed()
   }

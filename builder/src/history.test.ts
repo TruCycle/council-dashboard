@@ -485,3 +485,46 @@ describe('revision rule (SF-6)', () => {
     expect(indexOf(dir, 'council-a').snapshots.map((s) => s.snapshot_id)).toEqual([`${W}-r1`])
   })
 })
+
+describe('review 4 SF-4: the history rule reads the newest revision of an earlier week', () => {
+  // Week E has two revisions: revision 2 has 5 more items in ward 3 (C1 19, then 24).
+  const r1Events = [...listed(10, '2026-11-24', 'a-w01'), ...listed(3, '2026-11-24', 'a-w02'), ...listed(6, '2026-11-24', 'a-w03')]
+  const r2Events = [...r1Events, ...listed(5, '2026-11-24', 'a-w03')]
+
+  it('the build of week W uses revision 2 of week E, not revision 1', () => {
+    const dir = tempDir()
+    const [first] = runWeek(r1Events, dir, { ...weekOptions(E), councilIds: ['council-a'] })
+    expect(first!.publish).toMatchObject({ status: 'written', revision: 1 })
+    const later = weekOptions(E, { cutoffAt: '2026-12-01T00:00:00Z', publishedAt: '2026-12-01T06:00:00Z' })
+    const [second] = runWeek(r2Events, dir, { ...later, councilIds: ['council-a'] })
+    expect(second!.publish).toMatchObject({ status: 'written', revision: 2 })
+    expect(readSnapshot(dir, 'council-a', `${E}-r1`)['overview.json'].counts.C1).toEqual(cell.value(19))
+    expect(readSnapshot(dir, 'council-a', `${E}-r2`)['overview.json'].counts.C1).toEqual(cell.value(24))
+
+    expect(readHistory(dir, 'council-a', W).weeks[E]!['manifest.json'].revision).toBe(2)
+    const [week] = runWeek([...r2Events, ...listed(9, '2026-12-01')], dir, { ...options(), councilIds: ['council-a'] })
+    expect(week!.error).toBeUndefined()
+    expect(readSnapshot(dir, 'council-a', `${W}-r1`)['overview.json'].previous_week!.C1).toEqual(cell.value(24))
+  })
+})
+
+describe('review 4 SF-4: a partial_total that an earlier revision published stays hidden', () => {
+  const events = [...listed(10, '2026-12-01', 'a-w01'), ...listed(3, '2026-12-01', 'a-w02'), ...listed(6, '2026-12-01', 'a-w03')]
+
+  it('publishSnapshot refuses a revision that shows a figure that revision 1 published as partial_total', () => {
+    const dir = tempDir()
+    const built = buildSnapshot(events, options())
+    expect(built['zones.json'].zones[0]!.measures.listed).toEqual(cell.value(10))
+    // Revision 1 published ward 1 as "5+" (in every place that shows it).
+    const r1 = structuredClone(built)
+    const partial = cell.partialTotal(5)
+    r1['zones.json'].zones[0]!.measures.listed = partial
+    const row = r1['leaderboard.json'].zones.find((z) => z.label === r1['zones.json'].zones[0]!.name)!
+    row.measures.listed = partial
+    row.handover_rate.denominator = partial
+    row.handover_rate.percent = null
+    publishSnapshot(dir, 'council-a', r1)
+    expect(() => publishSnapshot(dir, 'council-a', built)).toThrow(/revision 1 hid/)
+    expect(existsSync(join(dir, snapshotPath('council-a', `${W}-r2`, 'manifest.json')))).toBe(false)
+  })
+})

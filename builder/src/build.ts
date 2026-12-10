@@ -746,13 +746,20 @@ function countCells(value: unknown): number {
   return 0
 }
 
-/** Fail closed: a last check of what leaves the builder. */
-function assertPublishable(files: SnapshotFiles, k: number, council: CouncilConfig, councils: readonly CouncilConfig[]): void {
+/**
+ * Fail closed: a last check of what leaves the builder. Every value is a
+ * whole number of k or more; every partial_total shows k or more (review 4
+ * SF-4); no id of another council.
+ */
+export function assertPublishable(files: SnapshotFiles, k: number, council: CouncilConfig, councils: readonly CouncilConfig[]): void {
   const walk = (value: unknown): void => {
     if (Array.isArray(value)) value.forEach(walk)
     else if (typeof value === 'object' && value !== null) {
-      const v = value as { state?: unknown; value?: unknown }
-      if (v.state === 'value' && (typeof v.value !== 'number' || v.value < k)) throw new Error('A value below k would be published')
+      const v = value as { state?: unknown; value?: unknown; at_least?: unknown }
+      if (v.state === 'value' && !(Number.isInteger(v.value) && (v.value as number) >= k)) throw new Error('A value below k would be published')
+      if (v.state === 'partial_total' && !(Number.isInteger(v.at_least) && (v.at_least as number) >= k)) {
+        throw new Error('A partial_total below k would be published')
+      }
       Object.values(value).forEach(walk)
     }
   }
