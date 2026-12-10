@@ -105,8 +105,14 @@ export function ZoneMap({ boundary, wards, measureLabel, selected, onSelect, cla
     const label = document.createElement('span')
     label.className = WARD_LABEL
     label.setAttribute('data-zone', ward.zone_code)
+    const name = document.createElement('span')
+    name.className = 'tc-ward-name'
+    name.textContent = ward.name
+    const value = document.createElement('span')
+    value.className = 'tc-ward-value'
     // The same wording as the table cell. "Suppressed" has no number.
-    label.textContent = describeCell(ward.cell).visible
+    value.textContent = describeCell(ward.cell).visible
+    label.append(name, ' ', value)
     layer.bindTooltip(label, { permanent: true, direction: 'center', className: 'tc-ward-tooltip', opacity: 1, interactive: false })
     layer.on('click', () => onSelect(ward.zone_code))
     layer.on('add', () => (layer as Layer & { getElement?: () => Element | undefined }).getElement?.()?.setAttribute('data-zone', ward.zone_code))
