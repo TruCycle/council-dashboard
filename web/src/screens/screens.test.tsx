@@ -3,9 +3,10 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type { Cell } from '@council/contracts'
 import { MemoryRouter } from 'react-router-dom'
 import type { ReactElement } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, type MockInstance } from 'vitest'
 import { sharePercent } from '../data/outcomeParts'
 import { loadShowcase } from '../data/source'
+import { serveSnapshot } from '../test/serveSnapshot'
 import { AppRoutes } from '../App'
 import { S01SignIn } from './S01SignIn'
 import { S02Overview } from './S02Overview'
@@ -16,7 +17,8 @@ import { S18States } from './S18States'
 let fetchSpy: MockInstance<typeof fetch>
 
 beforeEach(() => {
-  fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('No network call is allowed in a screen test'))
+  // The stand-in snapshot is served as the files of /data/, in place of the network.
+  fetchSpy = serveSnapshot()
 })
 afterEach(() => {
   cleanup()
@@ -81,10 +83,17 @@ describe.each(SCREENS)('%s', (_id, element, title, cardTitle) => {
     for (const level of [3, 4, 5, 6]) expect(screen.queryAllByRole('heading', { level })).toEqual([])
   })
 
-  it('makes no network call', async () => {
+  it('only reads same-origin files under /data/: GET, no body', async () => {
     show(element)
     await screen.findByRole('heading', { level: 2, name: cardTitle })
-    expect(fetchSpy).toHaveBeenCalledTimes(0)
+    // S1 is a static page: it reads nothing. Each other screen reads the index and the 12 files.
+    expect(fetchSpy.mock.calls.length).toBe(_id === 'S1' ? 0 : 13)
+    for (const [input, init] of fetchSpy.mock.calls) {
+      expect(String(input)).toMatch(/^\/data\//)
+      expect(init?.method ?? 'GET').toBe('GET')
+      expect(init?.body).toBeUndefined()
+      expect(init?.credentials).toBe('same-origin')
+    }
   })
 
   it('has no link to an outside address', async () => {

@@ -4,7 +4,7 @@ import { cell } from '@council/contracts'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Showcase } from '../data/source'
-import { standin } from '../data/standin'
+import { standin } from '../test/standin'
 import { S02Overview } from './S02Overview'
 
 const load = vi.hoisted(() => vi.fn<() => Promise<unknown>>())

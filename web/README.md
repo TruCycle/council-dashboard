@@ -10,7 +10,9 @@ Run them from the repo root.
 |---|---|
 | All checks and the build | `npm run check` |
 | Built CSS palette and bundle leak checks (after the build) | `npm run check:dist` |
-| Local server | `npm run dev -w @council/web` |
+| Write the snapshot files to `web/public/data` | `npm run build:snapshots` |
+| Local server (run the line above first) | `npm run dev -w @council/web` |
+| Serve the build | `npm run build`, then `npm run preview -w @council/web` |
 | Build only | `npm run build -w @council/web` |
 
 ## Design source
@@ -64,11 +66,35 @@ Import from `src/parts/index.ts`.
 
 ## Data
 
-- Screens read data only through `src/data/source.ts`: `loadShowcase(): Promise<Showcase>`.
-- Today it returns the stand-in `src/data/standin.ts` (synthetic, invented names).
-- To swap to the fixtures of silo KA, change the one import in `source.ts` to `import { showcase } from '@council/fixtures/showcase'` and add the dependency. Then delete `standin.ts`.
-- `@council/fixtures/showcase` holds council A only. Never import the package root (`@council/fixtures`): it holds other councils, and `npm run check:dist` fails the build.
-- The stand-in makes each column with `protectTable` of the contract. `src/data/guards.test.ts` proves that no line of it gives away a suppressed figure.
+**Flow**
+
+1. `npm run build:snapshots` (K0 step, also the first step of `npm run build`) writes the published snapshot to `web/public/data/`. The folder is not in git.
+2. Vite copies it to `web/dist/data/`.
+3. The app reads it over HTTP, as it will from the Worker:
+   - `GET /data/index.json`: the list of snapshots, newest first.
+   - `GET /data/<snapshot id>/<file>`: the 12 files of `SNAPSHOT_FILES`, in parallel.
+4. `assertSnapshot` checks the files. Then the screens get one `Showcase` object.
+
+**Rules**
+
+- `src/data/source.ts` is the only network code of the app. It only reads: GET, `credentials: 'same-origin'`, `cache: 'no-store'`, no body.
+- The path never names a council. The Worker maps `/data/` to the council of the verified token.
+- `loadShowcase(signal)` takes an `AbortSignal`. `useShowcase` cancels the requests when the screen goes away.
+- The app does not import `@council/fixtures`, not even `/showcase`. That package makes cells from raw counts, and an import puts the raw counts in the bundle. `src/imports.test.ts` fails if an app module imports it.
+
+**Run-time checks (`src/data/assertSnapshot.ts`)**
+
+- The snapshot id of the index is a safe id.
+- Each file is an object.
+- The manifest is of that snapshot, has the same major contract version as the build, and has `synthetic: true` (until Gate B).
+- Each cell, at any depth of any file, has a state of `CELL_STATES` and a whole-number value where it needs one.
+- The parts that the KD screens read are there. Each screen silo adds the checks of its own file.
+- A failed check shows "The data did not load" with "Try again". It never shows a zero.
+
+**Test data**
+
+- `src/test/standin.ts` is a small snapshot for tests. `src/test/serveSnapshot.ts` serves it as the files of `/data/` in place of the network.
+- Only tests import `src/test/`. `src/imports.test.ts` proves it.
 
 ## Routes
 

@@ -2,14 +2,15 @@
 //
 // It has the shape of the showcase of silo KA. Only the fields of screens S2,
 // S3, S4 and S18 have full numbers. The other keys are small but correct in
-// type. Remove this file when source.ts reads the fixtures.
+// type. It is TEST DATA: only tests import it. The app reads the published
+// snapshot files through data/source.ts.
 //
 // Every column of counts goes through `protectTable` of the contract, so the
 // stand-in follows the same suppression rule as the builder. The test
 // data/guards.test.ts proves that no line gives away a suppressed figure.
 import { cell, CONTRACT_VERSION, protectTable, SNAPSHOT_FILES, SUPPRESSION_K } from '@council/contracts'
 import type { Cell, CountId, OutcomeRow, ZoneRow } from '@council/contracts'
-import type { Showcase } from './showcase'
+import type { Showcase } from '../data/showcase'
 
 const NC = cell.notCaptured()
 

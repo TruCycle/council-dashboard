@@ -6,21 +6,27 @@ export type ShowcaseState =
   | { status: 'error' }
   | { status: 'ready'; data: Showcase }
 
-/** Loads the snapshot through source.ts. `retry` loads it again. */
+/**
+ * Loads the snapshot through source.ts. `retry` loads it again. When the
+ * screen goes away, the requests of the screen are cancelled.
+ */
 export function useShowcase(): { state: ShowcaseState; retry: () => void } {
   const [state, setState] = useState<ShowcaseState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    let live = true
+    const controller = new AbortController()
     setState({ status: 'loading' })
-    loadShowcase().then(
-      (data) => live && setState({ status: 'ready', data }),
-      () => live && setState({ status: 'error' }),
+    loadShowcase(controller.signal).then(
+      (data) => {
+        if (!controller.signal.aborted) setState({ status: 'ready', data })
+      },
+      () => {
+        // A cancelled load is not an error: the screen is gone.
+        if (!controller.signal.aborted) setState({ status: 'error' })
+      },
     )
-    return () => {
-      live = false
-    }
+    return () => controller.abort()
   }, [attempt])
 
   const retry = useCallback(() => setAttempt((n) => n + 1), [])

@@ -2,7 +2,7 @@ import { cell, findRecoverableCells, OUTCOME_COUNT_IDS } from '@council/contract
 import { describe, expect, it } from 'vitest'
 import { showcaseLines, unsafeZoneColumns, zoneLines } from './guards'
 import type { Showcase } from './showcase'
-import { standin } from './standin'
+import { standin } from '../test/standin'
 
 function withZones(change: (data: Showcase) => void): Showcase {
   const copy = structuredClone(standin)

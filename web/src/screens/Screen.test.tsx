@@ -3,10 +3,10 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Showcase } from '../data/source'
-import { standin } from '../data/standin'
+import { standin } from '../test/standin'
 import { Screen } from './Screen'
 
-const load = vi.hoisted(() => vi.fn<() => Promise<unknown>>())
+const load = vi.hoisted(() => vi.fn<(signal?: AbortSignal) => Promise<unknown>>())
 vi.mock('../data/source', () => ({ loadShowcase: load }))
 
 beforeEach(() => {
@@ -68,6 +68,25 @@ describe('Screen', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeTruthy()
     expect(load).toHaveBeenCalledTimes(2)
+  })
+
+  it('gives each load a signal, and cancels it when the screen goes away', async () => {
+    load.mockReturnValue(new Promise(() => {}))
+    const { unmount } = show()
+    const signal = load.mock.calls[0]?.[0]
+    expect(signal).toBeInstanceOf(AbortSignal)
+    expect(signal?.aborted).toBe(false)
+    unmount()
+    expect(signal?.aborted).toBe(true)
+  })
+
+  it('cancels the first load when "Try again" starts the second', async () => {
+    load.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(standin)
+    show()
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+    await screen.findByText('Ready: Sample Borough Council')
+    expect(load.mock.calls[0]?.[0]?.aborted).toBe(true)
+    expect(load.mock.calls[1]?.[0]?.aborted).toBe(false)
   })
 
   it('removes the synthetic banner text only when the manifest says the data is real', async () => {
