@@ -322,8 +322,10 @@ describe('wrangler.toml and the example map', () => {
     expect(toml).not.toMatch(/@/)
   })
 
-  it('wrangler.toml says: change COUNCIL_MAP first, then ALLOWED_COUNCILS (m-6)', () => {
-    expect(toml).toMatch(/^# .*change COUNCIL_MAP first, then ALLOWED_COUNCILS/im)
+  it('wrangler.toml gives the order of changes for both directions (m-6)', () => {
+    const comments = toml.split('\n').filter((l) => l.startsWith('#')).map((l) => l.slice(1).trim()).join(' ')
+    expect(comments).toMatch(/to remove a council, change COUNCIL_MAP first, then ALLOWED_COUNCILS/i)
+    expect(comments).toMatch(/to add a council, change ALLOWED_COUNCILS first, then COUNCIL_MAP/i)
   })
 
   it('.gitignore keeps a real map and a local wrangler file out of git, but not the example (m-1)', () => {
