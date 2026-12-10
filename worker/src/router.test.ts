@@ -65,6 +65,19 @@ describe('router: app route', () => {
     expect(h.env.ASSETS.calls).toEqual([])
   })
 
+  it('serves the S9 CSV templates through ASSETS, after the token check (review 4 SF-5)', async () => {
+    const h = harness()
+    expect((await h.call(req('/templates/bulky_waste_collections.csv'))).status).toBe(401)
+    expect(h.env.ASSETS.calls).toEqual([])
+    const token = await tokenFor()
+    const res = await h.call(req('/templates/bulky_waste_collections.csv', { token }))
+    expect(res.status).toBe(200)
+    expect(h.env.ASSETS.calls).toEqual(['/templates/bulky_waste_collections.csv'])
+    const other = await h.call(req('/templates/resident_list.csv', { token }))
+    expect(other.status).toBe(404)
+    expect(h.env.ASSETS.calls).toHaveLength(1)
+  })
+
   it('replaces a 404 from ASSETS with the plain 404', async () => {
     const h = harness()
     h.env.ASSETS.fetch = async () => new Response('asset 404 page /secret/path', { status: 404 })

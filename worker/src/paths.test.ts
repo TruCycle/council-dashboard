@@ -1,4 +1,4 @@
-import { SNAPSHOT_FILES } from '@council/contracts'
+import { SNAPSHOT_FILES, UPLOAD_DATASETS } from '@council/contracts'
 import { describe, expect, it } from 'vitest'
 import { dataKey, isServableAppPath, parseDataPath } from './paths'
 
@@ -102,6 +102,26 @@ describe('app path filter', () => {
       '/a/b.',
       '/a\\b',
       `/${'a'.repeat(600)}`,
+    ]) {
+      expect(isServableAppPath(path), path).toBe(false)
+    }
+  })
+
+  it('serves the CSV template of each upload dataset (S9 links), and no other CSV (review 4 SF-5)', () => {
+    for (const dataset of UPLOAD_DATASETS) expect(isServableAppPath(`/templates/${dataset}.csv`), dataset).toBe(true)
+    for (const path of [
+      '/templates/resident_list.csv',
+      '/templates/BULKY_WASTE_COLLECTIONS.csv',
+      '/templates/bulky_waste_collections.CSV',
+      '/templates/bulky_waste_collections.csv.',
+      '/templates/x/bulky_waste_collections.csv',
+      '/templates//bulky_waste_collections.csv',
+      '/templates/../templates/bulky_waste_collections.csv',
+      '/templates/%62ulky_waste_collections.csv',
+      '/bulky_waste_collections.csv',
+      '/data/templates/bulky_waste_collections.csv',
+      '/assets/bulky_waste_collections.csv',
+      '/x.csv',
     ]) {
       expect(isServableAppPath(path), path).toBe(false)
     }
