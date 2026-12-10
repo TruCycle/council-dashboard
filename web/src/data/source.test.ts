@@ -142,6 +142,91 @@ describe('loadShowcase', () => {
     }
   })
 
+  // Review round 2, B2: a figure below the threshold must never reach a screen.
+  it('fails on the exact bad cells of review round 2 (B2)', async () => {
+    const bad: unknown[] = [
+      { state: 'value', value: 3 },
+      { state: 'value', value: 0 },
+      { state: 'partial_total', at_least: 2 },
+    ]
+    for (const c of bad) {
+      serveSnapshot(changed((d) => ((d.overview.counts as Record<string, unknown>).C3 = c)))
+      await expect(loadShowcase(), JSON.stringify(c)).rejects.toThrow(/overview\.json/)
+      vi.restoreAllMocks()
+      serveSnapshot(changed((d) => ((d.outcomes.rows[1] as { outcomes: Record<string, unknown> }).outcomes.C6 = c)))
+      await expect(loadShowcase(), JSON.stringify(c)).rejects.toThrow(/outcomes\.json/)
+      vi.restoreAllMocks()
+    }
+  })
+
+  it('fails on a value or a partial total from 1 to k - 1, in any file', async () => {
+    for (let n = 1; n < 5; n++) {
+      for (const c of [cell.value(n), cell.partialTotal(n)]) {
+        serveSnapshot(changed((d) => (d.flows.frequency = [{ week_start: '2026-11-30', exchanges: c }])))
+        await expect(loadShowcase(), JSON.stringify(c)).rejects.toThrow(/flows\.json/)
+        vi.restoreAllMocks()
+      }
+    }
+  })
+
+  it('takes k from the manifest: a value or a partial total of 6 passes with k 5 and fails with k 7', async () => {
+    for (const c of [cell.value(6), cell.partialTotal(6)]) {
+      serveSnapshot(changed((d) => (d.overview.counts.C7 = c)))
+      await expect(loadShowcase(), JSON.stringify(c)).resolves.toBeTruthy()
+      vi.restoreAllMocks()
+      serveSnapshot(
+        changed((d) => {
+          d.manifest.suppression_k = 7
+          d.overview.counts.C7 = c
+        }),
+      )
+      await expect(loadShowcase(), JSON.stringify(c)).rejects.toThrow(/overview\.json: .*counts\.C7 .*7 or more/)
+      vi.restoreAllMocks()
+    }
+  })
+
+  it('fails when the manifest threshold is not a whole number of 5 or more', async () => {
+    for (const k of [1, 0, 4, -5, 5.5, '5', null, Number.NaN, Number.POSITIVE_INFINITY]) {
+      serveSnapshot(changed((d) => ((d.manifest as unknown as Record<string, unknown>).suppression_k = k)))
+      await expect(loadShowcase(), String(k)).rejects.toThrow(/manifest\.json.*suppression_k/)
+      vi.restoreAllMocks()
+    }
+    serveSnapshot(changed((d) => delete (d.manifest as Partial<Showcase['manifest']>).suppression_k))
+    await expect(loadShowcase()).rejects.toThrow(/manifest\.json.*suppression_k/)
+  })
+
+  it('fails on a value that is not a safe whole number, and on a bad partial total', async () => {
+    const bad: unknown[] = [
+      { state: 'value', value: 1e300 },
+      { state: 'value', value: Number.MAX_SAFE_INTEGER + 2 },
+      { state: 'value', value: 5.5 },
+      { state: 'partial_total', at_least: -5 },
+      { state: 'partial_total', at_least: 5.5 },
+      { state: 'partial_total', at_least: '22' },
+    ]
+    for (const c of bad) {
+      serveSnapshot(changed((d) => ((d.overview.counts as Record<string, unknown>).C3 = c)))
+      await expect(loadShowcase(), JSON.stringify(c)).rejects.toThrow(/overview\.json/)
+      vi.restoreAllMocks()
+    }
+  })
+
+  it('fails on a cell that carries a figure its state must not have', async () => {
+    const bad: unknown[] = [
+      { state: 'suppressed', value: 3 },
+      { state: 'zero', value: 0 },
+      { state: 'not_captured', value: 12 },
+      { state: 'no_figure', at_least: 9 },
+      { state: 'partial_total', at_least: 22, value: 25 },
+      { state: 'value', value: 97, at_least: 90 },
+    ]
+    for (const c of bad) {
+      serveSnapshot(changed((d) => ((d.overview.counts as Record<string, unknown>).C3 = c)))
+      await expect(loadShowcase(), JSON.stringify(c)).rejects.toThrow(/overview\.json/)
+      vi.restoreAllMocks()
+    }
+  })
+
   it('checks cells deep in every file, not only the overview', async () => {
     serveSnapshot(changed((d) => ((d.zones.zones[7] as { measures: Record<string, unknown> }).measures.listed = { state: 'secret' })))
     await expect(loadShowcase()).rejects.toThrow(/zones\.json.*state/)
