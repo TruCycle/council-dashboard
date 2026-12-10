@@ -24,6 +24,16 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 22:36 (UK) — Claude Code — silo KC
+
+**Linear:** DEP-333
+**Done:** `c28729e` on `silo-kc/email-map` (from `main` at `72fd9de`). New Worker config `CLAIM_SOURCE`: exactly `token_claims` (unchanged) or `email_map`; any other value or none gives 500. In `email_map` mode the council and role come from the `COUNCIL_MAP` secret, by the verified `email` (trim, ASCII only, lower case) or, with no email, the service token `common_name` (exact). Token council and role claims are ignored, top level or nested. No fallback between sources. One bad entry makes the whole map invalid (500): not an array, extra or missing key, both or neither of email/service_token, upper case or non-ASCII email, domain or wildcard entry, unknown council, council not in `ALLOWED_COUNCILS`, bad role, duplicate key, empty, more than 500 entries. Service-token tenants still cannot upload. `wrangler.toml` sets `CLAIM_SOURCE = "email_map"`; `COUNCIL_MAP` is not in it. `worker/COUNCIL_MAP.example.json` has example addresses only. Contract unchanged (1.4.0).
+**State:** `npm run check` pass (1564 unit, 65 script, palette, R-23). `check:dist`, `build:deploy` + `check:deploy`, `audit:prod` (0) pass. `test:e2e` 7 of 7. 158 new tests (116 in `council-map.test.ts`, 42 new ISO-02 cases with an email_map canary sweep). 15 of 15 hand mutants killed.
+**Open PRs:** none from this branch. A draft PR `[KC] Council from COUNCIL_MAP by verified email (ISO-02)` is for the owner to open.
+**Blockers:** none in the code. Staging answers 500 until the owner sets `COUNCIL_MAP`.
+**Next 3 actions:** 1. Independent security review of `worker/` on `c28729e` or later. 2. Owner sets `COUNCIL_MAP` with `wrangler secret put COUNCIL_MAP` (real staging emails never in git). 3. Silo KH updates the L3 Access runbook draft for `email_map`.
+**Waiting on the owner:** the `COUNCIL_MAP` secret; approval of the PR after the gate. Do not deploy `main`.
+
 ## 2026-12-10 21:31 (UK) — Cursor Grok Build — silo KG
 
 **Linear:** DEP-339
@@ -63,13 +73,3 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Blockers:** none for this merge. KQ-03 (PRD section 21 images) is not in this run. Category-group metadata remains an open privacy question.
 **Next 3 actions:** 1. CI on this commit. 2. Merge CD#8 once CI passes. 3. Update CD#4 onto that `main` and merge it.
 **Waiting on the owner:** D-25, D-39, D-41, and sign-off of the L3/L4 drafts. Do not deploy `main`.
-
-## 2026-12-10 15:32 (UK) — Cursor Grok Build — silo KQ
-**Linear:** DEP-339
-**Done:** On `silo-kq/footer-acceptance`, the acceptance report no longer calls R-24 a full pass. The logo-hash check is "Pass (logo hash only)". KQ-03 (PRD section 21 pixel comparison) is listed under `notAutomated` and the suite report says Not run. The three footer pages stay in the same run.
-**State:** `npm run build` then `npm run test:e2e`: 6 passed at 15:32 UK. Screens S1–S18 and P1–P3 passed. R-23 and R-25 to R-28 passed. R-24 is the logo hash only. KQ-03 was not run.
-**Open PRs:** CD#7 (this branch, draft, base `silo-kd/support-1-4`). CD#6, CD#8, CD#3, CD#4, CD#5.
-**Blockers:** review round 6. KQ-03. This commit does not merge CD#7.
-**Next 3 actions:** 1. CI on this commit. 2. Owner reviews CD#6 and CD#7. 3. Do not merge CD#3 or CD#8, and do not deploy `main`.
-**Waiting on the owner:** restart of review round 6, named merge of CD#3 after a pass, D-25, D-39, D-41.
-
