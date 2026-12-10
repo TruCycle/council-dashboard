@@ -106,10 +106,10 @@ function linkLines(events: readonly ReportingEvent[], councilId: string) {
 }
 
 describe('review 5 BLK-A: the category of an item links outcomes and flows', () => {
-  it('Repro B: fixtures, council-b, 2026-11-09 does not pin the textiles flows', () => {
+  it('Repro B: fixtures, council-b, 2026-11-09 does not pin the textiles flows', async () => {
     const seed = 20261130 // DEFAULT_SEED of the fixtures
     const events = generateEvents(seed)
-    const { out } = buildWeeks(seed, ['council-b'], '2026-11-09')
+    const { out } = await buildWeeks(seed, ['council-b'], '2026-11-09')
     const files = snapshotsOf(out, 'council-b').find((f) => f['manifest.json'].week_start === '2026-11-09')
     expect(files, 'the week is published').toBeDefined()
     const links = linkLines(events, 'council-b')
@@ -118,10 +118,10 @@ describe('review 5 BLK-A: the category of an item links outcomes and flows', () 
     expect(auditCouncil(out, 'council-b', links).findings).toEqual([])
   }, 120_000)
 
-  it('publishes the true groups of each week in flows.json (contract 1.4)', () => {
+  it('publishes the true groups of each week in flows.json (contract 1.4)', async () => {
     const seed = 20261130
     const events = generateEvents(seed)
-    const { out } = buildWeeks(seed, ['council-b'], '2026-11-09')
+    const { out } = await buildWeeks(seed, ['council-b'], '2026-11-09')
     for (const files of snapshotsOf(out, 'council-b')) {
       const w = files['manifest.json'].week_start
       const truth = trueParts(exchangedItems(events, 'council-b', w))
@@ -134,9 +134,9 @@ describe('review 5 BLK-A: the category of an item links outcomes and flows', () 
   }, 120_000)
 
   for (const seed of [4242, 512, 101]) {
-    it(`seed ${seed}: no snapshot gives away a hidden figure through the category groups`, () => {
+    it(`seed ${seed}: no snapshot gives away a hidden figure through the category groups`, async () => {
       const events = generateEvents(seed)
-      const { out } = buildWeeks(seed, COUNCILS.map((c) => c.id))
+      const { out } = await buildWeeks(seed, COUNCILS.map((c) => c.id))
       let snapshots = 0
       for (const c of COUNCILS) {
         const r = auditCouncil(out, c.id, linkLines(events, c.id))

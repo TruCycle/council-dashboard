@@ -58,8 +58,12 @@ export function snapshotsOf(out: string, council: string): SnapshotFiles[] {
   return [...newest.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, id]) => readSnapshot(out, council, id))
 }
 
-/** Builds the weeks of one data set, oldest first, as the weekly job does. */
-export function buildWeeks(seed: number, councilIds: readonly string[], lastWeek?: string): { out: string; failed: string[] } {
+/**
+ * Builds the weeks of one data set, oldest first, as the weekly job does. It
+ * gives the event loop a turn after each council week, so that a long build
+ * does not stop the test runner from hearing from its worker.
+ */
+export async function buildWeeks(seed: number, councilIds: readonly string[], lastWeek?: string): Promise<{ out: string; failed: string[] }> {
   const events = generateEvents(seed)
   const out = tempDir()
   const failed: string[] = []
@@ -80,6 +84,7 @@ export function buildWeeks(seed: number, councilIds: readonly string[], lastWeek
       captured: METHOD_V1_CAPTURED,
     })
     for (const r of results) if (r.error) failed.push(`${r.councilId} ${week}: ${r.error.slice(0, 100)}`)
+    await new Promise((done) => setImmediate(done))
   }
   return { out, failed }
 }

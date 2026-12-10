@@ -19,16 +19,16 @@ import { COUNCILS } from '@council/fixtures'
 import { auditCouncil, buildWeeks, readerLines, snapshotsOf, summary } from './testing/reader'
 
 describe('review 4 BLK-1: the reader lines see the inequalities', () => {
-  it('Repro A: seed 4242, council-b, 2026-11-09 publishes no listed ward that is bounded below k', () => {
-    const { out } = buildWeeks(4242, ['council-b'], '2026-11-09')
+  it('Repro A: seed 4242, council-b, 2026-11-09 publishes no listed ward that is bounded below k', async () => {
+    const { out } = await buildWeeks(4242, ['council-b'], '2026-11-09')
     const files = snapshotsOf(out, 'council-b').find((f) => f['manifest.json'].week_start === '2026-11-09')
     expect(files, 'the week is published').toBeDefined()
     expect(auditLines(readerLines(files!)).map(summary)).toEqual([])
     expect(auditCouncil(out, 'council-b').findings).toEqual([])
   }, 120_000)
 
-  it('Repro B: seed 512, council-b, 2026-11-02 publishes no ward that is bounded below k', () => {
-    const { out } = buildWeeks(512, ['council-b'], '2026-11-02')
+  it('Repro B: seed 512, council-b, 2026-11-02 publishes no ward that is bounded below k', async () => {
+    const { out } = await buildWeeks(512, ['council-b'], '2026-11-02')
     const files = snapshotsOf(out, 'council-b').find((f) => f['manifest.json'].week_start === '2026-11-02')
     expect(files, 'the week is published').toBeDefined()
     expect(auditLines(readerLines(files!)).map(summary)).toEqual([])
@@ -51,8 +51,8 @@ function fuzzSeeds(): number[] {
 
 describe('review 4 BLK-1: random generated data sets', () => {
   for (const seed of fuzzSeeds()) {
-    it(`seed ${seed}: every published snapshot passes the reader audit, alone and with every other week`, () => {
-      const { out } = buildWeeks(seed, COUNCILS.map((c) => c.id))
+    it(`seed ${seed}: every published snapshot passes the reader audit, alone and with every other week`, async () => {
+      const { out } = await buildWeeks(seed, COUNCILS.map((c) => c.id))
       let snapshots = 0
       for (const c of COUNCILS) {
         const r = auditCouncil(out, c.id)
