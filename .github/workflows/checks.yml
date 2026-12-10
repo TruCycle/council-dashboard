@@ -17,8 +17,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      # Pinned to the commit of tag v4 (git ls-remote, 2026-12-10).
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version-file: .node-version
           cache: npm
@@ -30,7 +31,11 @@ jobs:
       - run: npm run check:palette
       - run: npm run check:r23
       - run: npm run build
-      # The two checks below read web/dist. They start when silo KD is merged.
-      - if: hashFiles('web/dist/index.html') != ''
-        run: npm run check:dist
+      # Built CSS palette and bundle leak checks. They read web/dist.
+      - run: npm run check:dist
       - run: npm run audit:prod
+      # Development packages do not ship. A finding is shown, but does not
+      # stop the build; the owner decides on each one.
+      - name: Audit of development packages (does not block)
+        continue-on-error: true
+        run: npm audit --audit-level=high
