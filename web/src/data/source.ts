@@ -22,8 +22,24 @@ function dataUrl(path: string): string {
   return `${import.meta.env.BASE_URL}data/${path}`
 }
 
+/**
+ * The role hint header of the Worker on index.json (review 4 minor 4). The
+ * Worker sets it from the verified token. The web app never sets a role.
+ */
+export const ROLE_HINT_HEADER = 'x-council-role'
+
+interface JsonReply {
+  value: unknown
+  headers: Headers
+}
+
 /** Reads one JSON file. A reply that is not 2xx, or not JSON, is an error. */
 async function readJson(path: string, signal?: AbortSignal): Promise<unknown> {
+  return (await readJsonReply(path, signal)).value
+}
+
+/** As readJson, and also gives the reply headers. */
+async function readJsonReply(path: string, signal?: AbortSignal): Promise<JsonReply> {
   // No request method is set: the default is GET. No body is ever sent.
   const response = await fetch(dataUrl(path), {
     credentials: 'same-origin',
@@ -33,7 +49,7 @@ async function readJson(path: string, signal?: AbortSignal): Promise<unknown> {
   })
   if (!response.ok) throw new SnapshotError(`${path}: the server answered ${response.status}`, response.status)
   try {
-    return (await response.json()) as unknown
+    return { value: (await response.json()) as unknown, headers: response.headers }
   } catch (error) {
     if (signal?.aborted) throw error
     throw new SnapshotError(`${path}: the file is not JSON`)
@@ -74,12 +90,22 @@ export type OperationsResult =
  * - 404: the Worker refused (it answers 404 to every role but staff), or the
  *   file is not published. Both mean: no staff screen.
  * - Anything else (500, not JSON, a bad shape, no index): a SnapshotError.
+ * Before it asks, it reads the role hint that the Worker puts on index.json
+ * (header X-Council-Role, from the verified token). When the hint is there
+ * and is not exactly "staff", the answer is "officer" with no request for
+ * operations.json: an officer screen then makes no request that ends in a
+ * 404, and the browser logs no error (review 4 minor 4). With no hint (a
+ * server without it) the app asks, as before. A "staff" hint is not trusted:
+ * only a good operations.json from the Worker gives "staff".
  * The answer only shows or hides menu entries and pages. The Worker still
  * decides each request, so a changed value in the browser gives no data.
  */
 export async function loadOperations(signal?: AbortSignal): Promise<OperationsResult> {
-  const id = newestSnapshotId(await readJson('index.json', signal))
+  const index = await readJsonReply('index.json', signal)
+  const id = newestSnapshotId(index.value)
   signal?.throwIfAborted()
+  const hint = index.headers.get(ROLE_HINT_HEADER)
+  if (hint !== null && hint !== 'staff') return { status: 'officer' }
   let value: unknown
   try {
     value = await readJson(`${id}/operations.json`, signal)
