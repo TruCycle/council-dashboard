@@ -25,8 +25,10 @@ describe('Worker upload capability', () => {
       Object.assign(h.env, { UPLOADS_ENABLED: value })
       if (name === 'absent') Reflect.deleteProperty(h.env, 'UPLOADS_ENABLED')
       const response = await h.call(uploadRequest(await tokenFor(), GOOD_CSV))
-      expect(response.status).toBe(404)
-      expect(await response.text()).toBe('Not found\n')
+      // The same answer as a POST to an unknown path (review 5 m-A).
+      expect(response.status).toBe(405)
+      expect(response.headers.get('allow')).toBe('GET, HEAD')
+      expect(await response.text()).toBe('Method not allowed\n')
       expect(response.headers.get('cache-control')).toBe('private, no-store')
       expect(h.env.UPLOADS.puts).toEqual([])
       expect(h.env.UPLOADS.lists).toEqual([])
@@ -58,7 +60,7 @@ describe('Worker upload capability', () => {
       get() { throw new Error('Disabled uploads must not read the body') },
     })
     const response = await h.call(request)
-    expect(response.status).toBe(404)
+    expect(response.status).toBe(405)
     expect(h.env.UPLOADS.puts).toEqual([])
   })
 })

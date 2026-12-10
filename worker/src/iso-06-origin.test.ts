@@ -77,12 +77,12 @@ describe('ISO-06 origin and differencing', () => {
     expect(h.env.SNAPSHOTS.gets.every((k) => k.startsWith('snapshots/council-a/'))).toBe(true)
   })
 
-  it('OPTIONS (CORS preflight) → 405 without CORS headers (upload flag on), 404 on /upload with the flag off', async () => {
+  it('OPTIONS (CORS preflight) → 405 without CORS headers (also /upload, flag on or off)', async () => {
     for (const [h, path, status] of [
       [harness(), '/', 405],
       [harness(), '/data/index.json', 405],
       [uploadHarness(), '/upload/bulky_waste_collections', 405],
-      [harness(), '/upload/bulky_waste_collections', 404],
+      [harness(), '/upload/bulky_waste_collections', 405],
     ] as const) {
       const res = await h.call(
         req(path, {
