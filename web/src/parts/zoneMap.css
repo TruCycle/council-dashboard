@@ -50,13 +50,35 @@
 }
 
 .leaflet-container .leaflet-tooltip.tc-ward-tooltip {
-  padding: 1px 6px;
+  padding: 2px 6px;
   border: 1px solid theme('colors.tc.brand.line');
   border-radius: theme('borderRadius.tc-sm');
   background-color: theme('colors.tc.brand.surface');
   box-shadow: none;
   color: theme('colors.tc.brand.ink');
   font-family: theme('fontFamily.sans');
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.tc-ward-label {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 14px;
+  text-align: center;
+}
+
+.tc-ward-name {
+  color: theme('colors.tc.brand.body');
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 12px;
+}
+
+.tc-ward-value {
+  color: theme('colors.tc.brand.ink');
   font-size: 12px;
   font-weight: 600;
   line-height: 16px;

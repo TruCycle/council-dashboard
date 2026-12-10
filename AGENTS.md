@@ -68,7 +68,9 @@ These files are pointers. The plan and the backlog live outside the repo.
 | Typecheck | `npm run typecheck` |
 | Lint | `npm run lint` |
 | Unit tests | `npm run test:unit` |
+| Isolation tests (KC) | `npm run test:isolation` |
 | Check-script tests | `npm run test:scripts` |
+| End-to-end acceptance tests (KQ) | `npm run test:e2e` |
 | Palette check, source (R-24) | `npm run check:palette` |
 | Read-only check (R-23) | `npm run check:r23` |
 | Build | `npm run build` |
@@ -77,8 +79,6 @@ These files are pointers. The plan and the backlog live outside the repo.
 | Deploy build of the Worker assets (web/dist, no showcase data) | `npm run build:deploy` |
 | No data in the Worker assets (after `build:deploy`) | `npm run check:deploy` |
 | Audit of shipped packages | `npm run audit:prod` |
-
-Isolation tests (KC) and end-to-end tests (KQ) get their commands when those silos start.
 
 Run all of these before you push. CI runs the same checks. Before a deploy, run `npm run build:deploy` and `npm run check:deploy`: `npm run build` puts the showcase data in web/dist for the preview.
 
