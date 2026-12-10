@@ -3,7 +3,7 @@ import { uploadFixtures } from '@council/fixtures/uploads'
 import { describe, expect, it } from 'vitest'
 import * as contract from './index'
 import { UPLOAD_DATASETS, UPLOAD_MAX_BYTES, UPLOAD_TEMPLATES } from './index'
-import { UPLOAD_MAX_ROWS, validateUpload, type UploadCheck } from './upload'
+import { UPLOAD_MAX_ROWS, isSpreadsheetFormulaCell, validateUpload, type UploadCheck } from './upload'
 
 const BULKY = UPLOAD_TEMPLATES.bulky_waste_collections.join(',')
 const TONNES = UPLOAD_TEMPLATES.reuse_shop_tonnage.join(',')
@@ -217,6 +217,37 @@ describe('templates', () => {
       expect(text, dataset).toBe(`${UPLOAD_TEMPLATES[dataset].join(',')}\r\n`)
       // The template itself has no data rows, so it is not a valid upload.
       expect(errorsOf(check(text, dataset))[0]?.row).toBe(2)
+    }
+  })
+})
+
+describe('isSpreadsheetFormulaCell (review 4 minor 3)', () => {
+  it('is exported by the contract', () => {
+    expect(contract.isSpreadsheetFormulaCell).toBe(isSpreadsheetFormulaCell)
+  })
+
+  it('finds the ASCII, full-width and small formula signs, after any leading space', () => {
+    for (const text of [
+      '=1', '+1', '-1', '@x', '  =1',
+      '\uFF1D1+1', '\uFF0B1', '\uFF0D1', '\uFF20x', '\uFE661', '\uFE621', '\uFE631', '\uFE6Bx', '\u22121',
+      '\u3000\uFF1D1', '\u00A0=1',
+    ]) {
+      expect(isSpreadsheetFormulaCell(text), JSON.stringify(text)).toBe(true)
+    }
+  })
+
+  it('finds a tab, CR or LF at the start, also after spaces', () => {
+    for (const text of ['\t1', '\r=1', '\n1', ' \t1', '  \r1', ' \nx']) expect(isSpreadsheetFormulaCell(text), JSON.stringify(text)).toBe(true)
+  })
+
+  it('accepts plain values', () => {
+    for (const text of ['12', 'a-w01', '', 'a=b', 'Reuse shop one', '12.5', 'At least 5']) expect(isSpreadsheetFormulaCell(text)).toBe(false)
+  })
+
+  it('validateUpload refuses a full-width formula cell', () => {
+    for (const cell of ['\uFF1D1+1', '\uFF20SUM(A1)', '\uFF0B1', '\uFF0D1']) {
+      const errors = errorsOf(check(`${BULKY}\n2026-11-30,2026-12-06,${cell},1,2\n`))
+      expect(errors[0]?.message, cell).toMatch(/formula/)
     }
   })
 })

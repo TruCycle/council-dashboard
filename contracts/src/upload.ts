@@ -13,7 +13,7 @@
  * This file uses no network, no file system and no Node or DOM API other than
  * TextDecoder, so both runtimes can use it.
  */
-import { UPLOAD_MAX_BYTES, UPLOAD_TEMPLATES, isFormulaCell, type UploadDataset } from './index'
+import { FORMULA_PREFIXES, UPLOAD_MAX_BYTES, UPLOAD_TEMPLATES, type UploadDataset } from './index'
 
 /** The largest number of data rows (the header row is not counted). */
 export const UPLOAD_MAX_ROWS = 5000
@@ -73,6 +73,33 @@ export function isCsvContentType(value: string | null): boolean {
     if (charset !== 'utf-8' && charset !== 'utf8') return false
   }
   return true
+}
+
+/**
+ * Signs that a spreadsheet may read as the start of a formula, besides the
+ * ASCII FORMULA_PREFIXES of the contract: the full-width forms (＝ ＋ － ＠),
+ * the small forms (﹦ ﹢ ﹣ ﹫) and the minus sign (−). Some spreadsheet
+ * programs and input methods turn these into = + - @.
+ */
+export const FORMULA_LOOKALIKE_PREFIXES = ['\uFF1D', '\uFF0B', '\uFF0D', '\uFF20', '\uFE66', '\uFE62', '\uFE63', '\uFE6B', '\u2212'] as const
+
+// Made at the first call: index.ts and this file import each other, so
+// FORMULA_PREFIXES is not set yet when this file is first run.
+let formulaSigns: ReadonlySet<string> | null = null
+
+/**
+ * True when a spreadsheet could run the text as a formula. This is the
+ * stricter check of the contract (isFormulaCell finds only the ASCII signs
+ * and a tab or CR as the very first character):
+ * - a tab, CR or LF in the leading white space, and
+ * - a formula sign (ASCII, full-width or small form) as the first character
+ *   after the leading white space (any Unicode space, also U+3000).
+ */
+export function isSpreadsheetFormulaCell(text: string): boolean {
+  const lead = /^\s*/.exec(text)?.[0] ?? ''
+  if (/[\t\r\n]/.test(lead)) return true
+  formulaSigns ??= new Set<string>([...FORMULA_PREFIXES, ...FORMULA_LOOKALIKE_PREFIXES])
+  return formulaSigns.has(text.charAt(lead.length))
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -177,7 +204,7 @@ function rowErrors(template: readonly string[], cells: readonly string[], row: n
   const at = (column: string, message: string) => errors.push({ row, message: `Row ${row}, column ${column}: ${message}` })
   template.forEach((column, i) => {
     const text = cells[i] ?? ''
-    if (isFormulaCell(text)) {
+    if (isSpreadsheetFormulaCell(text)) {
       at(column, 'the cell starts like a spreadsheet formula (=, +, - or @). Type the value only.')
       return
     }
