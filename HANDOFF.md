@@ -24,6 +24,20 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 08:10 (UK) — Claude Code (builder subagent) — silo KF
+
+**Linear:** DEP-336
+**Done:**
+- Validator `contracts/src/upload.ts` (one export line in `index.ts`) and header-only templates in `contracts/templates/` (9c7f5af).
+- R-23 narrow exception: one POST line in `web/src/data/upload.ts`, one file input in `web/src/parts/UploadForm.tsx` (80a6f44).
+- Load guard for `council-data.json` and `exports.json` (c3dcbac). Snapshot CSV from published cells (3d108d6).
+- Flag `UPLOADS_ENABLED = false` in `web/src/flags.ts`, upload client and form (00a4b9b). S9 and S10 screens and routes; templates copied to `web/public/templates/` (b43798b).
+**State:** `npm run check` and `npm run check:dist` pass (822 unit tests, 26 script tests). Not pushed.
+**Open PRs:** none. The owner opens PRs.
+**Blockers:** none.
+**Next 3 actions:** 1. Independent review (security: uploads, R-23 exception). 2. Worker adopts `validateUpload` (BOM, row messages, value checks). 3. K0 merges with the S17 builder (App.tsx BUILT map, screens.test.tsx M5 list).
+**Waiting on the owner:** D-38 (live upload route in the pilot, who accredits officials). The flag stays off until then.
+
 ## 2026-12-10 04:15 (UK) — Claude Code (cloud session) — silos K0, KA, KD
 
 **Linear:** DEP-345 (K0), DEP-332 (KA), DEP-334 (KD)
