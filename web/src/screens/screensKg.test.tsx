@@ -157,7 +157,8 @@ describe('S7 Zones', () => {
     for (const label of labels) {
       const zone = standinKg.zones.zones.find((z) => z.zone_code === label.getAttribute('data-zone'))!
       const cellText = rowOf(zone.name).querySelectorAll('td')[0]!.querySelector('[data-visible]')!.textContent
-      expect(label.textContent, zone.name).toBe(cellText)
+      expect(label.querySelector('.tc-ward-name')?.textContent, zone.name).toBe(zone.name)
+      expect(label.querySelector('.tc-ward-value')?.textContent, zone.name).toBe(cellText)
     }
   })
 
@@ -167,9 +168,12 @@ describe('S7 Zones', () => {
     const hidden = standinKg.zones.zones.filter((z) => z.measures.handed_over.state === 'suppressed')
     expect(hidden.length).toBeGreaterThan(0)
     for (const zone of hidden) {
-      await waitFor(() => expect(container.querySelector(`.${WARD_LABEL}[data-zone="${zone.zone_code}"]`)?.textContent).toBe('Suppressed'))
+      await waitFor(() =>
+        expect(container.querySelector(`.${WARD_LABEL}[data-zone="${zone.zone_code}"] .tc-ward-value`)?.textContent).toBe('Suppressed'),
+      )
       const label = container.querySelector(`.${WARD_LABEL}[data-zone="${zone.zone_code}"]`)!
-      expect(label.textContent).toBe('Suppressed')
+      expect(label.querySelector('.tc-ward-name')?.textContent).toBe(zone.name)
+      expect(label.querySelector('.tc-ward-value')?.textContent).toBe('Suppressed')
       expect(container.querySelector(`path.tc-ward[data-zone="${zone.zone_code}"]`)?.getAttribute('class')).toMatch(/tc-ward-suppressed/)
       expect(rowOf(zone.name).querySelectorAll('td')[1]!.textContent).not.toMatch(/\d/)
     }
@@ -189,7 +193,7 @@ describe('S7 Zones', () => {
     expect(buttons[2]!.getAttribute('aria-pressed')).toBe('true')
     const zone = standinKg.zones.zones[0]!
     await waitFor(() =>
-      expect(container.querySelector(`.${WARD_LABEL}[data-zone="${zone.zone_code}"]`)?.textContent).toBe(
+      expect(container.querySelector(`.${WARD_LABEL}[data-zone="${zone.zone_code}"] .tc-ward-value`)?.textContent).toBe(
         visible(zone.measures.flytipping_reports),
       ),
     )

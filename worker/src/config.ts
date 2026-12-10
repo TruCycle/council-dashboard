@@ -9,6 +9,7 @@ export interface Config {
   allowedCouncils: ReadonlySet<string>
   snapshots: SnapshotStore
   uploads: UploadStore
+  uploadsEnabled: boolean
   assets: AssetsFetcher
 }
 
@@ -47,6 +48,8 @@ export function readConfig(env: Env): Config | null {
     allowedCouncils: new Set(councils),
     snapshots: env.SNAPSHOTS as SnapshotStore,
     uploads: env.UPLOADS as UploadStore,
+    // Absent, false and malformed values all keep this capability off.
+    uploadsEnabled: env.UPLOADS_ENABLED === 'true',
     assets: env.ASSETS as AssetsFetcher,
   }
 }

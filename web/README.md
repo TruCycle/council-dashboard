@@ -104,9 +104,18 @@ Import from `src/parts/index.ts`.
 | `/` | S2 Overview | Built |
 | `/outcomes` | S3 Outcomes | Built |
 | `/outcomes/funnel` | S4 Rehome funnel | Built |
+| `/exchange-flows` | S5 Exchange flows | Built |
+| `/outcomes/stayed-with-owner` | S6 Stayed with owner | Built |
+| `/zones` | S7 Zones | Built |
+| `/fly-tipping` | S8 Fly-tipping | Built |
+| `/council-data` | S9 Council data | Built |
+| `/exports` | S10 Exports | Built |
+| `/definitions` | S11 Definitions | Built |
+| `/staff/operations`, `/staff/admin` | S12 Operations, S13 Admin | Built (staff-only via Worker `operations.json`; officer receives "Not available") |
+| `/bulky-waste-chain` | S16 Bulky waste chain | Built |
+| `/leaderboard` | S17 Leaderboard | Built (accounts board off behind `ACCOUNTS_BOARD = false`) |
 | `/states` | S18 States | Built |
-| Other menu entries, `/data-issue`, `/privacy`, `/accessibility` | S5 to S17 and support pages | Placeholder: "This screen is built by another silo" |
-| `/staff/operations`, `/staff/admin` | S12, S13 | "Not available" unless the role is `staff`. No route passes a role yet: silo KC will supply it from the verified token |
+| `/data-issue`, `/privacy`, `/accessibility` | Support pages | Placeholder: "This screen is built by another silo" |
 
 ## Tests
 

@@ -24,6 +24,16 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 10:22 (UK) — Antigravity — silos K0, KQ
+
+**Linear:** DEP-339 (KQ), DEP-345 (K0), DEP-337 (KG), DEP-333 (KC), DEP-331 (tracker)
+**Done:** Bootstrapped `main` (`cdd294d`), merged `CD#1` into `main` (`a81b925`, CI `48520956494` green), tagged `contract-v1` (Gate G1). Consolidated `origin/codex/silo-k0-assessment` (including default-off Worker `UPLOADS_ENABLED = "false"` and Windows portability fixes) into `silo-kq/acceptance`. Fixed `KQ-01` (`92a518d`: ward names + values on `S7` map labels). Built 16-screen Playwright + `axe-core` WCAG 2.2 AA acceptance suite (`tests/e2e/acceptance.e2e.mjs`), wired `test:isolation`, `test:e2e`, and CI `e2e` job. Recorded `doc/qa/kq-acceptance-evidence.md`.
+**State:** `CD#2` CI run `48523743039` passed 100% (`checks`: 1,104 unit, 43 scripts, palette/r23/dist/deploy/audit; `e2e`: 185 isolation, 5/5 acceptance suites across all 16 screens at 1440px & 390px with 0 axe violations). Local `node_modules` remains absent.
+**Open PRs:** `CD#2` (`silo-kq/acceptance` -> `main`).
+**Blockers:** `KQ-03` pixel comparison against PRD section-21 embedded PNGs (images not in Drive text export or repo). Staging Wrangler placeholders (`D-25`, `L3`) remain open.
+**Next 3 actions:** 1. Re-verify `CD#2` CI green on this commit and finish independent review. 2. Owner reviews and approves merging `CD#2` into `main`. 3. Owner configures staging Access/R2 (`L3`) and resolves open decisions (`DEP-347`).
+**Waiting on the owner:** Approval to merge `CD#2` into `main`; PRD section-21 reference images (`KQ-03`) if pixel diff is desired; `DEP-347` decisions (`D-25`, `D-33`, `D-39`, `D-41`, `C4`/`C5`, `worker/src/csv.ts`).
+
 ## 2026-12-10 09:55 (UK) — Antigravity — silo K0
 
 **Linear:** DEP-345 (K0), DEP-331 (tracker)
@@ -33,6 +43,27 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Blockers:** `main` branch does not exist yet on GitHub (default branch is `silo-k0/agent-files`).
 **Next 3 actions:** 1. Confirm GitHub Actions CI passes on draft PR. 2. Owner approves creating `main` at `cdd294d` and merging the PR by name. 3. Build silo KQ (`DEP-339`, `tests/e2e/`).
 **Waiting on the owner:** `main` branch bootstrap and PR merge approval by name; testing mode for KQ (CI vs local `node_modules`); open decisions on `DEP-347` (D-25, D-33, D-39, D-41, C4/C5 dictionary meanings, `worker/src/csv.ts`).
+
+## 2026-12-10 — Codex assessment team — silos K0, KQ, KC, KB (ASSESSMENT COMPLETE; ACCEPTANCE OPEN)
+
+**Linear:** K0 DEP-345; KQ DEP-339; KC DEP-333; KB DEP-346. Decisions: DEP-347.
+**Baseline:** integration commit `185db25f8a145864ad2848c1e03cd165c40e8094`. Local assessment branch `codex/silo-k0-assessment`.
+**Owner request:** Assess GitHub, Notion, Linear and the build Markdown; continue with designated silos. Parallel subagents explicitly requested.
+**Files taken and work completed in this session:**
+
+| Owner | Silo | Files owned for this session | Work |
+|---|---|---|---|
+| Codex coordinator | K0 | `HANDOFF.md`; `ASSESSMENT.md`; `scripts/lib.mjs`; `scripts/checks.test.mjs`; `scripts/build-deploy.mjs` | Reconcile sources, run repository checks, coordinate findings and the merge gate. Read-only review of root CI/configuration and build Markdown. Fix CRLF source-reader and Windows deploy-launcher portability with before/after verification. |
+| `kq_acceptance` subagent | KQ | `tests/e2e/` | Acceptance inventory and evidence for screens and rules; identify missing browser/visual coverage. Application code is read-only. |
+| `kc_isolation` subagent | KC | `worker/` | Independent token, tenant, staff, cache, origin and upload review; K0-approved default-off Worker upload switch and tests (local code only). |
+| `kb_suppression` subagent | KB | `builder/` | Independent reconciliation, cross-week suppression, D-40 history and revision review; focused tests and narrow reproducers only. |
+
+**Shared files:** `contracts/`, app code, CI and package manifests are read-only during these reviews. Subagents do not edit this handoff or switch the shared branch. Coordinator owns generated build output. No overlapping source edits are assigned.
+**State:** Connected Notion and Linear. GitHub connector cannot read this private repo, but the existing GitHub CLI can. Cloned integration into this workspace. Locked dependencies installed with lifecycle scripts disabled. Commits: `4620e09` Windows test-path/CRLF fixes; `da5f287` default-off Worker upload capability; `01ec954` Windows deploy typecheck launcher. Independent reviews passed for Worker and both K0 changes. KB: 104 tests pass. KC: 368 tests pass. Script checks: 42 pass. Typecheck/lint/palette/R-23/build/bundle/deploy-build/deploy-safety/audit pass separately. Final serial unit run: 1103 pass, 1 fixture test times out at 5 seconds; isolated fixture rerun passes all 31 tests unchanged. No single final all-suite green run is claimed. KQ confirmed missing ward names on map; acceptance remains open.
+**Open PRs:** none created by this team.
+**Blockers:** KQ completion needs PRD visual references and remaining all-screen/mobile/keyboard/accessibility/network evidence. KQ-01: ward map names absent (KG). Full-suite timeout sensitivity remains open. No main/PR/remote CI run existed at baseline. Staging config still has Access and R2 placeholders. D-41 remains an owner decision before real data.
+**Next 3 actions:** 1. KG: fix KQ-01 ward labels with responsive tests. 2. K0/KQ: obtain reference images and establish mandatory browser acceptance. 3. Resolve fixture test runtime sensitivity, then owner-led staging configuration and exact-head CI/review gate. See ASSESSMENT.md and the three silo reports.
+**Waiting on the owner:** No decision needed for these local reviews. Existing production, DNS, Access, data, merge and owner-only decisions retain their gates.
 
 ## 2026-12-10 09:30 (UK) — Claude Code (builder subagent) — silo K0
 
@@ -62,31 +93,3 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Blockers:** none.
 **Next 3 actions:** 1. Independent review of the KH commits (security review: staff check and operations guard). 2. K0 decides on a contract field for the loop report and the officials list. 3. Owner reads the DPIA draft.
 **Waiting on the owner:** lawful basis questions in the DPIA draft. D-35 (accounts board). D-38 (uploads). Check the meanings of C4 and C5 against the PRD.
-
-## 2026-12-10 08:10 (UK) — Claude Code (builder subagent) — silo KF
-
-**Linear:** DEP-336
-**Done:**
-- Validator `contracts/src/upload.ts` (one export line in `index.ts`) and header-only templates in `contracts/templates/` (9c7f5af).
-- R-23 narrow exception: one POST line in `web/src/data/upload.ts`, one file input in `web/src/parts/UploadForm.tsx` (80a6f44).
-- Load guard for `council-data.json` and `exports.json` (c3dcbac). Snapshot CSV from published cells (3d108d6).
-- Flag `UPLOADS_ENABLED = false` in `web/src/flags.ts`, upload client and form (00a4b9b). S9 and S10 screens and routes; templates copied to `web/public/templates/` (b43798b).
-**State:** `npm run check` and `npm run check:dist` pass (822 unit tests, 26 script tests). Not pushed.
-**Open PRs:** none. The owner opens PRs.
-**Blockers:** none.
-**Next 3 actions:** 1. Independent review (security: uploads, R-23 exception). 2. Worker adopts `validateUpload` (BOM, row messages, value checks). 3. K0 merges with the S17 builder (App.tsx BUILT map, screens.test.tsx M5 list).
-**Waiting on the owner:** D-38 (live upload route in the pilot, who accredits officials). The flag stays off until then.
-
-## 2026-12-10 08:10 (UK) — Claude Code (cloud session) — silo KG
-
-**Linear:** DEP-337
-**Done:**
-- `bf58150` Data: boundary loader `web/src/data/boundary.ts` (same-origin GET, ward polygons only), shape checks for flows, zones, fly-tipping and chain in `assertSnapshot`, screen guard lines for S5, S6, S7, S8, S16 with shared figure ids, one R-23 allow-list entry.
-- `19b2092` ZoneMap part on Leaflet 1.9.4 and react-leaflet 5.0.0. No tiles, no markers, no tab stop. Leaflet CSS bundled as a token-only copy.
-- `6752791` Screens S5, S6, S7, S8, S16 and routes. Browser test `web/e2e/kg-map.e2e.mjs` (not in `npm run check`).
-- Shared files touched (small): `App.tsx` (routes, `BUILT_ROUTES`), KD stand-in flows (b2c 16, b2b 7, to agree with C8), KD tests (route list from `BUILT_ROUTES`; distinct Mondays in one source test).
-**State:** `npm run check` pass (838 unit tests, 23 script tests). `npm run check:dist` pass. Browser test 5 of 5 pass on the built preview.
-**Open PRs:** none. Branch `silo-kg/zones-flows` is not pushed (the task said: do not push).
-**Blockers:** none.
-**Next 3 actions:** 1. Independent review of the three commits. 2. K0 decides if `web/e2e/kg-map.e2e.mjs` moves to the KQ suite. 3. Push and open the PR when the owner says so.
-**Waiting on the owner:** none.
