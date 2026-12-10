@@ -2,14 +2,18 @@ import { describe, expect, it } from 'vitest'
 import {
   ACCOUNT_BANDS,
   boundaryPath,
+  cell,
   CELL_STATES,
   cellFromCount,
   CONTRACT_VERSION,
   COUNT_IDS,
   EXCHANGE_CHANNELS,
+  findRecoverableCells,
+  isMonday,
   MATERIAL_TYPES,
   MIN_ACCOUNTS_FOR_BOARD,
   OUTCOME_COUNT_IDS,
+  ROLES,
   SNAPSHOT_FILES,
   snapshotId,
   snapshotPath,
@@ -18,8 +22,18 @@ import {
   ZONE_MEASURES,
   type Cell,
   type CouncilFigure,
+  type Line,
+  type Rate,
 } from '@council/contracts'
-import { CANARY, COUNCILS, showcase, showcaseAccountsBoard, showcaseFiles, showcaseRaw } from './index'
+import {
+  CANARY,
+  COUNCILS,
+  showcase,
+  showcaseAccountsBoard,
+  showcaseFiles,
+  showcaseRaw,
+  type ShowcaseSnapshot,
+} from './index'
 
 const STATES: readonly string[] = CELL_STATES
 
@@ -45,11 +59,122 @@ function collect<T>(node: unknown, test: (n: unknown) => n is T, out: T[] = []):
 }
 
 function isFigure(node: unknown): node is CouncilFigure {
-  return typeof node === 'object' && node !== null && (node as { source?: unknown }).source === 'council_upload' && 'upload_id' in node
+  return (
+    typeof node === 'object' &&
+    node !== null &&
+    (node as { source?: unknown }).source === 'council_upload' &&
+    'upload_id' in node
+  )
+}
+
+function isRate(node: unknown): node is Rate {
+  return typeof node === 'object' && node !== null && 'numerator' in node && 'denominator' in node && 'percent' in node
 }
 
 const councilA = COUNCILS[0]
 if (!councilA) throw new Error('No council-a')
+
+const value = (n: number): Cell => ({ state: 'value', value: n })
+const sum = (list: readonly number[]): number => list.reduce((a, b) => a + b, 0)
+const isExact = (c: Cell): boolean => c.state === 'value' || c.state === 'zero'
+const amount = (c: Cell): number => (c.state === 'value' ? c.value : 0)
+
+function must<T>(item: T | undefined | null, what: string): T {
+  if (item === undefined || item === null) throw new Error(`Missing: ${what}`)
+  return item
+}
+
+/**
+ * Every line of the showcase: each table row and column of each file, and each
+ * line whose parts and total are in different files. It reads the published
+ * snapshot only.
+ */
+function showcaseLines(s: ShowcaseSnapshot): Line[] {
+  const lines: Line[] = []
+  const add = (name: string, parts: Cell[], total: Cell) => lines.push({ name, parts, total })
+  const { counts, previous_week, rates } = s.overview
+  const handedOver = rates.overall_handover.numerator
+  const channel = (id: string) => must(s.flows.by_channel.find((c) => c.channel === id), id).exchanges
+  const thisWeekReports = must(s.flytipping.trend.at(-1), 'trend').reports
+  const stage = (id: string) => must(s.chain.stages.find((st) => st.id === id), id).cell
+  const comparison = (label: string) => must(s.councilData.comparisons.find((c) => c.label === label), label).trucycle
+
+  // Overview: each listed item has one outcome.
+  add('overview outcomes', OUTCOME_COUNT_IDS.map((id) => counts[id]), counts.C1)
+  if (previous_week) {
+    add('overview previous week', OUTCOME_COUNT_IDS.map((id) => previous_week[id]), previous_week.C1)
+  }
+  add('overview handed over = C3 + C8', [counts.C3, counts.C8], handedOver)
+
+  // Outcomes: rows against "listed", columns against the total row.
+  const { rows, total } = s.outcomes
+  for (const row of [...rows, total]) {
+    add(`outcomes row ${row.category}`, OUTCOME_COUNT_IDS.map((id) => row.outcomes[id]), row.listed)
+  }
+  add('outcomes column listed', rows.map((r) => r.listed), total.listed)
+  add('outcomes column listed, overview', rows.map((r) => r.listed), counts.C1)
+  for (const id of OUTCOME_COUNT_IDS) {
+    add(`outcomes column ${id}`, rows.map((r) => r.outcomes[id]), total.outcomes[id])
+    add(`outcomes column ${id}, overview`, rows.map((r) => r.outcomes[id]), counts[id])
+  }
+
+  // Funnel: the stages repeat the overview.
+  for (const st of s.funnel.stages) add(`funnel ${st.count_id}`, [st.cell], counts[st.count_id])
+
+  // Flows: rows against totals, columns against by_channel, channels against the counts.
+  for (const row of s.flows.by_material) {
+    add(`flows row ${row.material}`, EXCHANGE_CHANNELS.map((ch) => row.by_channel[ch]), row.total)
+  }
+  for (const ch of EXCHANGE_CHANNELS) {
+    add(`flows column ${ch}`, s.flows.by_material.map((r) => r.by_channel[ch]), channel(ch))
+  }
+  add('flows material totals', s.flows.by_material.map((r) => r.total), handedOver)
+  add('flows channels, handed over', s.flows.by_channel.map((c) => c.exchanges), handedOver)
+  add('flows channels, frequency', s.flows.by_channel.map((c) => c.exchanges), must(s.flows.frequency.at(-1), 'frequency').exchanges)
+  add('flows p2p = C3', [channel('p2p')], counts.C3)
+  add('flows other channels = C8', [channel('b2c'), channel('b2b'), channel('recycling_point')], counts.C8)
+
+  // Zones: the wards and the unknown area of each measure against the count of the council.
+  const zoneTotals: Record<(typeof ZONE_MEASURES)[number], Cell> = {
+    listed: counts.C1,
+    handed_over: handedOver,
+    flytipping_reports: thisWeekReports,
+    recycling_point_use: channel('recycling_point'),
+  }
+  for (const measure of ZONE_MEASURES) {
+    const parts = [...s.zones.zones.map((z) => z.measures[measure]), s.zones.unknown_area[measure]]
+    add(`zones ${measure}`, parts, zoneTotals[measure])
+  }
+  add(
+    'fly-tipping by ward',
+    [...s.flytipping.reports_by_zone.map((z) => z.reports), s.zones.unknown_area.flytipping_reports],
+    thisWeekReports,
+  )
+
+  // Leaderboard: the same wards, and the partners against the partner channels.
+  const board = s.leaderboard
+  add('leaderboard zones listed', [...board.zones.map((r) => r.measures.listed), s.zones.unknown_area.listed], counts.C1)
+  add('leaderboard zones handed over', [...board.zones.map((r) => r.measures.handed_over), s.zones.unknown_area.handed_over], handedOver)
+  add('leaderboard zones rate denominators', [...board.zones.map((r) => r.handover_rate.denominator), s.zones.unknown_area.listed], counts.C1)
+  add('leaderboard zones rate numerators', [...board.zones.map((r) => r.handover_rate.numerator), s.zones.unknown_area.handed_over], handedOver)
+  // A reader can add the two partner channels. The line total is that sum.
+  const partnerTotal = cellFromCount(amount(channel('b2c')) + amount(channel('b2b')))
+  add('leaderboard partners handed over', board.partners.map((r) => r.measures.handed_over), partnerTotal)
+  add('leaderboard partners rate numerators', board.partners.map((r) => r.handover_rate.numerator), partnerTotal)
+
+  // Chain: the stages repeat a count. Each is a second total of the same parts.
+  add('chain offered', [counts.C1], stage('offered'))
+  add('chain offered, wards', [...s.zones.zones.map((z) => z.measures.listed), s.zones.unknown_area.listed], stage('offered'))
+  add('chain reused', [counts.C3, counts.C8], stage('reused_or_recycled'))
+  add('chain reused, wards', [...s.zones.zones.map((z) => z.measures.handed_over), s.zones.unknown_area.handed_over], stage('reused_or_recycled'))
+  add('chain fly-tipping', [thisWeekReports], stage('flytipping_reports'))
+  add('chain fly-tipping, wards', [...s.zones.zones.map((z) => z.measures.flytipping_reports), s.zones.unknown_area.flytipping_reports], stage('flytipping_reports'))
+
+  // Weeks: the four weeks of a series against the four-week figure in council data.
+  add('weeks handed over', s.flows.frequency.map((f) => f.exchanges), comparison('Items handed over (all routes)'))
+  add('weeks fly-tipping', s.flytipping.trend.map((t) => t.reports), comparison('Fly-tipping reports'))
+  return lines
+}
 
 describe('showcase', () => {
   it('has the twelve files of the contract', () => {
@@ -85,6 +210,7 @@ describe('showcase', () => {
     expect(m.published_at > m.cutoff_at).toBe(true)
     expect(m.next_snapshot_at > m.published_at).toBe(true)
     expect(() => snapshotPath(m.council.id, m.snapshot_id, 'manifest.json')).not.toThrow()
+    expect(m.boundary_version).toBe('v1')
     expect(() => boundaryPath(m.council.id, m.boundary_version)).not.toThrow()
     expect(showcase.zones.boundary_version).toBe(m.boundary_version)
   })
@@ -110,105 +236,257 @@ describe('showcase', () => {
     }
   })
 
-  it('keeps the sum rule on its raw counts', () => {
-    expect(sumRuleHolds(showcaseRaw.counts)).toBe(true)
-    expect(showcaseRaw.by_category).toHaveLength(showcase.outcomes.rows.length)
-    for (const row of showcaseRaw.by_category) expect(sumRuleHolds(row.counts)).toBe(true)
+  it('has rates whose percent follows from their published parts only', () => {
+    const rates = collect(showcase, isRate)
+    expect(rates.length).toBeGreaterThanOrEqual(3 + 12 + 4)
+    for (const rate of rates) {
+      const { numerator: n, denominator: d } = rate
+      if (d.state === 'value' && isExact(n)) expect(rate.percent).toBe(Math.round((amount(n) / d.value) * 100))
+      else expect(rate.percent).toBeNull()
+    }
+  })
+
+  // -------------------------------------------------------------------------
+  // The raw model
+  // -------------------------------------------------------------------------
+
+  it('has a raw model in which every line adds up', () => {
+    const raw = showcaseRaw
+    const { counts } = raw
+    expect(sumRuleHolds(counts)).toBe(true)
+    expect(counts.C7).toBeLessThanOrEqual(counts.C1)
+
+    // Categories.
+    for (const row of raw.by_category) expect(sumRuleHolds(row.counts)).toBe(true)
     for (const id of ['C1', ...OUTCOME_COUNT_IDS] as const) {
-      expect(showcaseRaw.by_category.reduce((sum, row) => sum + row.counts[id], 0)).toBe(showcaseRaw.counts[id])
+      expect(sum(raw.by_category.map((row) => row.counts[id])), id).toBe(counts[id])
     }
-  })
 
-  it('shows the numbers of the sample screens in the overview', () => {
-    const { counts, previous_week, rates } = showcase.overview
-    expect(Object.keys(counts)).toEqual([...COUNT_IDS])
-    expect(counts.C1).toEqual({ state: 'value', value: 412 })
-    expect(counts.C3).toEqual({ state: 'value', value: 97 })
-    expect(counts.C6).toEqual({ state: 'value', value: 188 })
-    expect(counts.C7).toEqual({ state: 'value', value: 203 })
-    expect(counts.C2).toEqual({ state: 'not_captured' })
-    expect(counts.C4).toEqual({ state: 'not_captured' })
-    expect(counts.C5).toEqual({ state: 'not_captured' })
-    for (const id of ['C1', 'C3', 'C6', 'C7', 'C8'] as const) {
-      expect(counts[id]).toEqual(cellFromCount(showcaseRaw.counts[id]))
+    // Exchanges: one handover each. p2p is C3. The other channels are C8.
+    const channelSum = (ch: (typeof EXCHANGE_CHANNELS)[number]) => sum(raw.exchanges.map((e) => e.by_channel[ch]))
+    expect(channelSum('p2p')).toBe(counts.C3)
+    expect(channelSum('b2c') + channelSum('b2b') + channelSum('recycling_point')).toBe(counts.C8)
+    for (const row of raw.by_category) {
+      const own = raw.exchanges.filter((e) => e.category === row.category)
+      expect(sum(own.map((e) => e.by_channel.p2p)), row.category).toBe(row.counts.C3)
+      expect(sum(own.map((e) => e.by_channel.b2c + e.by_channel.b2b + e.by_channel.recycling_point)), row.category).toBe(row.counts.C8)
     }
-    expect(previous_week?.C1).toEqual({ state: 'value', value: 389 })
-    expect(rates.pass.percent).toBeNull()
-    expect(rates.peer_handover).toEqual({ numerator: counts.C3, denominator: counts.C1, percent: 24 })
-    expect(rates.overall_handover).toEqual({
-      numerator: { state: 'value', value: 166 },
-      denominator: counts.C1,
-      percent: 40,
-    })
-  })
-
-  it('has outcome rows that agree with the raw counts and the total row', () => {
-    const { rows, total } = showcase.outcomes
-    expect(total.category).toBe('All categories')
-    expect(total.listed).toEqual(showcase.overview.counts.C1)
-    for (const id of OUTCOME_COUNT_IDS) expect(total.outcomes[id]).toEqual(showcase.overview.counts[id])
-    rows.forEach((row, i) => {
-      const raw = showcaseRaw.by_category[i]
-      expect(raw?.category).toBe(row.category)
-      expect(row.listed).toEqual(cellFromCount(raw?.counts.C1 ?? -1))
-      expect(Object.keys(row.outcomes).sort()).toEqual([...OUTCOME_COUNT_IDS].sort())
-      for (const id of ['C3', 'C6', 'C8'] as const) {
-        // A cell is the cell of its raw count, or it is hidden to protect another cell.
-        if (row.outcomes[id].state !== 'suppressed') {
-          expect(row.outcomes[id]).toEqual(cellFromCount(raw?.counts[id] ?? -1))
-        }
+    for (const e of raw.exchanges) expect(raw.by_category.some((row) => row.category === e.category)).toBe(true)
+    expect(raw.by_material.map((m) => m.material)).toEqual([...MATERIAL_TYPES])
+    for (const row of raw.by_material) {
+      for (const ch of EXCHANGE_CHANNELS) {
+        const own = raw.exchanges.filter((e) => e.material === row.material)
+        expect(row.by_channel[ch]).toBe(sum(own.map((e) => e.by_channel[ch])))
       }
+    }
+
+    // Wards and the unknown area.
+    expect(raw.by_ward.map((w) => w.zone_code)).toEqual(councilA.zones.map((z) => z.zone_code))
+    const wardSum = (m: (typeof ZONE_MEASURES)[number]) => sum(raw.by_ward.map((w) => w[m])) + raw.unknown_area[m]
+    expect(wardSum('listed')).toBe(counts.C1)
+    expect(wardSum('handed_over')).toBe(counts.C3 + counts.C8)
+    expect(wardSum('recycling_point_use')).toBe(channelSum('recycling_point'))
+    for (const w of [...raw.by_ward, raw.unknown_area]) expect(w.handed_over).toBeLessThanOrEqual(w.listed)
+
+    // Partners.
+    expect(sum(raw.by_partner.map((p) => p.handed_over))).toBe(channelSum('b2c') + channelSum('b2b'))
+    expect(raw.by_partner.map((p) => p.label)).toEqual(councilA.partners.map((p) => p.label))
+
+    // Weeks: oldest first. The last week is the week of the snapshot.
+    expect(raw.by_week.map((w) => w.week_start)).toEqual(['2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30'])
+    for (const w of raw.by_week) {
+      expect(isMonday(w.week_start)).toBe(true)
+      expect(w.C3 + w.C8 + w.C6).toBeLessThanOrEqual(w.C1)
+      expect(w.C7).toBeLessThanOrEqual(w.C1)
+    }
+    const last = must(raw.by_week.at(-1), 'last week')
+    expect(last).toEqual({
+      week_start: '2026-11-30',
+      C1: counts.C1,
+      C3: counts.C3,
+      C6: counts.C6,
+      C7: counts.C7,
+      C8: counts.C8,
+      flytipping_reports: wardSum('flytipping_reports'),
+    })
+
+    for (const n of collectNumbers(raw)) {
+      expect(Number.isInteger(n) && n >= 0).toBe(true)
+    }
+  })
+
+  it('publishes its raw model and nothing else', () => {
+    const raw = showcaseRaw
+    const { counts } = raw
+    const o = showcase.overview
+    for (const id of ['C1', 'C3', 'C6', 'C7', 'C8'] as const) expect(o.counts[id]).toEqual(cellFromCount(counts[id]))
+    for (const id of ['C2', 'C4', 'C5'] as const) expect(o.counts[id]).toEqual({ state: 'not_captured' })
+    const previous = must(raw.by_week.at(-2), 'previous week')
+    for (const id of ['C1', 'C3', 'C6', 'C7', 'C8'] as const) {
+      expect(o.previous_week?.[id]).toEqual(cellFromCount(previous[id]))
+    }
+    expect(Object.keys(o.counts)).toEqual([...COUNT_IDS])
+    expect(o.rates.overall_handover.numerator).toEqual(cellFromCount(counts.C3 + counts.C8))
+
+    // A published cell is the cell of its raw count, or it is hidden to protect another cell.
+    const same = (published: Cell, rawCount: number, name: string) => {
+      if (published.state !== 'suppressed') expect(published, name).toEqual(cellFromCount(rawCount))
+    }
+    showcase.outcomes.rows.forEach((row, i) => {
+      const rawRow = must(raw.by_category[i], 'category')
+      expect(row.category).toBe(rawRow.category)
+      expect(row.listed).toEqual(cellFromCount(rawRow.counts.C1))
+      for (const id of ['C3', 'C6', 'C8'] as const) same(row.outcomes[id], rawRow.counts[id], `${row.category} ${id}`)
       expect(row.outcomes.C4.state).toBe('not_captured')
       expect(row.outcomes.C5.state).toBe('not_captured')
     })
+    expect(showcase.outcomes.total.category).toBe('All categories')
+    for (const id of OUTCOME_COUNT_IDS) expect(showcase.outcomes.total.outcomes[id]).toEqual(o.counts[id])
+
+    showcase.flows.by_material.forEach((row, i) => {
+      const rawRow = must(raw.by_material[i], 'material')
+      expect(row.material).toBe(rawRow.material)
+      for (const ch of EXCHANGE_CHANNELS) same(row.by_channel[ch], rawRow.by_channel[ch], `${row.material} ${ch}`)
+      expect(row.total).toEqual(cellFromCount(sum(EXCHANGE_CHANNELS.map((ch) => rawRow.by_channel[ch]))))
+    })
+    expect(showcase.flows.by_channel.map((c) => c.channel)).toEqual([...EXCHANGE_CHANNELS])
+    expect(showcase.flows.frequency.map((f) => f.exchanges)).toEqual(raw.by_week.map((w) => cellFromCount(w.C3 + w.C8)))
+    expect(showcase.flytipping.trend.map((t) => t.reports)).toEqual(raw.by_week.map((w) => cellFromCount(w.flytipping_reports)))
+    expect(showcase.flows.frequency.map((f) => f.week_start)).toEqual(raw.by_week.map((w) => w.week_start))
+    expect(showcase.flytipping.trend.map((t) => t.week_start)).toEqual(raw.by_week.map((w) => w.week_start))
+
+    expect(showcase.zones.layer).toBe('ward')
+    expect(showcase.zones.zones.map((z) => ({ zone_code: z.zone_code, name: z.name }))).toEqual(councilA.zones)
+    showcase.zones.zones.forEach((zone, i) => {
+      expect(Object.keys(zone.measures)).toEqual([...ZONE_MEASURES])
+      for (const m of ZONE_MEASURES) same(zone.measures[m], must(raw.by_ward[i], 'ward')[m], `${zone.name} ${m}`)
+    })
+    expect(Object.keys(showcase.zones.unknown_area)).toEqual([...ZONE_MEASURES])
+    for (const m of ZONE_MEASURES) same(showcase.zones.unknown_area[m], raw.unknown_area[m], `unknown ${m}`)
+    expect(showcase.flytipping.reports_by_zone.map((z) => z.zone_code)).toEqual(councilA.zones.map((z) => z.zone_code))
+    showcase.flytipping.reports_by_zone.forEach((z, i) => {
+      expect(z.reports).toEqual(showcase.zones.zones[i]?.measures.flytipping_reports)
+    })
+    showcase.leaderboard.partners.forEach((row) => {
+      const rawRow = must(raw.by_partner.find((p) => p.label === row.label), row.label)
+      same(row.measures.handed_over, rawRow.handed_over, row.label)
+    })
   })
 
-  it('has a funnel of count ids, in order', () => {
-    const ids = showcase.funnel.stages.map((s) => s.count_id)
-    expect(ids[0]).toBe('C1')
-    expect(new Set(ids).size).toBe(ids.length)
-    for (const stage of showcase.funnel.stages) expect(stage.cell).toEqual(showcase.overview.counts[stage.count_id])
-  })
-
-  it('has flows for every channel and material, with honest totals', () => {
-    const { by_channel, by_material, frequency } = showcase.flows
-    expect(by_channel.map((c) => c.channel)).toEqual([...EXCHANGE_CHANNELS])
-    expect(by_channel.map((c) => (c.exchanges.state === 'value' ? c.exchanges.value : null))).toEqual([97, 34, 12, 23])
-    expect(by_material.map((m) => m.material)).toEqual([...MATERIAL_TYPES])
-    for (const row of by_material) {
-      const parts = EXCHANGE_CHANNELS.map((ch) => row.by_channel[ch])
-      const visible = parts.reduce((sum, c) => sum + (c.state === 'value' ? c.value : 0), 0)
-      if (parts.some((c) => c.state === 'suppressed')) {
-        expect(row.total).toEqual({ state: 'partial_total', at_least: visible })
-      } else {
-        expect(row.total).toEqual(cellFromCount(visible))
-      }
-    }
-    expect(frequency.at(-1)).toEqual({ week_start: '2026-11-30', exchanges: { state: 'value', value: 166 } })
-    expect(frequency.map((f) => f.week_start)).toEqual([...frequency.map((f) => f.week_start)].sort())
-  })
-
-  it('has the twelve wards of council-a in zones, fly-tipping and the leaderboard', () => {
-    const { zones, flytipping, leaderboard } = showcase
-    expect(zones.layer).toBe('ward')
-    expect(zones.zones.map((z) => ({ zone_code: z.zone_code, name: z.name }))).toEqual(councilA.zones)
-    for (const z of zones.zones) expect(Object.keys(z.measures)).toEqual([...ZONE_MEASURES])
-    expect(Object.keys(zones.unknown_area)).toEqual([...ZONE_MEASURES])
-    expect(zones.unknown_area.listed).toEqual({ state: 'value', value: 9 })
-    expect(zones.zones[2]?.measures).toEqual({
-      listed: { state: 'value', value: 73 },
-      handed_over: { state: 'value', value: 27 },
-      flytipping_reports: { state: 'value', value: 6 },
+  it('shows the main numbers of the sample screens', () => {
+    const { counts, previous_week, rates } = showcase.overview
+    expect(counts.C1).toEqual(value(412))
+    expect(counts.C3).toEqual(value(97))
+    expect(counts.C6).toEqual(value(188))
+    expect(counts.C7).toEqual(value(203))
+    expect(counts.C8).toEqual(value(69))
+    expect(previous_week?.C1).toEqual(value(389))
+    expect(rates.pass.percent).toBeNull()
+    expect(rates.peer_handover).toEqual({ numerator: counts.C3, denominator: counts.C1, percent: 24 })
+    expect(rates.overall_handover).toEqual({ numerator: value(166), denominator: counts.C1, percent: 40 })
+    expect(showcase.flows.by_channel.map((c) => c.exchanges)).toEqual([value(97), value(34), value(12), value(23)])
+    expect(showcase.flows.frequency.at(-1)).toEqual({ week_start: '2026-11-30', exchanges: value(166) })
+    expect(showcase.flytipping.trend.at(-1)).toEqual({ week_start: '2026-11-30', reports: value(31) })
+    expect(showcase.zones.unknown_area.listed).toEqual(value(9))
+    // The selected ward of the zones screen.
+    expect(showcase.zones.zones[2]?.measures).toEqual({
+      listed: value(73),
+      handed_over: value(27),
+      flytipping_reports: value(6),
       recycling_point_use: { state: 'suppressed' },
     })
-    expect(zones.zones[9]?.measures.listed).toEqual({ state: 'suppressed' })
-    expect(flytipping.reports_by_zone.map((z) => z.zone_code)).toEqual(councilA.zones.map((z) => z.zone_code))
-    flytipping.reports_by_zone.forEach((z, i) => expect(z.reports).toEqual(zones.zones[i]?.measures.flytipping_reports))
-    expect(flytipping.trend.at(-1)).toEqual({ week_start: '2026-11-30', reports: { state: 'value', value: 31 } })
-    expect(leaderboard.zones.map((r) => r.rank)).toEqual(Array.from({ length: 12 }, (_, i) => i + 1))
-    expect([...leaderboard.zones.map((r) => r.label)].sort()).toEqual(councilA.zones.map((z) => z.name).sort())
-    expect(leaderboard.zones[0]?.label).toBe(councilA.zones[2]?.name)
-    expect(leaderboard.partners.map((r) => r.rank)).toEqual([1, 2, 3, 4])
+    expect(showcase.zones.zones[9]?.measures.listed).toEqual({ state: 'suppressed' })
+    expect(showcase.outcomes.rows.map((r) => r.listed)).toEqual([188, 74, 61, 38, 51].map(value))
+    expect(showcase.chain.stages.map((s) => s.cell)).toEqual([412, 166, 540, 31].map(value))
+  })
+
+  // -------------------------------------------------------------------------
+  // Suppression, in one file and across files
+  // -------------------------------------------------------------------------
+
+  it('lets no suppressed cell be found by subtraction, in one file or across files', () => {
+    const lines = showcaseLines(showcase)
+    expect(lines.length).toBeGreaterThan(60)
+    expect(findRecoverableCells(lines)).toEqual([])
+
+    // The published figures also add up: no line contradicts another.
+    for (const line of lines) {
+      const visible = sum(line.parts.map(amount))
+      if (line.parts.every(isExact) && isExact(line.total)) expect(visible, line.name).toBe(amount(line.total))
+      if (line.total.state === 'partial_total') {
+        expect(line.parts.some((p) => p.state === 'suppressed'), line.name).toBe(true)
+        expect(line.total.at_least, line.name).toBe(visible)
+      }
+      if (isExact(line.total)) expect(visible, line.name).toBeLessThanOrEqual(amount(line.total))
+    }
+
+    // The showcase keeps examples of the rule.
+    const hiddenLines = lines.filter((l) => l.parts.some((p) => p.state === 'suppressed'))
+    expect(hiddenLines.length).toBeGreaterThan(10)
+    expect(lines.filter((l) => l.total.state === 'partial_total').map((l) => l.name)).toEqual(['weeks fly-tipping'])
+  })
+
+  it('has a line check that finds a leak when one is made', () => {
+    // Publish one of the two hidden wards: the other is then found from C1.
+    const leaky: ShowcaseSnapshot = JSON.parse(JSON.stringify(showcase))
+    const ward = must(leaky.zones.zones[9], 'ward 10')
+    expect(ward.measures.listed.state).toBe('suppressed')
+    ward.measures.listed = cell.value(must(showcaseRaw.by_ward[9], 'ward 10').listed + SUPPRESSION_K)
+    const found = findRecoverableCells(showcaseLines(leaky))
+    expect(found).toContain('zones listed')
+    expect(found).toContain('chain offered, wards')
+
+    // Publish an exact four-week figure next to one hidden week.
+    const leaky2: ShowcaseSnapshot = JSON.parse(JSON.stringify(showcase))
+    const row = must(leaky2.councilData.comparisons.find((c) => c.label === 'Fly-tipping reports'), 'row')
+    row.trucycle = cell.value(98)
+    expect(findRecoverableCells(showcaseLines(leaky2))).toEqual(['weeks fly-tipping'])
+  })
+
+  // -------------------------------------------------------------------------
+  // Leaderboard
+  // -------------------------------------------------------------------------
+
+  it('ranks wards by published figures only', () => {
+    const rows = showcase.leaderboard.zones
+    expect(rows.map((r) => r.rank)).toEqual(Array.from({ length: 12 }, (_, i) => i + 1))
+    expect([...rows.map((r) => r.label)].sort()).toEqual(councilA.zones.map((z) => z.name).sort())
+    const zoneOf = new Map(showcase.zones.zones.map((z) => [z.name, z]))
+    const order = councilA.zones.map((z) => z.name)
+    for (const row of rows) {
+      const zone = must(zoneOf.get(row.label), row.label)
+      expect(row.measures).toEqual({ listed: zone.measures.listed, handed_over: zone.measures.handed_over })
+      expect(row.handover_rate.numerator).toEqual(zone.measures.handed_over)
+      expect(row.handover_rate.denominator).toEqual(zone.measures.listed)
+    }
+    // Rows with a published rate are first, best rate first. Rows with no
+    // published rate are last, in the order of their published "listed" count.
+    // The order is the order of these keys, so it shows nothing that is hidden.
+    const key = (r: (typeof rows)[number]) => [
+      r.handover_rate.percent === null ? 1 : 0,
+      -(r.handover_rate.percent ?? 0),
+      r.measures.listed.state === 'value' ? -r.measures.listed.value : 1,
+      order.indexOf(r.label),
+    ]
+    const sorted = [...rows].sort((a, b) => {
+      const [ka, kb] = [key(a), key(b)]
+      for (let i = 0; i < ka.length; i++) if (ka[i] !== kb[i]) return (ka[i] ?? 0) - (kb[i] ?? 0)
+      return 0
+    })
+    expect(rows.map((r) => r.label)).toEqual(sorted.map((r) => r.label))
+    expect(rows.filter((r) => r.handover_rate.percent === null).length).toBeGreaterThanOrEqual(2)
+    expect(rows.at(-1)?.handover_rate.percent).toBeNull()
+  })
+
+  it('ranks partners by handovers, with no rate', () => {
+    const rows = showcase.leaderboard.partners
+    expect(rows.map((r) => r.rank)).toEqual([1, 2, 3, 4])
+    const handed = rows.map((r) => amount(r.measures.handed_over))
+    expect(handed).toEqual([...handed].sort((a, b) => b - a))
+    for (const row of rows) {
+      expect(row.measures.listed).toEqual({ state: 'no_figure' })
+      expect(row.handover_rate).toEqual({ numerator: row.measures.handed_over, denominator: { state: 'no_figure' }, percent: null })
+    }
   })
 
   it('has a council position whose quartile follows from the position', () => {
@@ -236,48 +514,14 @@ describe('showcase', () => {
     expect(bandIndex).toEqual([...bandIndex].sort((a, b) => b - a))
     expect(new Set(bandIndex).size).toBe(ACCOUNT_BANDS.length)
     for (const row of rows) expect(row.code_name).toMatch(/^Resident · [A-Z][a-z]+ [A-Z][a-z]+$/)
-    expect(rows.slice(0, 4)).toEqual([
-      { rank: 1, code_name: 'Resident · Quiet Otter', band: '20 or more' },
-      { rank: 2, code_name: 'Resident · Tall Birch', band: '10 to 19' },
-      { rank: 3, code_name: 'Resident · Red Lantern', band: '10 to 19' },
-      { rank: 4, code_name: 'Resident · Soft Harbour', band: '5 to 9' },
-    ])
-    expect(JSON.stringify(showcaseAccountsBoard)).not.toContain('CANARY')
     expect(JSON.stringify(showcase)).not.toContain('Quiet Otter')
   })
 
-  it('lets no suppressed cell be found by subtraction from a published total', () => {
-    // A line with a `value` total must have zero suppressed parts, or two or more.
-    const check = (name: string, total: Cell, parts: Cell[]) => {
-      const hidden = parts.filter((c) => c.state === 'suppressed').length
-      if (total.state === 'value' && hidden === 1) throw new Error(`One suppressed cell can be found: ${name}`)
-      if (total.state === 'partial_total') {
-        expect(hidden).toBeGreaterThanOrEqual(1)
-        expect(total.at_least).toBe(parts.reduce((sum, c) => sum + (c.state === 'value' ? c.value : 0), 0))
-      }
-    }
-    const { rows, total } = showcase.outcomes
-    let lines = 0
-    for (const row of [...rows, total]) {
-      check(`row ${row.category}`, row.listed, OUTCOME_COUNT_IDS.map((id) => row.outcomes[id]))
-      lines += 1
-    }
-    check('column listed', total.listed, rows.map((r) => r.listed))
-    for (const id of OUTCOME_COUNT_IDS) {
-      check(`column ${id}`, total.outcomes[id], rows.map((r) => r.outcomes[id]))
-      lines += 1
-    }
-    for (const row of showcase.flows.by_material) {
-      check(`flows ${row.material}`, row.total, EXCHANGE_CHANNELS.map((ch) => row.by_channel[ch]))
-      lines += 1
-    }
-    expect(lines).toBe(rows.length + 1 + OUTCOME_COUNT_IDS.length + showcase.flows.by_material.length)
-    // The showcase keeps an example of the rule: a small count and the cells that protect it.
-    const hidden = rows.flatMap((r) => OUTCOME_COUNT_IDS.map((id) => r.outcomes[id])).filter((c) => c.state === 'suppressed')
-    expect(hidden.length).toBeGreaterThanOrEqual(4)
-  })
+  // -------------------------------------------------------------------------
+  // Council data, exports, operations
+  // -------------------------------------------------------------------------
 
-  it('links every council figure to an upload, and never adds it to a TruCycle count', () => {
+  it('links every council figure to an accepted upload', () => {
     const figures = collect(showcase, isFigure)
     expect(figures.length).toBeGreaterThan(3)
     const uploads = new Map(showcase.councilData.uploads.map((u) => [u.upload_id, u]))
@@ -295,6 +539,21 @@ describe('showcase', () => {
     expect(showcase.chain.stages.some((s) => s.source === 'council_upload')).toBe(true)
   })
 
+  it('has upload records with contract roles, whole periods and no real system name', () => {
+    for (const upload of showcase.councilData.uploads) {
+      expect(ROLES as readonly string[]).toContain(upload.uploaded_by_role)
+      expect(upload.period_start <= upload.period_end).toBe(true)
+      expect(upload.uploaded_at.slice(0, 10) >= upload.period_end).toBe(true)
+      if (upload.dataset === 'flytipping_clearance') {
+        // A weekly file runs from Monday to Sunday.
+        expect(isMonday(upload.period_start)).toBe(true)
+        expect(Date.parse(upload.period_end) - Date.parse(upload.period_start)).toBe(6 * 86_400_000)
+      }
+    }
+    for (const row of showcase.exports.history) expect(ROLES as readonly string[]).toContain(row.by_role)
+    expect(JSON.stringify(showcase)).not.toMatch(/wastedataflow/i)
+  })
+
   it('has export history and an operations record', () => {
     expect(showcase.exports.history).toHaveLength(3)
     for (const row of showcase.exports.history) expect(row.snapshot_id).toMatch(/^\d{4}-\d{2}-\d{2}-r\d+$/)
@@ -310,7 +569,7 @@ describe('showcase', () => {
   })
 
   it('does not contain the council-b canary or a council-b or council-c name', () => {
-    const text = JSON.stringify({ showcase, showcaseRaw })
+    const text = JSON.stringify({ showcase, showcaseRaw, showcaseAccountsBoard })
     expect(text).not.toContain(CANARY)
     expect(text).not.toContain('CANARY')
     for (const other of COUNCILS.slice(1)) {
@@ -323,3 +582,10 @@ describe('showcase', () => {
     }
   })
 })
+
+function collectNumbers(node: unknown, out: number[] = []): number[] {
+  if (typeof node === 'number') out.push(node)
+  else if (Array.isArray(node)) for (const child of node) collectNumbers(child, out)
+  else if (typeof node === 'object' && node !== null) for (const child of Object.values(node)) collectNumbers(child, out)
+  return out
+}

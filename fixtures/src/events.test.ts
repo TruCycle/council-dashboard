@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { COUNT_IDS, EVENT_TYPES, sumRuleHolds } from '@council/contracts'
+import { COUNT_IDS, EVENT_TYPES, sumRuleHolds, type ReportingEvent } from '@council/contracts'
 import {
   CANARY,
   COUNCIL_IDS,
@@ -7,14 +7,22 @@ import {
   computeExpectedTotals,
   DEFAULT_SEED,
   DEFAULT_WEEKS,
-  defaultEvents,
-  expectedTotals,
+  DEFAULT_CUTOFF_AT,
+  EDGE_CUTOFF_AT,
+  edgeEvents,
+  edgeExpectedTotals,
+  getDefaultEvents,
+  getExpectedTotals,
   generateEvents,
   generateEventsWithLedger,
   LAST_WEEK_START,
   listingWeekStart,
+  ukUtcOffsetMinutes,
   weekStarts,
 } from './index'
+
+const defaultEvents = getDefaultEvents()
+const expectedTotals = getExpectedTotals()
 
 describe('councils', () => {
   it('has three councils with 12 wards each', () => {
@@ -63,6 +71,11 @@ describe('generateEvents', () => {
   it('makes valid events for the three councils and every week', () => {
     const events = defaultEvents
     expect(events).toEqual(generateEvents(DEFAULT_SEED))
+    // Made once, on the first call. Nothing is generated at import.
+    expect(getDefaultEvents()).toBe(events)
+    expect(getExpectedTotals()).toBe(expectedTotals)
+    expect(expectedTotals).toEqual(computeExpectedTotals(events, { cutoffAt: DEFAULT_CUTOFF_AT }))
+    expect(DEFAULT_CUTOFF_AT).toBe('2026-12-07T00:00:00Z')
     expect(events.length).toBeGreaterThan(3000)
     const ids = new Set<string>()
     const zonesOf = new Map(COUNCILS.map((c) => [c.id as string, new Set(c.zones.map((z) => z.zone_code))]))
@@ -217,6 +230,151 @@ describe('expectedTotals', () => {
     expect(totals).toEqual({
       'council-a': { '2026-11-30': { C1: 5, C2: 1, C3: 1, C4: 1, C5: 1, C6: 1, C7: 1, C8: 1 } },
     })
+  })
+})
+
+describe('listingWeekStart', () => {
+  it('uses Monday 00:00 Europe/London in winter time', () => {
+    expect(listingWeekStart('2026-11-30T00:00:00Z')).toBe('2026-11-30')
+    expect(listingWeekStart('2026-11-29T23:59:59Z')).toBe('2026-11-23')
+    expect(listingWeekStart('2026-12-06T23:59:59Z')).toBe('2026-11-30')
+  })
+
+  it('uses Monday 00:00 Europe/London in summer time', () => {
+    // Sunday 23:30 UTC in July is Monday 00:30 in London.
+    expect(listingWeekStart('2026-07-05T23:30:00Z')).toBe('2026-07-06')
+    expect(listingWeekStart('2026-07-05T23:00:00Z')).toBe('2026-07-06')
+    expect(listingWeekStart('2026-07-05T22:59:59Z')).toBe('2026-06-29')
+    expect(listingWeekStart('2026-07-12T22:59:59Z')).toBe('2026-07-06')
+  })
+
+  it('is correct on the weekend when the clocks go forward (29 March 2026)', () => {
+    expect(ukUtcOffsetMinutes('2026-03-29T00:59:59Z')).toBe(0)
+    expect(ukUtcOffsetMinutes('2026-03-29T01:00:00Z')).toBe(60)
+    // The week of 23 March starts in winter time and ends in summer time.
+    expect(listingWeekStart('2026-03-22T23:30:00Z')).toBe('2026-03-16')
+    expect(listingWeekStart('2026-03-23T00:00:00Z')).toBe('2026-03-23')
+    expect(listingWeekStart('2026-03-29T00:59:59Z')).toBe('2026-03-23')
+    expect(listingWeekStart('2026-03-29T01:00:00Z')).toBe('2026-03-23')
+    expect(listingWeekStart('2026-03-29T22:59:59Z')).toBe('2026-03-23')
+    expect(listingWeekStart('2026-03-29T23:00:00Z')).toBe('2026-03-30')
+  })
+
+  it('is correct on the weekend when the clocks go back (25 October 2026)', () => {
+    expect(ukUtcOffsetMinutes('2026-10-25T00:59:59Z')).toBe(60)
+    expect(ukUtcOffsetMinutes('2026-10-25T01:00:00Z')).toBe(0)
+    // The week of 19 October starts in summer time and ends in winter time.
+    expect(listingWeekStart('2026-10-18T22:59:59Z')).toBe('2026-10-12')
+    expect(listingWeekStart('2026-10-18T23:00:00Z')).toBe('2026-10-19')
+    expect(listingWeekStart('2026-10-25T00:30:00Z')).toBe('2026-10-19')
+    expect(listingWeekStart('2026-10-25T01:30:00Z')).toBe('2026-10-19')
+    expect(listingWeekStart('2026-10-25T23:30:00Z')).toBe('2026-10-19')
+    expect(listingWeekStart('2026-10-26T00:00:00Z')).toBe('2026-10-26')
+  })
+
+  it('uses the last Sunday of March and October in other years', () => {
+    expect(ukUtcOffsetMinutes('2027-03-28T00:59:59Z')).toBe(0)
+    expect(ukUtcOffsetMinutes('2027-03-28T01:00:00Z')).toBe(60)
+    expect(ukUtcOffsetMinutes('2027-10-31T00:59:59Z')).toBe(60)
+    expect(ukUtcOffsetMinutes('2027-10-31T01:00:00Z')).toBe(0)
+    expect(ukUtcOffsetMinutes('2026-01-15T12:00:00Z')).toBe(0)
+    expect(ukUtcOffsetMinutes('2026-07-15T12:00:00Z')).toBe(60)
+    expect(() => listingWeekStart('not a time')).toThrow(RangeError)
+  })
+})
+
+describe('computeExpectedTotals, hard cases', () => {
+  const base = { zone_code: 'a-w01', actor_class: 'resident' as const }
+  const event = (
+    event_id: string,
+    council_id: string,
+    type: ReportingEvent['type'],
+    item_id: string | null,
+    occurred_at: string,
+    extra: Partial<ReportingEvent> = {},
+  ): ReportingEvent => ({ ...base, event_id, council_id, type, item_id, occurred_at, ...extra })
+
+  it('keeps apart two councils that use the same item id', () => {
+    const totals = computeExpectedTotals([
+      event('1', 'council-a', 'item.listed', 'same', '2026-12-01T10:00:00Z'),
+      event('2', 'council-b', 'item.listed', 'same', '2026-12-02T10:00:00Z'),
+      event('3', 'council-b', 'item.check_failed', 'same', '2026-12-02T11:00:00Z'),
+      event('4', 'council-a', 'handover.recorded', 'same', '2026-12-03T10:00:00Z', { channel: 'p2p' }),
+    ])
+    expect(totals).toEqual({
+      'council-a': { '2026-11-30': { C1: 1, C2: 0, C3: 1, C4: 0, C5: 0, C6: 0, C7: 0, C8: 0 } },
+      'council-b': { '2026-11-30': { C1: 1, C2: 0, C3: 0, C4: 1, C5: 0, C6: 0, C7: 0, C8: 0 } },
+    })
+  })
+
+  it('ignores an event for an item that the council did not list', () => {
+    const totals = computeExpectedTotals([
+      event('1', 'council-a', 'item.listed', 'mine', '2026-12-01T10:00:00Z'),
+      event('2', 'council-b', 'item.check_failed', 'mine', '2026-12-01T11:00:00Z'),
+    ])
+    expect(totals).toEqual({
+      'council-a': { '2026-11-30': { C1: 1, C2: 0, C3: 0, C4: 0, C5: 0, C6: 1, C7: 0, C8: 0 } },
+    })
+  })
+
+  it('counts an event id once', () => {
+    const listed = event('1', 'council-a', 'item.listed', 'i', '2026-12-01T10:00:00Z')
+    const totals = computeExpectedTotals([listed, { ...listed }, listed])
+    expect(totals['council-a']?.['2026-11-30']?.C1).toBe(1)
+  })
+
+  it('counts an event at the cut-off, and not after it', () => {
+    const events = [
+      event('1', 'council-a', 'item.listed', 'i', '2026-12-01T10:00:00Z'),
+      event('2', 'council-a', 'item.withdrawn', 'i', '2026-12-07T00:00:00Z'),
+    ]
+    const at = (cutoffAt: string) => computeExpectedTotals(events, { cutoffAt })['council-a']?.['2026-11-30']
+    expect(at('2026-12-07T00:00:00Z')).toMatchObject({ C1: 1, C5: 1, C6: 0 })
+    expect(at('2026-12-06T23:59:59Z')).toMatchObject({ C1: 1, C5: 0, C6: 1 })
+    expect(computeExpectedTotals(events, { cutoffAt: '2026-12-01T09:59:59Z' })).toEqual({})
+    expect(() => computeExpectedTotals(events, { cutoffAt: 'soon' })).toThrow(RangeError)
+  })
+})
+
+describe('edgeEvents', () => {
+  it('has the hard cases that it names', () => {
+    const ids = edgeEvents.map((e) => e.event_id)
+    expect(new Set(ids).size).toBeLessThan(ids.length)
+    expect(edgeEvents.some((e) => e.zone_code === null)).toBe(true)
+    expect(edgeEvents.some((e) => e.occurred_at > new Date(Date.parse(EDGE_CUTOFF_AT)).toISOString())).toBe(true)
+    expect(edgeEvents.some((e) => e.occurred_at === '2026-07-05T23:30:00Z')).toBe(true)
+    // Monday 20 July 2026, 00:00 in London.
+    expect(EDGE_CUTOFF_AT).toBe('2026-07-19T23:00:00Z')
+    const byItem = new Map<string, Set<string>>()
+    for (const e of edgeEvents) {
+      if (e.item_id !== null) byItem.set(e.item_id, (byItem.get(e.item_id) ?? new Set()).add(e.council_id))
+    }
+    expect([...byItem.values()].some((councils) => councils.size === 2)).toBe(true)
+  })
+
+  it('gives the totals that were reasoned by hand', () => {
+    const zero = { C1: 0, C2: 0, C3: 0, C4: 0, C5: 0, C6: 0, C7: 0, C8: 0 }
+    expect(edgeExpectedTotals).toEqual({
+      'council-a': {
+        '2026-06-29': { ...zero, C1: 1, C3: 1 },
+        '2026-07-06': { ...zero, C1: 1, C2: 1, C6: 1, C7: 1 },
+        '2026-07-13': { ...zero, C1: 2, C5: 2 },
+      },
+      'council-b': { '2026-07-13': { ...zero, C1: 1, C3: 1 } },
+    })
+    expect(computeExpectedTotals(edgeEvents, { cutoffAt: EDGE_CUTOFF_AT })).toEqual(edgeExpectedTotals)
+    for (const byWeek of Object.values(edgeExpectedTotals)) {
+      for (const counts of Object.values(byWeek)) expect(sumRuleHolds(counts)).toBe(true)
+    }
+  })
+
+  it('gives other totals when the order of the events changes nothing but the cut-off does', () => {
+    const reversed = [...edgeEvents].reverse()
+    expect(computeExpectedTotals(reversed, { cutoffAt: EDGE_CUTOFF_AT })).toEqual(edgeExpectedTotals)
+    const late = computeExpectedTotals(edgeEvents)
+    // With no cut-off, the late partner handover and the late listing count.
+    expect(late['council-a']?.['2026-07-06']).toMatchObject({ C1: 1, C6: 0, C8: 1 })
+    expect(late['council-a']?.['2026-07-20']).toMatchObject({ C1: 1, C6: 1 })
   })
 })
 

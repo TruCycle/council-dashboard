@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isFormulaCell, UPLOAD_DATASETS, UPLOAD_MAX_BYTES, UPLOAD_TEMPLATES } from '@council/contracts'
+import { isFormulaCell, isMonday, UPLOAD_DATASETS, UPLOAD_MAX_BYTES, UPLOAD_TEMPLATES } from '@council/contracts'
 import { CANARY, COUNCILS, uploadFixtures } from './index'
 
 /** The fixtures use no quoted cell, so a plain split is enough here. */
@@ -27,6 +27,11 @@ describe('uploadFixtures', () => {
         expect(row[1]).toMatch(/^\d{4}-\d{2}-\d{2}$/)
         expect((row[0] ?? '') <= (row[1] ?? '')).toBe(true)
         if (header?.[2] === 'zone_code') expect(zones.has(row[2] ?? '')).toBe(true)
+        if (dataset === 'flytipping_clearance') {
+          // A weekly file runs from Monday to Sunday.
+          expect(isMonday(row[0] ?? '')).toBe(true)
+          expect(Date.parse(`${row[1]}T00:00:00Z`) - Date.parse(`${row[0]}T00:00:00Z`)).toBe(6 * 86_400_000)
+        }
         expect(Number(row[3])).toBeGreaterThanOrEqual(0)
         expect(Number(row[4])).toBeGreaterThanOrEqual(0)
       }
@@ -51,5 +56,12 @@ describe('uploadFixtures', () => {
     for (const other of UPLOAD_DATASETS) expect(header).not.toEqual([...UPLOAD_TEMPLATES[other]])
     expect(header).toHaveLength(UPLOAD_TEMPLATES[dataset].length)
     expect(hasFormula(csv)).toBe(false)
+  })
+
+  it('has a file with a cell that starts with a tab', () => {
+    const { dataset, csv } = uploadFixtures.tabCell
+    const [header, ...rows] = parse(csv)
+    expect(header).toEqual([...UPLOAD_TEMPLATES[dataset]])
+    expect(rows.flat().filter(isFormulaCell)).toEqual(['\t7'])
   })
 })

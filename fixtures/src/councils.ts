@@ -2,68 +2,24 @@
  * Three invented councils. Every name is made up.
  * No council, ward or partner here is a real organisation or place.
  */
+import { COUNCIL_A, wardList, type FixtureCouncilOf } from './council-a'
 
 /** Appears in council-b data only. Isolation tests search other councils for it. */
 export const CANARY = 'CANARY-COUNCIL-B-7f3a'
 
+export type { FixturePartner, FixtureZone } from './council-a'
+
 export const COUNCIL_IDS = ['council-a', 'council-b', 'council-c'] as const
 export type CouncilId = (typeof COUNCIL_IDS)[number]
 
-export interface FixtureZone {
-  zone_code: string
-  name: string
-}
-
-export interface FixturePartner {
-  partner_org_id: string
-  /** A code name. Never the name of an organisation. */
-  label: string
-}
-
-export interface FixtureCouncil {
-  id: CouncilId
-  name: string
-  /** 12 wards, in the order of the boundary file. */
-  zones: readonly FixtureZone[]
-  partners: readonly FixturePartner[]
-  /** Mean number of items listed in one week. */
-  items_per_week: number
-}
-
-function wards(letter: string, names: readonly string[]): FixtureZone[] {
-  return names.map((name, i) => ({ zone_code: `${letter}-w${String(i + 1).padStart(2, '0')}`, name }))
-}
+export type FixtureCouncil = FixtureCouncilOf<CouncilId>
 
 export const COUNCILS: readonly FixtureCouncil[] = [
-  {
-    id: 'council-a',
-    name: 'Sample Borough Council',
-    zones: wards('a', [
-      'Alder Green',
-      'Brook Row',
-      'Copper Lock',
-      'Dapple Yard',
-      'Ember Field',
-      'Fern Hollow',
-      'Gable Reach',
-      'Hazel Steps',
-      'Indigo Wharf',
-      'Juniper Rise',
-      'Kestrel Mews',
-      'Lantern Park',
-    ]),
-    partners: [
-      { partner_org_id: 'org-a-01', label: 'Partner · Amber Kite' },
-      { partner_org_id: 'org-a-02', label: 'Partner · Blue Heron' },
-      { partner_org_id: 'org-a-03', label: 'Partner · Copper Fox' },
-      { partner_org_id: 'org-a-04', label: 'Partner · Dusk Wren' },
-    ],
-    items_per_week: 400,
-  },
+  COUNCIL_A,
   {
     id: 'council-b',
     name: 'Example City Council',
-    zones: wards('b', [
+    zones: wardList('b', [
       'Maple Quay',
       'Nettle Bank',
       'Otter Weir',
@@ -87,7 +43,7 @@ export const COUNCILS: readonly FixtureCouncil[] = [
   {
     id: 'council-c',
     name: 'Demo District Council',
-    zones: wards('c', [
+    zones: wardList('c', [
       'Amber Croft',
       'Birch Landing',
       'Clover Stile',
@@ -134,7 +90,8 @@ export const LAST_WEEK_START = '2026-11-30'
 export const DEFAULT_WEEKS = 6
 /**
  * The oldest week starts on 2026-10-26, the day after UK clocks go back.
- * So Monday 00:00 Europe/London is Monday 00:00 UTC for every fixture week.
+ * So Monday 00:00 Europe/London is Monday 00:00 UTC for every generated week.
+ * `edgeEvents` has the summer-time cases.
  */
 export const MAX_WEEKS = 6
 

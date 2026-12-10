@@ -1,27 +1,50 @@
 /**
- * The showcase: one ready-made snapshot of council-a, for the sample screens.
- * Every value is synthetic. It is written by hand from the sample screens of
- * the PRD. It is not made from `generateEvents`.
+ * The showcase: one ready-made snapshot of one council, for the sample screens.
+ * Every value is synthetic.
  *
- * Where the screens and contract v1 differ, the contract wins:
- * - A drop at a recycling point is a handover by a drop-off route, so it is in
- *   C8. The screens draw "Partner route 46" and "Recycling point 23": C8 is 69.
- * - The 58 items that the screens call "Outcome not captured" are the raw C5.
- *   The published C4 and C5 cells are `not_captured`.
- * - Every count below SUPPRESSION_K is suppressed, also where a screen draws it.
- * - A suppressed cell in the outcomes table has a second suppressed cell in its
- *   row and in its column, so that no total gives it away by subtraction.
- * - The accounts board is off (owner decision D-35). `showcaseAccountsBoard` is
- *   a separate synthetic board for the flag of silo KE.
+ * ONE RAW MODEL. `showcaseRaw` holds every raw count. Each published cell of
+ * `showcase` is made from it with `cellFromCount` and `protectTable` of the
+ * contract. No published cell is typed by hand, so the files cannot disagree.
+ *
+ * WHAT EACH TOTAL MEANS (week of Monday 30 November 2026)
+ * - C1 `listed`: items listed in the week. It is the sum of the categories,
+ *   and the sum of the 12 wards and the unknown area.
+ * - C3: items handed over to a neighbour. It is the `p2p` channel.
+ * - C8: items handed over by a partner, drop-off or recycling-point route. It
+ *   is the `b2c`, `b2b` and `recycling_point` channels together.
+ * - Handed over (all routes) = C3 + C8 = every exchange of `flows`. The zone
+ *   measure `handed_over` is this number for each ward.
+ * - C5: the raw count of items that stayed with their owner. The resident app
+ *   does not record it yet, so C4 and C5 are published as `not_captured`.
+ * - Zone measure `recycling_point_use`: the `recycling_point` channel for each
+ *   ward. Zone measure `flytipping_reports`: the reports of the week for each
+ *   ward. The unknown area is in every measure, so each measure adds up to
+ *   the figure of the council.
+ * - Partners: the `b2c` and `b2b` handovers for each partner.
+ * - Weeks: the same counts for the three weeks before.
+ *
+ * SUPPRESSION (the rules of the contract only)
+ * - Tables (outcomes, flows): `protectTable`. Rows and columns are protected.
+ * - A list against a figure of another file (wards against C1, partners
+ *   against the partner channels): `protectTable` on a table of one column.
+ *   It hides a second cell where one cell is suppressed. The closing figure
+ *   stays exact, because other files repeat it.
+ * - The four-week figure for fly-tipping reports in council data: one week of
+ *   the trend is suppressed. A second hidden week would spoil the trend, so
+ *   here the closing figure is a `partial_total`.
  */
 import {
   cell,
   cellFromCount,
   CONTRACT_VERSION,
   EXCHANGE_CHANNELS,
+  findRecoverableCells,
+  MATERIAL_TYPES,
+  protectTable,
   SNAPSHOT_FILES,
   snapshotId,
   SUPPRESSION_K,
+  ZONE_MEASURES,
   type AccountBand,
   type Cell,
   type Chain,
@@ -43,17 +66,17 @@ import {
   type Overview,
   type RankRow,
   type Rate,
+  type Role,
   type SnapshotFile,
   type UploadRecord,
   type ZoneMeasure,
   type Zones,
 } from '@council/contracts'
-import { BOUNDARY_VERSION } from './boundaries'
-import { councilById } from './councils'
+import { BOUNDARY_VERSION, makeWardBoundaries, type WardBoundaries } from './boundary-grid'
+import { COUNCIL_A, COUNCIL_A_BOUNDARY_ORIGIN } from './council-a'
 
-const council = councilById('council-a')
+const council = COUNCIL_A
 const WEEK = '2026-11-30'
-const WEEKS = ['2026-11-09', '2026-11-16', '2026-11-23', WEEK] as const
 
 export interface ShowcaseSnapshot {
   manifest: Manifest
@@ -71,179 +94,300 @@ export interface ShowcaseSnapshot {
 }
 
 // ---------------------------------------------------------------------------
-// Raw counts, before suppression
+// The raw model: the only numbers that are typed by hand
 // ---------------------------------------------------------------------------
 
+type ChannelCounts = Record<ExchangeChannel, number>
 type CohortCounts = Record<'C1' | OutcomeCountId, number>
+type ZoneCounts = Record<ZoneMeasure, number>
 
-const byCategory: { category: string; counts: CohortCounts }[] = [
-  { category: 'Furniture', counts: { C1: 188, C3: 52, C4: 0, C5: 27, C6: 79, C8: 30 } },
-  { category: 'White goods', counts: { C1: 74, C3: 11, C4: 0, C5: 12, C6: 34, C8: 17 } },
-  { category: 'Small electricals', counts: { C1: 61, C3: 14, C4: 0, C5: 8, C6: 23, C8: 16 } },
-  { category: 'Mattresses', counts: { C1: 38, C3: 4, C4: 0, C5: 6, C6: 28, C8: 0 } },
-  { category: 'Other bulky', counts: { C1: 51, C3: 16, C4: 0, C5: 5, C6: 24, C8: 6 } },
-]
+interface RawWeek {
+  week_start: string
+  C1: number
+  C3: number
+  C6: number
+  C7: number
+  C8: number
+  flytipping_reports: number
+}
+
+const sum = (list: readonly number[]): number => list.reduce((a, b) => a + b, 0)
+const channels = (p2p: number, b2c: number, b2b: number, recycling_point: number): ChannelCounts => ({
+  p2p,
+  b2c,
+  b2b,
+  recycling_point,
+})
 
 /**
- * The raw counts behind the showcase. The sum rule holds on them.
- * C2 has no raw count: the resident app does not record the check yet.
+ * Every recorded handover of the week, by item category, material and channel.
+ * A category has more than one material, and a material more than one category.
  */
-export const showcaseRaw: {
-  counts: CohortCounts & { C7: number }
-  by_category: { category: string; counts: CohortCounts }[]
-} = {
-  counts: { C1: 412, C3: 97, C4: 0, C5: 58, C6: 188, C7: 203, C8: 69 },
-  by_category: byCategory,
+const exchanges: { category: string; material: MaterialType; by_channel: ChannelCounts }[] = [
+  { category: 'Furniture', material: 'wood', by_channel: channels(38, 12, 5, 6) },
+  { category: 'Furniture', material: 'furniture', by_channel: channels(14, 7, 0, 0) },
+  { category: 'White goods', material: 'metal', by_channel: channels(9, 9, 0, 8) },
+  { category: 'White goods', material: 'mixed', by_channel: channels(2, 0, 0, 0) },
+  { category: 'Small electricals', material: 'electricals', by_channel: channels(14, 0, 7, 9) },
+  { category: 'Mattresses', material: 'textiles', by_channel: channels(4, 0, 0, 0) },
+  { category: 'Other bulky', material: 'mixed', by_channel: channels(11, 6, 0, 0) },
+  { category: 'Other bulky', material: 'other', by_channel: channels(3, 0, 0, 0) },
+  { category: 'Other bulky', material: 'metal', by_channel: channels(2, 0, 0, 0) },
+]
+
+/** The items of each category with no handover: C4, C5 and C6. */
+const notHandedOver: { category: string; C4: number; C5: number; C6: number }[] = [
+  { category: 'Furniture', C4: 0, C5: 27, C6: 79 },
+  { category: 'White goods', C4: 0, C5: 12, C6: 34 },
+  { category: 'Small electricals', C4: 0, C5: 8, C6: 23 },
+  { category: 'Mattresses', C4: 0, C5: 6, C6: 28 },
+  { category: 'Other bulky', C4: 0, C5: 5, C6: 24 },
+]
+
+/** Listed items that were matched with a taker (a stage, not an outcome). */
+const MATCHED = 203
+
+/** One row for each ward, in ward order. Then the events with no ward. */
+const wardRows: readonly (readonly [listed: number, handedOver: number, flytipping: number, recyclingPoint: number])[] = [
+  [58, 21, 5, 5],
+  [41, 14, 3, 0],
+  [73, 27, 6, 3],
+  [29, 9, 0, 0],
+  [44, 15, 2, 6],
+  [17, 2, 0, 0],
+  [52, 18, 5, 7],
+  [26, 15, 1, 0],
+  [39, 24, 4, 2],
+  [2, 1, 0, 0],
+  [19, 12, 3, 0],
+  [3, 2, 0, 0],
+]
+const unknownAreaRow = [9, 6, 2, 0] as const
+
+/** Partner handovers (b2c and b2b), in the order of the partners of the council. */
+const partnerHandovers = [19, 14, 8, 5]
+
+/** The three weeks before, oldest first. */
+const earlierWeeks: RawWeek[] = [
+  { week_start: '2026-11-09', C1: 371, C3: 142, C6: 52, C7: 250, C8: 91, flytipping_reports: 4 },
+  { week_start: '2026-11-16', C1: 402, C3: 147, C6: 71, C7: 262, C8: 92, flytipping_reports: 34 },
+  { week_start: '2026-11-23', C1: 389, C3: 131, C6: 96, C7: 241, C8: 83, flytipping_reports: 29 },
+]
+
+/** Counts of the listed items of the week that show a pattern. */
+const patterns = { weekend_listings: 169, matched_48h: 128, month_end_listings: 111 }
+
+/** A week share of the council's own bulky waste file. Not a TruCycle count. */
+const COUNCIL_BULKY_COLLECTIONS = 540
+
+// ---------------------------------------------------------------------------
+// The raw model: sums of the numbers above
+// ---------------------------------------------------------------------------
+
+const zoneCounts = ([listed, handed_over, flytipping_reports, recycling_point_use]: readonly number[]): ZoneCounts => ({
+  listed: listed ?? 0,
+  handed_over: handed_over ?? 0,
+  flytipping_reports: flytipping_reports ?? 0,
+  recycling_point_use: recycling_point_use ?? 0,
+})
+
+const byCategory = notHandedOver.map(({ category, C4, C5, C6 }) => {
+  const own = exchanges.filter((e) => e.category === category).map((e) => e.by_channel)
+  const C3 = sum(own.map((c) => c.p2p))
+  const C8 = sum(own.map((c) => c.b2c + c.b2b + c.recycling_point))
+  const counts: CohortCounts = { C1: C3 + C4 + C5 + C6 + C8, C3, C4, C5, C6, C8 }
+  return { category, counts }
+})
+
+const byMaterial = MATERIAL_TYPES.map((material) => {
+  const own = exchanges.filter((e) => e.material === material).map((e) => e.by_channel)
+  const of = (ch: ExchangeChannel): number => sum(own.map((c) => c[ch]))
+  return { material, by_channel: channels(of('p2p'), of('b2c'), of('b2b'), of('recycling_point')) }
+})
+
+const cohortSum = (id: 'C1' | OutcomeCountId): number => sum(byCategory.map((row) => row.counts[id]))
+const counts = {
+  C1: cohortSum('C1'),
+  C3: cohortSum('C3'),
+  C4: cohortSum('C4'),
+  C5: cohortSum('C5'),
+  C6: cohortSum('C6'),
+  C7: MATCHED,
+  C8: cohortSum('C8'),
 }
 
-/** The outcomes that the resident app does not record yet. */
+const byWard = council.zones.map((zone, i) => ({ zone_code: zone.zone_code, ...zoneCounts(wardRows[i] ?? []) }))
+const unknownArea = zoneCounts(unknownAreaRow)
+
+const thisWeek: RawWeek = {
+  week_start: WEEK,
+  C1: counts.C1,
+  C3: counts.C3,
+  C6: counts.C6,
+  C7: counts.C7,
+  C8: counts.C8,
+  flytipping_reports: sum(byWard.map((w) => w.flytipping_reports)) + unknownArea.flytipping_reports,
+}
+const byWeek: RawWeek[] = [...earlierWeeks, thisWeek]
+
+/**
+ * The raw counts behind the showcase, before suppression. For tests only:
+ * never publish it. C2 has no raw count, because the resident app does not
+ * record the check yet.
+ */
+export const showcaseRaw = {
+  week_start: WEEK,
+  /** The cohort of the week. The sum rule holds. */
+  counts,
+  /** Category by outcome. Each row keeps the sum rule. */
+  by_category: byCategory,
+  /** Every handover, by category, material and channel. */
+  exchanges,
+  /** Material by channel. */
+  by_material: byMaterial,
+  /** Ward by measure. */
+  by_ward: byWard,
+  /** The events with no ward, by measure. */
+  unknown_area: unknownArea,
+  by_partner: council.partners.map((partner, i) => ({ label: partner.label, handed_over: partnerHandovers[i] ?? 0 })),
+  /** Oldest first. The last week is the week of the snapshot. */
+  by_week: byWeek,
+  patterns,
+}
+
+// ---------------------------------------------------------------------------
+// From raw counts to published cells
+// ---------------------------------------------------------------------------
+
+/** The counts that the resident app does not record yet. */
 const NOT_CAPTURED: readonly CountId[] = ['C2', 'C4', 'C5']
 
-function published(id: CountId, raw: number): Cell {
-  return NOT_CAPTURED.includes(id) ? cell.notCaptured() : cellFromCount(raw)
+function published(id: CountId, rawCount: number): Cell {
+  return NOT_CAPTURED.includes(id) ? cell.notCaptured() : cellFromCount(rawCount)
 }
 
+/** The percent is given only when both parts are published exactly. */
 function rate(numerator: Cell, denominator: Cell): Rate {
-  const percent =
-    numerator.state === 'value' && denominator.state === 'value'
-      ? Math.round((numerator.value / denominator.value) * 100)
-      : numerator.state === 'zero' && denominator.state === 'value'
-        ? 0
-        : null
+  const top = numerator.state === 'value' ? numerator.value : numerator.state === 'zero' ? 0 : null
+  const percent = top !== null && denominator.state === 'value' ? Math.round((top / denominator.value) * 100) : null
   return { numerator, denominator, percent }
+}
+
+/**
+ * The cells of a list whose total is a figure of another file. This is
+ * `protectTable` on a table of one column: where one cell is suppressed, the
+ * smallest other cell is hidden also.
+ */
+function protectList(rawCounts: readonly number[]): Cell[] {
+  return protectTable(rawCounts.map((n) => [n])).cells.map((row) => row[0] ?? cell.suppressed())
+}
+
+/**
+ * A total of parts that are published as they are. If the exact total would
+ * give away a suppressed part, it is a `partial_total` of the visible parts.
+ */
+function closingFigure(name: string, parts: Cell[], rawTotal: number): Cell {
+  const exact = cellFromCount(rawTotal)
+  if (findRecoverableCells([{ name, parts, total: exact }]).length === 0) return exact
+  return cell.partialTotal(sum(parts.map((c) => (c.state === 'value' ? c.value : 0))))
 }
 
 // ---------------------------------------------------------------------------
 // Overview, outcomes, funnel
 // ---------------------------------------------------------------------------
 
-const raw = showcaseRaw.counts
-const counts: Record<CountId, Cell> = {
-  C1: published('C1', raw.C1),
+const cohortCells = (week: Omit<RawWeek, 'week_start' | 'flytipping_reports'>): Record<CountId, Cell> => ({
+  C1: published('C1', week.C1),
   C2: cell.notCaptured(),
-  C3: published('C3', raw.C3),
-  C4: published('C4', raw.C4),
-  C5: published('C5', raw.C5),
-  C6: published('C6', raw.C6),
-  C7: published('C7', raw.C7),
-  C8: published('C8', raw.C8),
-}
+  C3: published('C3', week.C3),
+  C4: cell.notCaptured(),
+  C5: cell.notCaptured(),
+  C6: published('C6', week.C6),
+  C7: published('C7', week.C7),
+  C8: published('C8', week.C8),
+})
+
+const countCells = cohortCells(counts)
+const handedOverCell = cellFromCount(counts.C3 + counts.C8)
+const previousWeek = earlierWeeks.at(-1)
 
 const overview: Overview = {
-  counts,
-  previous_week: {
-    C1: cell.value(389),
-    C2: cell.notCaptured(),
-    C3: cell.value(131),
-    C4: cell.notCaptured(),
-    C5: cell.notCaptured(),
-    C6: cell.value(96),
-    C7: cell.value(241),
-    C8: cell.value(83),
-  },
+  counts: countCells,
+  previous_week: previousWeek ? cohortCells(previousWeek) : null,
   rates: {
-    pass: rate(counts.C2, counts.C1),
-    peer_handover: rate(counts.C3, counts.C1),
-    overall_handover: rate(cellFromCount(raw.C3 + raw.C8), counts.C1),
+    pass: rate(countCells.C2, countCells.C1),
+    peer_handover: rate(countCells.C3, countCells.C1),
+    overall_handover: rate(handedOverCell, countCells.C1),
   },
 }
 
 /**
- * Complementary suppression. Mattresses C3 is 4, so it is suppressed. These
- * three cells are hidden with it: each row and each column of the table then
- * has no suppressed cell, or two. A total gives only the sum of the two.
+ * The outcomes table that is published: C3, C6 and C8 for each category.
+ * C4 and C5 are not captured, so they are not in the protected table.
  */
-const HIDDEN_TO_PROTECT: Record<string, readonly OutcomeCountId[]> = {
-  Mattresses: ['C8'],
-  'Other bulky': ['C3', 'C8'],
-}
+const OUTCOME_COLUMNS = ['C3', 'C6', 'C8'] as const
+const outcomeTable = protectTable(byCategory.map((row) => OUTCOME_COLUMNS.map((id) => row.counts[id])))
 
-function outcomeRow(category: string, c: CohortCounts): OutcomeRow {
-  const hidden = HIDDEN_TO_PROTECT[category] ?? []
-  const outcome = (id: OutcomeCountId): Cell => (hidden.includes(id) ? cell.suppressed() : published(id, c[id]))
+function outcomeRow(category: string, listed: number, cells: readonly Cell[]): OutcomeRow {
+  const at = (id: (typeof OUTCOME_COLUMNS)[number]): Cell => cells[OUTCOME_COLUMNS.indexOf(id)] ?? cell.suppressed()
   return {
     category,
-    listed: cellFromCount(c.C1),
-    outcomes: { C3: outcome('C3'), C4: outcome('C4'), C5: outcome('C5'), C6: outcome('C6'), C8: outcome('C8') },
+    listed: cellFromCount(listed),
+    outcomes: { C3: at('C3'), C4: cell.notCaptured(), C5: cell.notCaptured(), C6: at('C6'), C8: at('C8') },
   }
 }
 
 const outcomes: Outcomes = {
-  rows: byCategory.map((row) => outcomeRow(row.category, row.counts)),
-  total: outcomeRow('All categories', raw),
+  rows: byCategory.map((row, i) => outcomeRow(row.category, row.counts.C1, outcomeTable.cells[i] ?? [])),
+  total: outcomeRow('All categories', counts.C1, outcomeTable.columnTotals),
 }
 
 const funnel: Funnel = {
-  stages: (['C1', 'C2', 'C7', 'C3', 'C8'] as const).map((id) => ({ count_id: id, cell: counts[id] })),
+  stages: (['C1', 'C2', 'C7', 'C3', 'C8'] as const).map((id) => ({ count_id: id, cell: countCells[id] })),
 }
 
 // ---------------------------------------------------------------------------
 // Exchange flows
 // ---------------------------------------------------------------------------
 
-/** Recorded exchanges: p2p, b2c, b2b, recycling point. */
-const flowsRaw: Record<MaterialType, readonly [number, number, number, number]> = {
-  furniture: [14, 6, 2, 0],
-  electricals: [14, 5, 0, 9],
-  textiles: [9, 1, 0, 2],
-  wood: [38, 12, 5, 2],
-  metal: [11, 7, 4, 8],
-  plastics: [0, 0, 0, 0],
-  mixed: [11, 3, 1, 2],
-  other: [0, 0, 0, 0],
-}
-
-function materialRow(material: MaterialType): Flows['by_material'][number] {
-  const parts = flowsRaw[material].map((n) => cellFromCount(n))
-  const by_channel = Object.fromEntries(EXCHANGE_CHANNELS.map((ch, i) => [ch, parts[i]])) as Record<
-    ExchangeChannel,
-    Cell
-  >
-  const visible = parts.reduce((sum, c) => sum + (c.state === 'value' ? c.value : 0), 0)
-  const total = parts.some((c) => c.state === 'suppressed') ? cell.partialTotal(visible) : cellFromCount(visible)
-  return { material, by_channel, total }
-}
+const flowTable = protectTable(byMaterial.map((row) => EXCHANGE_CHANNELS.map((ch) => row.by_channel[ch])))
 
 const flows: Flows = {
   by_channel: EXCHANGE_CHANNELS.map((channel, i) => ({
     channel,
-    exchanges: cellFromCount(Object.values(flowsRaw).reduce((sum, row) => sum + (row[i] ?? 0), 0)),
+    exchanges: flowTable.columnTotals[i] ?? cell.suppressed(),
   })),
-  by_material: (Object.keys(flowsRaw) as MaterialType[]).map(materialRow),
-  // Oldest first.
-  frequency: [233, 239, 214, 166].map((n, i) => ({ week_start: WEEKS[i] as string, exchanges: cellFromCount(n) })),
+  by_material: byMaterial.map((row, r) => ({
+    material: row.material,
+    by_channel: Object.fromEntries(
+      EXCHANGE_CHANNELS.map((ch, c) => [ch, flowTable.cells[r]?.[c] ?? cell.suppressed()]),
+    ) as Record<ExchangeChannel, Cell>,
+    total: flowTable.rowTotals[r] ?? cell.suppressed(),
+  })),
+  // Oldest first. Every exchange of the week: C3 + C8.
+  frequency: byWeek.map((week) => ({ week_start: week.week_start, exchanges: cellFromCount(week.C3 + week.C8) })),
 }
 
 // ---------------------------------------------------------------------------
 // Zones, fly-tipping
 // ---------------------------------------------------------------------------
 
-/** One number for each of the 12 wards, in ward order, then "area not known". */
-const zonesRaw: Record<ZoneMeasure, { wards: readonly number[]; unknown: number }> = {
-  listed: { wards: [58, 41, 73, 29, 44, 17, 52, 26, 39, 3, 19, 14], unknown: 9 },
-  handed_over: { wards: [21, 14, 27, 9, 15, 2, 18, 8, 13, 1, 6, 3], unknown: 2 },
-  flytipping_reports: { wards: [5, 3, 6, 0, 2, 0, 5, 1, 4, 0, 3, 0], unknown: 2 },
-  recycling_point_use: { wards: [5, 0, 3, 0, 6, 0, 7, 0, 2, 0, 0, 0], unknown: 0 },
-}
+/** For each measure: the cells of the 12 wards, then the cell of the unknown area. */
+const zoneCells = Object.fromEntries(
+  ZONE_MEASURES.map((measure) => [measure, protectList([...byWard.map((w) => w[measure]), unknownArea[measure]])]),
+) as Record<ZoneMeasure, Cell[]>
 
-function zoneMeasures(pick: (m: ZoneMeasure) => number): Record<ZoneMeasure, Cell> {
-  return {
-    listed: cellFromCount(pick('listed')),
-    handed_over: cellFromCount(pick('handed_over')),
-    flytipping_reports: cellFromCount(pick('flytipping_reports')),
-    recycling_point_use: cellFromCount(pick('recycling_point_use')),
-  }
+function zoneMeasures(index: number): Record<ZoneMeasure, Cell> {
+  return Object.fromEntries(
+    ZONE_MEASURES.map((measure) => [measure, zoneCells[measure][index] ?? cell.suppressed()]),
+  ) as Record<ZoneMeasure, Cell>
 }
 
 const zones: Zones = {
   layer: 'ward',
   boundary_version: BOUNDARY_VERSION,
-  zones: council.zones.map((zone, i) => ({
-    zone_code: zone.zone_code,
-    name: zone.name,
-    measures: zoneMeasures((m) => zonesRaw[m].wards[i] ?? 0),
-  })),
-  unknown_area: zoneMeasures((m) => zonesRaw[m].unknown),
+  zones: council.zones.map((zone, i) => ({ zone_code: zone.zone_code, name: zone.name, measures: zoneMeasures(i) })),
+  unknown_area: zoneMeasures(council.zones.length),
 }
 
 const UPLOAD = {
@@ -255,9 +399,15 @@ const UPLOAD = {
   flytippingWeek: 'upl-a-0006',
 } as const
 
+/** A figure of the council's own upload. It is not a TruCycle count and not a cell. */
 function figure(label: string, value: number, unit: string, upload_id: string, version = 1): CouncilFigure {
   return { label, value, unit, source: 'council_upload', upload_id, version }
 }
+
+const trend = byWeek.map((week) => ({
+  week_start: week.week_start,
+  reports: cellFromCount(week.flytipping_reports),
+}))
 
 const flytipping: FlyTipping = {
   reports_by_zone: zones.zones.map((z) => ({
@@ -266,7 +416,7 @@ const flytipping: FlyTipping = {
     reports: z.measures.flytipping_reports,
   })),
   // Oldest first.
-  trend: [27, 34, 29, 31].map((n, i) => ({ week_start: WEEKS[i] as string, reports: cellFromCount(n) })),
+  trend,
   clearance: [
     figure('Logged by council', 26, 'reports', UPLOAD.flytippingWeek),
     figure('Marked cleared', 19, 'reports', UPLOAD.flytippingWeek),
@@ -280,57 +430,74 @@ const flytipping: FlyTipping = {
 
 const chain: Chain = {
   stages: [
-    { id: 'offered', label: 'Offered for reuse', cell: counts.C1, source: 'trucycle' },
+    { id: 'offered', label: 'Offered for reuse', cell: countCells.C1, source: 'trucycle' },
+    { id: 'reused_or_recycled', label: 'Reused or recycled via the app', cell: handedOverCell, source: 'trucycle' },
     {
-      id: 'reused_or_recycled',
-      label: 'Reused or recycled via the app',
-      cell: cellFromCount(raw.C3 + raw.C8),
+      id: 'bulky_collections',
+      label: 'Bulky collections booked',
+      cell: cellFromCount(COUNCIL_BULKY_COLLECTIONS),
+      source: 'council_upload',
+    },
+    {
+      id: 'flytipping_reports',
+      label: 'Fly-tipping reports',
+      cell: cellFromCount(thisWeek.flytipping_reports),
       source: 'trucycle',
     },
-    { id: 'bulky_collections', label: 'Bulky collections booked', cell: cell.value(540), source: 'council_upload' },
-    { id: 'flytipping_reports', label: 'Fly-tipping reports', cell: cell.value(31), source: 'trucycle' },
   ],
-  // Counts of the 412 listed items.
+  // Counts of the listed items of the week.
   patterns: [
-    { id: 'weekend_listings', label: 'Listings made at the weekend', cell: cell.value(169) },
-    { id: 'matched_48h', label: 'Items matched in 48 hours', cell: cell.value(128) },
-    { id: 'month_end_listings', label: 'Listings near the end of a month', cell: cell.value(111) },
+    { id: 'weekend_listings', label: 'Listings made at the weekend', cell: cellFromCount(patterns.weekend_listings) },
+    { id: 'matched_48h', label: 'Items matched in 48 hours', cell: cellFromCount(patterns.matched_48h) },
+    {
+      id: 'month_end_listings',
+      label: 'Listings near the end of a month',
+      cell: cellFromCount(patterns.month_end_listings),
+    },
     { id: 'bulky_room_estates', label: 'Listings from estates with a bulky room', cell: cell.notCaptured() },
   ],
 }
 
+/**
+ * The ward ranking uses published figures only, so the order shows nothing
+ * that is hidden. Wards with a published rate are first, best rate first
+ * (then more listed items first). Wards with no published rate are last: in
+ * the order of their published "listed" count, then in ward order.
+ */
 const zoneRanks: RankRow[] = zones.zones
-  .map((zone) => {
+  .map((zone, wardOrder) => {
     const { listed, handed_over } = zone.measures
-    const handover_rate =
-      listed.state === 'value' && handed_over.state === 'value'
-        ? cell.value(Math.round((handed_over.value / listed.value) * 100))
-        : cell.suppressed()
-    return { label: zone.name, measures: { listed, handed_over, handover_rate } }
+    return { label: zone.name, measures: { listed, handed_over }, handover_rate: rate(handed_over, listed), wardOrder }
   })
   .sort((a, b) => {
-    const value = (c: Cell): number => (c.state === 'value' ? c.value : -1)
+    const shown = (c: Cell): number => (c.state === 'value' ? c.value : -1)
+    const hasRate = (r: Rate): number => (r.percent === null ? 0 : 1)
     return (
-      value(b.measures.handover_rate) - value(a.measures.handover_rate) ||
-      value(b.measures.listed) - value(a.measures.listed)
+      hasRate(b.handover_rate) - hasRate(a.handover_rate) ||
+      (b.handover_rate.percent ?? 0) - (a.handover_rate.percent ?? 0) ||
+      shown(b.measures.listed) - shown(a.measures.listed) ||
+      a.wardOrder - b.wardOrder
     )
   })
-  .map((row, i) => ({ rank: i + 1, ...row }))
+  .map(({ label, measures, handover_rate }, i) => ({ rank: i + 1, label, measures, handover_rate }))
 
-const partnerHandovers = [34, 27, 12, 9]
+/** Partner handovers against the b2c and b2b channels of `flows`. */
+const partnerCells = protectList(partnerHandovers)
 
 const leaderboard: Leaderboard = {
   council_position: { position: 7, of: 12, quartile: 3 },
   zones: zoneRanks,
-  partners: council.partners.map((partner, i) => ({
-    rank: i + 1,
-    label: partner.label,
-    measures: {
-      listed: cell.noFigure(),
-      handed_over: cellFromCount(partnerHandovers[i] ?? 0),
-      handover_rate: cell.noFigure(),
-    },
-  })),
+  // In the order of the raw model, which is most handovers first. A partner
+  // has no "listed" count, so it has no rate.
+  partners: council.partners.map((partner, i) => {
+    const handed_over = partnerCells[i] ?? cell.suppressed()
+    return {
+      rank: i + 1,
+      label: partner.label,
+      measures: { listed: cell.noFigure(), handed_over },
+      handover_rate: rate(handed_over, cell.noFigure()),
+    }
+  }),
   // Off until owner decision D-35 and the DPIA.
   accounts: { enabled: false, rows: null },
 }
@@ -372,20 +539,22 @@ export const showcaseAccountsBoard: Leaderboard['accounts'] = {
 // Council data, exports, operations
 // ---------------------------------------------------------------------------
 
-const UPLOADER = 'accredited uploader'
-const LEAD = 'council lead'
+const OFFICER: Role = 'officer'
+/** An invented name for the return that the council also reports to. */
+const RETURN_NAME = 'Sample Waste Return'
 
 /** Newest first. */
 const uploads: UploadRecord[] = [
   {
     upload_id: UPLOAD.flytippingWeek,
     dataset: 'flytipping_clearance',
-    period_start: '2026-11-29',
-    period_end: '2026-12-05',
+    // Monday to Sunday.
+    period_start: '2026-11-30',
+    period_end: '2026-12-06',
     source_system: 'Street cleansing log',
     reported_to: 'None',
-    uploaded_by_role: UPLOADER,
-    uploaded_at: '2026-12-05T10:15:00Z',
+    uploaded_by_role: OFFICER,
+    uploaded_at: '2026-12-06T20:15:00Z',
     version: 1,
     status: 'accepted',
     row_count: 12,
@@ -396,8 +565,8 @@ const uploads: UploadRecord[] = [
     period_start: '2026-11-01',
     period_end: '2026-11-30',
     source_system: 'Contractor monthly report',
-    reported_to: 'WasteDataFlow',
-    uploaded_by_role: UPLOADER,
+    reported_to: RETURN_NAME,
+    uploaded_by_role: OFFICER,
     uploaded_at: '2026-12-03T09:30:00Z',
     version: 1,
     status: 'accepted',
@@ -409,8 +578,8 @@ const uploads: UploadRecord[] = [
     period_start: '2026-11-01',
     period_end: '2026-11-30',
     source_system: 'Reuse shop weighbridge',
-    reported_to: 'WasteDataFlow',
-    uploaded_by_role: LEAD,
+    reported_to: RETURN_NAME,
+    uploaded_by_role: OFFICER,
     uploaded_at: '2026-12-02T14:05:00Z',
     version: 1,
     status: 'accepted',
@@ -422,8 +591,8 @@ const uploads: UploadRecord[] = [
     period_start: '2026-10-01',
     period_end: '2026-10-31',
     source_system: 'Contractor monthly report',
-    reported_to: 'WasteDataFlow',
-    uploaded_by_role: UPLOADER,
+    reported_to: RETURN_NAME,
+    uploaded_by_role: OFFICER,
     uploaded_at: '2026-11-12T11:20:00Z',
     version: 2,
     status: 'accepted',
@@ -435,8 +604,8 @@ const uploads: UploadRecord[] = [
     period_start: '2026-10-01',
     period_end: '2026-10-31',
     source_system: 'Contractor monthly report',
-    reported_to: 'WasteDataFlow',
-    uploaded_by_role: LEAD,
+    reported_to: RETURN_NAME,
+    uploaded_by_role: OFFICER,
     uploaded_at: '2026-11-04T16:45:00Z',
     version: 1,
     status: 'replaced',
@@ -448,8 +617,8 @@ const uploads: UploadRecord[] = [
     period_start: '2026-07-01',
     period_end: '2026-09-30',
     source_system: 'Reuse shop weighbridge',
-    reported_to: 'WasteDataFlow',
-    uploaded_by_role: LEAD,
+    reported_to: RETURN_NAME,
+    uploaded_by_role: OFFICER,
     uploaded_at: '2026-10-20T13:10:00Z',
     version: 1,
     status: 'rejected',
@@ -459,19 +628,38 @@ const uploads: UploadRecord[] = [
 
 const councilData: CouncilData = {
   uploads,
-  // November 2026. Two sources, two columns. No combined total.
+  // Two sources, two columns. No combined total. The TruCycle counts are for
+  // the four listing weeks of `by_week`. The council figures are for November.
   comparisons: [
-    { label: 'Bulky items listed for reuse', trucycle: cell.value(1574), council: null },
+    { label: 'Bulky items listed for reuse', trucycle: cellFromCount(sum(byWeek.map((w) => w.C1))), council: null },
     {
       label: 'Bulky waste collections booked',
       trucycle: cell.noFigure(),
       council: figure('Bulky waste collections booked', 2310, 'bookings', UPLOAD.bulkyNov),
     },
-    { label: 'Items handed over (all routes)', trucycle: cell.value(706), council: null },
+    {
+      label: 'Items handed over (all routes)',
+      trucycle: closingFigure(
+        'four weeks handed over',
+        flows.frequency.map((f) => f.exchanges),
+        sum(byWeek.map((w) => w.C3 + w.C8)),
+      ),
+      council: null,
+    },
     {
       label: 'Reuse shop throughput',
       trucycle: cell.noFigure(),
       council: figure('Reuse shop throughput', 18.4, 'tonnes', UPLOAD.reuseShopNov),
+    },
+    {
+      label: 'Fly-tipping reports',
+      // One week of the trend is suppressed, so this is "94+".
+      trucycle: closingFigure(
+        'four weeks fly-tipping',
+        trend.map((t) => t.reports),
+        sum(byWeek.map((w) => w.flytipping_reports)),
+      ),
+      council: null,
     },
   ],
 }
@@ -483,19 +671,19 @@ const exportsFile: Exports = {
       exported_at: '2026-11-30T14:40:00Z',
       snapshot_id: snapshotId('2026-11-23', 1),
       file: 'sample-borough_flytipping_2026-W48_v1.csv',
-      by_role: 'officer',
+      by_role: OFFICER,
     },
     {
       exported_at: '2026-11-30T09:12:00Z',
       snapshot_id: snapshotId('2026-11-23', 1),
       file: 'sample-borough_outcomes_2026-W48_v1.csv',
-      by_role: 'officer',
+      by_role: OFFICER,
     },
     {
       exported_at: '2026-11-24T11:05:00Z',
       snapshot_id: snapshotId('2026-11-16', 2),
       file: 'sample-borough_flows_2026-W47_v2.csv',
-      by_role: 'officer',
+      by_role: OFFICER,
     },
   ],
 }
@@ -557,3 +745,6 @@ export const showcaseFiles: Record<SnapshotFile, ShowcaseSnapshot[keyof Showcase
   'exports.json': exportsFile,
   'operations.json': operations,
 }
+
+/** The ward boundaries of the showcase council: `boundaries/<council>/v1.geojson`. */
+export const showcaseBoundary: WardBoundaries = makeWardBoundaries(council, COUNCIL_A_BOUNDARY_ORIGIN)

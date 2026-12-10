@@ -265,7 +265,8 @@ export function generateEventsWithLedger(
 
 /**
  * Synthetic events for the three councils, sorted by time.
- * Every event of an item is in the listing week of the item.
+ * Every event of an item is in the listing week of the item, so the totals
+ * do not depend on the cut-off. `edgeEvents` has the cases that do.
  */
 export function generateEvents(seed: number, options: GenerateOptions = {}): ReportingEvent[] {
   return generateEventsWithLedger(seed, options).events

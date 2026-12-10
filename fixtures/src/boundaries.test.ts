@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { boundaryPath } from '@council/contracts'
-import { boundaries, boundaryGeoJson, BOUNDARY_VERSION, CANARY, COUNCIL_IDS, COUNCILS } from './index'
+import { boundaries, boundaryGeoJson, BOUNDARY_VERSION, CANARY, COUNCIL_IDS, COUNCILS, showcaseBoundary } from './index'
 
 type Point = readonly [number, number]
 
@@ -100,6 +100,10 @@ describe('boundaries', () => {
     const a = boundaries['council-a'].features[0]?.geometry.coordinates
     const c = boundaries['council-c'].features[0]?.geometry.coordinates
     expect(a).not.toEqual(c)
+  })
+
+  it('gives the showcase the council-a file', () => {
+    expect(showcaseBoundary).toEqual(boundaries['council-a'])
   })
 
   it('keeps the canary in the council-b file only', () => {
