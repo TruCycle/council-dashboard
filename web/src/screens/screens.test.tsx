@@ -428,7 +428,7 @@ describe('Load error card (review round 2, S7)', () => {
 describe('Pages with no data (review round 2, M5)', () => {
   const STATIC = [
     ...flatMenu(COUNCIL_MENU)
-      .filter((e) => !['/', '/outcomes', '/outcomes/funnel', '/leaderboard', '/states'].includes(e.to))
+      .filter((e) => !['/', '/outcomes', '/outcomes/funnel', '/leaderboard', '/council-data', '/exports', '/states'].includes(e.to))
       .map((e) => e.to),
     DATA_ISSUE_ROUTE,
     '/privacy',

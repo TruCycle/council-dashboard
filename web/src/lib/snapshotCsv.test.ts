@@ -1,0 +1,148 @@
+import { cell, COUNT_IDS, COUNT_LABELS, type Cell } from '@council/contracts'
+import { describe, expect, it } from 'vitest'
+import { standin } from '../test/standin'
+import { withCouncilFiles } from '../test/councilFiles'
+import { cellText, csvField, snapshotCsv, snapshotFileName, SNAPSHOT_CSV_HEADER } from './snapshotCsv'
+
+/** A small RFC 4180 reader for the tests. */
+function parse(text: string): string[][] {
+  const rows: string[][] = []
+  let row: string[] = []
+  let field = ''
+  let quoted = false
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') {
+        field += '"'
+        i++
+      } else if (ch === '"') quoted = false
+      else field += ch
+    } else if (ch === '"') quoted = true
+    else if (ch === ',') {
+      row.push(field)
+      field = ''
+    } else if (ch === '\r' && text[i + 1] === '\n') {
+      row.push(field)
+      rows.push(row)
+      row = []
+      field = ''
+      i++
+    } else field += ch
+  }
+  return rows
+}
+
+function body(text: string): string[][] {
+  expect(text.startsWith('\uFEFF')).toBe(true)
+  expect(text.endsWith('\r\n')).toBe(true)
+  return parse(text.slice(1))
+}
+
+function find(rows: string[][], section: string, line: string, measure: string): string | undefined {
+  return rows.find((r) => r[0] === section && r[1] === line && r[2] === measure)?.[3]
+}
+
+describe('cellText', () => {
+  it('writes each published state as a word or a whole number, never a hidden figure', () => {
+    expect(cellText(cell.value(1574))).toBe('1574')
+    expect(cellText(cell.zero())).toBe('0')
+    expect(cellText(cell.suppressed())).toBe('Suppressed')
+    expect(cellText(cell.notCaptured())).toBe('Not captured')
+    expect(cellText(cell.noFigure())).toBe('No figure')
+    expect(cellText(cell.partialTotal(94))).toBe('At least 94')
+    // A suppressed cell that carries a number (a bad file) still writes the word only.
+    expect(cellText({ state: 'suppressed', value: 3 } as unknown as Cell)).toBe('Suppressed')
+  })
+})
+
+describe('csvField', () => {
+  it('quotes a comma, a quote mark and a line break', () => {
+    expect(csvField('plain')).toBe('plain')
+    expect(csvField('a,b')).toBe('"a,b"')
+    expect(csvField('say "hi"')).toBe('"say ""hi"""')
+    expect(csvField('a\nb')).toBe('"a\nb"')
+  })
+
+  it('escapes each formula prefix with a quote mark, so a spreadsheet shows it as text', () => {
+    expect(csvField('=HYPERLINK("x")')).toBe(`"'=HYPERLINK(""x"")"`)
+    expect(csvField('+44 1')).toBe("'+44 1")
+    expect(csvField('-1')).toBe("'-1")
+    expect(csvField('@SUM(A1)')).toBe("'@SUM(A1)")
+    expect(csvField('\tx')).toBe(`"'\tx"`)
+    expect(csvField('\rx')).toBe(`"'\rx"`)
+    expect(csvField('  =1')).toBe("'  =1")
+  })
+})
+
+describe('snapshotCsv', () => {
+  it('has the header row, the snapshot, the council and the synthetic mark', () => {
+    const rows = body(snapshotCsv(standin))
+    expect(rows[0]).toEqual([...SNAPSHOT_CSV_HEADER])
+    expect(find(rows, 'About this file', 'Snapshot', '')).toBe(standin.manifest.snapshot_id)
+    expect(find(rows, 'About this file', 'Council', '')).toBe(standin.manifest.council.name)
+    expect(find(rows, 'About this file', 'Data', '')).toBe('Synthetic data')
+    for (const row of rows) expect(row.length).toBe(4)
+  })
+
+  it('writes each count, outcome and zone figure as published', () => {
+    const rows = body(snapshotCsv(standin))
+    for (const id of COUNT_IDS) {
+      expect(find(rows, 'Counts this week', COUNT_LABELS[id], 'Items')).toBe(cellText(standin.overview.counts[id]))
+    }
+    for (const row of standin.outcomes.rows) {
+      expect(find(rows, 'Outcomes by item type', row.category, 'Listed')).toBe(cellText(row.listed))
+      for (const id of ['C3', 'C4', 'C5', 'C6', 'C8'] as const) {
+        expect(find(rows, 'Outcomes by item type', row.category, COUNT_LABELS[id])).toBe(cellText(row.outcomes[id]))
+      }
+    }
+    for (const zone of standin.zones.zones) {
+      expect(find(rows, 'Zones', zone.name, 'Listed')).toBe(cellText(zone.measures.listed))
+      expect(find(rows, 'Zones', zone.name, 'Handed over')).toBe(cellText(zone.measures.handed_over))
+    }
+    expect(find(rows, 'Zones', 'Area not known', 'Listed')).toBe(cellText(standin.zones.unknown_area.listed))
+  })
+
+  it('writes a suppressed cell as the word, and the stand-in has suppressed cells', () => {
+    const rows = body(snapshotCsv(standin))
+    const suppressed = rows.filter((r) => r[3] === 'Suppressed')
+    expect(suppressed.length).toBeGreaterThan(0)
+    // Every figure is a whole number, "At least <n>", or a word.
+    for (const row of rows.slice(1).filter((r) => r[0] !== 'About this file')) {
+      expect(row[3], row.join('|')).toMatch(/^(\d+|At least \d+|Suppressed|Not captured|No figure|Hidden on this view)$/)
+    }
+  })
+
+  it('escapes a formula in a name that comes from the data', () => {
+    const data = structuredClone(standin)
+    data.zones.zones[0]!.name = '=HYPERLINK("http://x")'
+    data.outcomes.rows[0]!.category = '@cmd'
+    const text = snapshotCsv(data)
+    expect(text).toContain(`"'=HYPERLINK(""http://x"")"`)
+    expect(text).toContain("'@cmd")
+    const rows = body(text)
+    expect(rows.some((r) => r.some((f) => /^[=+\-@\t\r]/.test(f)))).toBe(false)
+  })
+
+  it('writes "Hidden on this view" for a screen or a zone column that the guard hides', () => {
+    const rows = body(snapshotCsv(standin, { screens: new Set(['S3']), zoneColumns: new Set(['handed_over']) }))
+    expect(rows.filter((r) => r[0] === 'Outcomes by item type')).toEqual([['Outcomes by item type', '', '', 'Hidden on this view']])
+    for (const zone of standin.zones.zones) {
+      expect(find(rows, 'Zones', zone.name, 'Handed over')).toBe('Hidden on this view')
+      expect(find(rows, 'Zones', zone.name, 'Listed')).toBe(cellText(zone.measures.listed))
+    }
+    const all = body(snapshotCsv(standin, { screens: new Set(['S2', 'S3', 'S4']), zoneColumns: new Set() }))
+    expect(all.filter((r) => r[0] === 'Counts this week')).toEqual([['Counts this week', '', '', 'Hidden on this view']])
+  })
+
+  it('has no council-supplied figure: the export is TruCycle data only', () => {
+    const data = withCouncilFiles()
+    const text = snapshotCsv(data)
+    expect(text).not.toContain('2310')
+    expect(text).not.toContain('bookings')
+  })
+
+  it('names the file after the snapshot', () => {
+    expect(snapshotFileName(standin)).toBe(`trucycle-council-snapshot_${standin.manifest.snapshot_id}.csv`)
+  })
+})

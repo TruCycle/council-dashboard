@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { findBundleProblems, namesOfOtherCouncils } from './check-bundle.mjs'
 import { checkCss, findBadColours, findSourceProblems } from './check-palette.mjs'
-import { findDataFileProblems, findR23Problems } from './check-r23.mjs'
+import { findDataFileProblems, findR23Problems, findUploadModuleProblems } from './check-r23.mjs'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -154,7 +154,7 @@ test('r23 (S5): the data module may not set a method or a body, or use another c
 
 test('r23 (S5): a new file in the data module fails until it is on the allow-list', () => {
   assert.deepEqual(findDataFileProblems(['web/src/data/source.ts', 'web/src/data/source.test.ts']), [])
-  assert.equal(findDataFileProblems(['web/src/data/upload.ts']).length, 1)
+  assert.equal(findDataFileProblems(['web/src/data/send.ts']).length, 1)
 })
 
 test('r23 (S5): app code may not import a test helper, which may mock fetch', () => {
@@ -198,4 +198,73 @@ test('palette (S6): mint as a text colour fails in source and in built CSS', () 
   writeFileSync(file, '.a{color:rgb(142 227 168 / var(--tw-text-opacity, 1))}.b{background-color:#8ee3a8}.c{color:gold}')
   const problems = checkCss([file]).map((p) => p.slice(file.length + 1))
   assert.deepEqual(problems.sort(), ['mint used as a text colour', 'named colour gold'])
+})
+
+// --- KF: the narrow upload exception of R-23 (owner decision D-38 is open) ---
+
+const UPLOAD = 'web/src/data/upload.ts'
+const FORM = 'web/src/parts/UploadForm.tsx'
+const POST_LINE =
+  "  const response = await fetch(`/upload/${dataset}`, { method: 'POST', headers: { 'Content-Type': 'text/csv' }, body: csv, credentials: 'same-origin', signal })"
+const GUARD_LINE = "  if (!isUploadDataset(dataset)) throw new RangeError('Unknown upload dataset')"
+const FILE_INPUT = '        <input type="file" id={inputId} accept=".csv,text/csv" onChange={(e) => choose(e.currentTarget.files)} />'
+
+test('r23 (KF): the upload module may send the one POST, and is on the allow-list', () => {
+  assert.deepEqual(findR23Problems(UPLOAD, POST_LINE), [])
+  assert.deepEqual(findR23Problems(UPLOAD, GUARD_LINE), [])
+  assert.deepEqual(findDataFileProblems([UPLOAD]), [])
+  assert.deepEqual(findUploadModuleProblems(UPLOAD, ['import x', GUARD_LINE, POST_LINE]), [])
+})
+
+test('r23 (KF): the upload POST line fails in any other file', () => {
+  assert.notDeepEqual(findR23Problems(DATA, POST_LINE), [])
+  assert.notDeepEqual(findR23Problems('web/src/data/uploads.ts', POST_LINE), [])
+  assert.notDeepEqual(findR23Problems(SCREEN, POST_LINE), [])
+  assert.notDeepEqual(findR23Problems(FORM, POST_LINE), [])
+})
+
+test('r23 (KF): the upload module may not POST to another path, use another method or add another request', () => {
+  const cases = [
+    POST_LINE.replace('/upload/${dataset}', '/data/${dataset}'),
+    POST_LINE.replace('`/upload/${dataset}`', '`/upload/${dataset}/x`'),
+    POST_LINE.replace('`/upload/${dataset}`', '`/upload/${name}`'),
+    POST_LINE.replace('`/upload/${dataset}`', 'url'),
+    POST_LINE.replace('`/upload/${dataset}`', '`//cdn.example.org/upload/${dataset}`'),
+    POST_LINE.replace("'POST'", "'PUT'"),
+    POST_LINE.replace("'text/csv'", "'application/json'"),
+    POST_LINE.replace(', signal })', ', signal, mode: "cors" })'),
+    "  const response = await fetch(`/upload/${dataset}`, { method: 'POST', body: csv })",
+    "  await fetch('/data/index.json')",
+    "  navigator.sendBeacon('/upload/x', csv)",
+    "  const init = { method: 'POST' }",
+  ]
+  for (const text of cases) assert.notDeepEqual(findR23Problems(UPLOAD, text), [], text)
+  // A second POST line, or a POST before the dataset check, fails as a file.
+  assert.notDeepEqual(findUploadModuleProblems(UPLOAD, [GUARD_LINE, POST_LINE, POST_LINE]), [])
+  assert.notDeepEqual(findUploadModuleProblems(UPLOAD, [POST_LINE, GUARD_LINE]), [])
+  assert.notDeepEqual(findUploadModuleProblems(UPLOAD, [POST_LINE]), [])
+})
+
+test('r23 (KF): only UploadForm may hold a file input, and no other input type', () => {
+  assert.deepEqual(findR23Problems(FORM, FILE_INPUT), [])
+  assert.ok(findR23Problems(SCREEN, FILE_INPUT).includes('form control'))
+  assert.ok(findR23Problems('web/src/parts/Other.tsx', FILE_INPUT).includes('form control'))
+  const bad = [
+    '<input type="text" />',
+    '<input value={v} />',
+    '<input',
+    '<input type="file"',
+    '<input type="file" {...rest} />',
+    '<input type="file" type="text" />',
+    '<input type="hidden" name="council" />',
+    '<input type="file" /><input type="text" />',
+    '<textarea />',
+    '<select onChange={f}>',
+    '<form onSubmit={send}>',
+  ]
+  for (const text of bad) assert.ok(findR23Problems(FORM, text).includes('form control'), text)
+  // The form may not send by itself, and may not hold item actions.
+  assert.notDeepEqual(findR23Problems(FORM, "fetch('/upload/x')"), [])
+  assert.ok(findR23Problems(FORM, '<button>Claim</button>').includes('item action word'))
+  assert.ok(findR23Problems(UPLOAD, "const label = 'Collect'").includes('item action word'))
 })

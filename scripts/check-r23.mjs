@@ -6,6 +6,14 @@
 // `web/src/data/`. Every other file must have no network call, no form and no
 // outside address. The Worker has its own router tests (silo KC): each method
 // other than GET and HEAD must return 405, except the one upload route.
+//
+// One narrow exception (silo KF, council uploads, behind UPLOADS_ENABLED):
+// - `web/src/data/upload.ts` may hold ONE request: the exact POST line
+//   UPLOAD_POST_LINE, to the same-origin path `/upload/<dataset>`, with
+//   `Content-Type: text/csv`. The line must come after the dataset check
+//   UPLOAD_GUARD_LINE. No other method, path, header or request.
+// - `web/src/parts/UploadForm.tsx` may hold `<input type="file" ... />` on one
+//   line, with no other input type and no spread. No other form control.
 import { fileURLToPath } from 'node:url'
 import { listFiles, readLines } from './lib.mjs'
 
@@ -48,8 +56,29 @@ export const DATA_FILES = [
   'outcomeParts.ts',
   'showcase.ts',
   'source.ts',
+  'upload.ts',
   'useShowcase.ts',
 ]
+
+/** The one file that may send a POST, and the one line that sends it. */
+export const UPLOAD_MODULE = 'web/src/data/upload.ts'
+const UPLOAD_POST_LINE =
+  /^\s*const response = await fetch\(`\/upload\/\$\{dataset\}`, \{ method: 'POST', headers: \{ 'Content-Type': 'text\/csv' \}, body: csv, credentials: 'same-origin', signal \}\)\s*$/
+/** The check of the dataset against UPLOAD_DATASETS. It must come before the POST line. */
+const UPLOAD_GUARD_LINE = /^\s*if \(!isUploadDataset\(dataset\)\) throw new RangeError\('Unknown upload dataset'\)\s*$/
+/** The one file that may hold a form control: a file input, on one line. */
+export const UPLOAD_FORM = 'web/src/parts/UploadForm.tsx'
+const FILE_INPUT_LINE = /^\s*<input type="file"(?:\s+[a-zA-Z][\w-]*=(?:"[^"]*"|\{[^{}]*\}))*\s*\/>\s*$/
+
+function isFile(file, path) {
+  const f = file.replaceAll('\\', '/')
+  return f === path || f.endsWith(`/${path}`)
+}
+
+/** True for the one file-input line that UploadForm.tsx may hold. */
+function isAllowedFileInput(file, body) {
+  return isFile(file, UPLOAD_FORM) && FILE_INPUT_LINE.test(body) && (body.match(/\btype=/g) ?? []).length === 1 && (body.match(/</g) ?? []).length === 1
+}
 
 /** Test helpers (web/src/test/). They may mock the network; app code may not import them. */
 export function isTestHelper(file) {
@@ -76,11 +105,14 @@ export function findR23Problems(file, line) {
   } else if (!isDataModule(file)) {
     if (TEST_IMPORT.test(body)) problems.push('app code imports a test helper')
     for (const [pattern, reason] of NETWORK) if (pattern.test(body)) problems.push(reason)
+  } else if (isFile(file, UPLOAD_MODULE) && UPLOAD_POST_LINE.test(body)) {
+    // The one POST of the upload exception. Nothing else on the line.
   } else {
     for (const [pattern, reason] of DATA_WRITE) if (pattern.test(body)) problems.push(reason)
+    if (isFile(file, UPLOAD_MODULE) && /\bfetch\b/.test(body)) problems.push('request in the upload module other than the one POST')
   }
   if (NETWORK_IMPORT.test(body)) problems.push('network library import')
-  if (FORM_CONTROL.test(body)) problems.push('form control')
+  if (FORM_CONTROL.test(body) && !isAllowedFileInput(file, body)) problems.push('form control')
   if (OUTSIDE.test(text)) problems.push('outside address')
   if (RESIDENT_API.test(text)) problems.push('resident API or site address')
   // A sentence that says what cannot be done is marked by its author.
@@ -100,6 +132,20 @@ export function findDataFileProblems(files) {
     .map((f) => `${f} new file in the data module (not on the allow-list of scripts/check-r23.mjs)`)
 }
 
+/**
+ * The file rules of the upload module: at most one POST line, and the dataset
+ * check comes before it.
+ */
+export function findUploadModuleProblems(file, lines) {
+  if (!isFile(file, UPLOAD_MODULE)) return []
+  const posts = lines.flatMap((line, i) => (UPLOAD_POST_LINE.test(code(line)) ? [i] : []))
+  const guard = lines.findIndex((line) => UPLOAD_GUARD_LINE.test(code(line)))
+  const problems = []
+  if (posts.length > 1) problems.push(`${file} more than one POST in the upload module`)
+  if (posts.length === 1 && !(guard >= 0 && guard < posts[0])) problems.push(`${file} the POST comes before the dataset check`)
+  return problems
+}
+
 export function checkDirs(dirs) {
   const problems = []
   let files = 0
@@ -109,6 +155,7 @@ export function checkDirs(dirs) {
     for (const file of all) {
       if (/\.test\.[jt]sx?$/.test(file) || /(^|\/)(vite|tailwind|postcss)\.config\./.test(file)) continue
       files += 1
+      problems.push(...findUploadModuleProblems(file, readLines(file)))
       readLines(file).forEach((line, i) => {
         for (const reason of findR23Problems(file, line)) problems.push(`${file}:${i + 1} ${reason}`)
       })

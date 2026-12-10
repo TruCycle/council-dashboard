@@ -1081,6 +1081,7 @@ export interface UploadRecord {
   status: 'in_quarantine' | 'accepted' | 'rejected' | 'replaced'
   row_count: number
 }
+export * from './upload'
 
 export interface CouncilData {
   uploads: UploadRecord[]
