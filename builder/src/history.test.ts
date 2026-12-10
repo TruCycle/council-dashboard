@@ -528,3 +528,30 @@ describe('review 4 SF-4: a partial_total that an earlier revision published stay
     expect(existsSync(join(dir, snapshotPath('council-a', `${W}-r2`, 'manifest.json')))).toBe(false)
   })
 })
+
+describe('review 4 minor 1: published figures of an earlier week that disagree fail closed', () => {
+  const weekE = () => buildSnapshot(listed(10, '2026-11-24'), weekOptions(E))
+  const build = (earlier: SnapshotFiles) => buildSnapshot(listed(9, '2026-12-01'), options({ history: { weeks: { [E]: earlier }, revisions: [] } }))
+
+  it('the earlier snapshot as published is fine', () => {
+    expect(() => build(weekE())).not.toThrow()
+  })
+
+  it('an equation of exact figures only that does not add up (handed over 7, C3 + C8 = 0)', () => {
+    const broken = weekE()
+    expect(broken['overview.json'].counts.C3).toEqual(cell.zero())
+    const seven = cell.value(7)
+    broken['flows.json'].frequency[3]!.exchanges = seven
+    broken['chain.json'].stages.find((s) => s.id === 'reused_or_recycled')!.cell = seven
+    broken['overview.json'].rates.overall_handover.numerator = seven
+    expect(() => build(broken)).toThrow(/disagree/)
+  })
+
+  it('an inequality of exact figures that does not hold (C7 11 above C1 10)', () => {
+    const broken = weekE()
+    expect(broken['overview.json'].counts.C1).toEqual(cell.value(10))
+    broken['overview.json'].counts.C7 = cell.value(11)
+    broken['funnel.json'].stages.find((s) => s.count_id === 'C7')!.cell = cell.value(11)
+    expect(() => build(broken)).toThrow(/disagree/)
+  })
+})
