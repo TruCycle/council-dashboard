@@ -30,3 +30,7 @@ jobs:
       - run: npm run check:palette
       - run: npm run check:r23
       - run: npm run build
+      # The two checks below read web/dist. They start when silo KD is merged.
+      - if: hashFiles('web/dist/index.html') != ''
+        run: npm run check:dist
+      - run: npm run audit:prod
