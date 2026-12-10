@@ -69,6 +69,15 @@ describe('assertSnapshot: leaderboard.json', () => {
       },
     ],
     ['a percent that is not a whole number', (b) => ((b.zones[0] as Row).handover_rate.percent = 62.5)],
+    [
+      'a whole percent that is not the rounded share of its parts',
+      (b) => {
+        const r = b.zones.find(
+          (z) => z.handover_rate.numerator.state === 'value' && z.handover_rate.denominator.state === 'value' && z.handover_rate.percent !== null,
+        ) as Row
+        r.handover_rate.percent = r.handover_rate.percent === 1 ? 2 : 1
+      },
+    ],
     ['accounts rows below 20', (b) => (b.accounts = { enabled: true, rows: (showcaseAccountsBoard.rows ?? []).slice(0, 19) })],
     ['accounts rows while the board is off', (b) => (b.accounts = { enabled: false, rows: structuredClone(showcaseAccountsBoard.rows) })],
     [

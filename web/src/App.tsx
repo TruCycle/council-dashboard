@@ -17,6 +17,7 @@ import { S06StayedWithOwner } from './screens/S06StayedWithOwner'
 import { S07Zones } from './screens/S07Zones'
 import { S08FlyTipping } from './screens/S08FlyTipping'
 import { S16BulkyChain } from './screens/S16BulkyChain'
+import { AccessibilityPage, DataIssuePage, PrivacyPage } from './screens/SupportPages'
 
 /** The built screens (silos KD, KE, KF, KG and KH). Every other menu entry gets a placeholder. */
 const BUILT: Record<string, () => React.JSX.Element> = {
@@ -72,9 +73,9 @@ export function AppRoutes() {
           />
         )
       })}
-      <Route path={DATA_ISSUE_ROUTE} element={<Placeholder title="Report a data issue" />} />
-      <Route path="/privacy" element={<Placeholder title="Privacy notice" />} />
-      <Route path="/accessibility" element={<Placeholder title="Accessibility" />} />
+      <Route path={DATA_ISSUE_ROUTE} element={<DataIssuePage />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/accessibility" element={<AccessibilityPage />} />
       <Route path="*" element={<NotFound />} />
     </Routes>
   )

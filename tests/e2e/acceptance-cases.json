@@ -20,10 +20,16 @@
     {"id":"S17","path":"/leaderboard","heading":"Leaderboard","owner":"KE","interaction":"Council position hidden below five councils; accounts board remains off"},
     {"id":"S18","path":"/states","heading":"States","owner":"KD","interaction":"Zero, suppressed, not captured, partial total and no figure remain distinct"}
   ],
-  "commonChecks": ["One h1", "Synthetic banner", "Read only notice", "No framework overlay", "No unexpected console errors", "No outside requests", "No page overflow at 390 px", "Keyboard/focus", "PRD section 21 reference comparison"],
+  "supportPages": [
+    {"id":"P1","path":"/data-issue","heading":"Report a data issue","owner":"KD","interaction":"Explains what to note. No form and no send."},
+    {"id":"P2","path":"/privacy","heading":"Privacy notice","owner":"KD","interaction":"Synthetic showcase only. Formal notice waits for L4."},
+    {"id":"P3","path":"/accessibility","heading":"Accessibility","owner":"KD","interaction":"Keyboard and heading behaviour. Axe is a check, not a certificate."}
+  ],
+  "commonChecks": ["One h1", "Synthetic banner", "Read only notice", "No framework overlay", "No unexpected console errors", "No outside requests", "No page overflow at 390 px", "Keyboard/focus"],
+  "notAutomated": ["KQ-03 PRD section 21 reference comparison"],
   "rules": [
     {"id":"R-23","check":"No item action route, control or API call","evidence":"npm run check:r23; browser controls and requests"},
-    {"id":"R-24","check":"Live tokens, logo, type and spacing","evidence":"palette source/built checks; source logo hash; PRD image comparison"},
+    {"id":"R-24","check":"Live tokens, logo, type and spacing","evidence":"palette source/built checks; source logo hash. Pixel comparison is KQ-03 and is not in this run"},
     {"id":"R-25","check":"Council data beside TruCycle data, labelled and never added","evidence":"S9/S16 browser and snapshot tests"},
     {"id":"R-26","check":"Council position only; code names and cohort thresholds","evidence":"S17 tests and browser"},
     {"id":"R-27","check":"Weekly, not live. Not for dispatch.","evidence":"S8 browser"},

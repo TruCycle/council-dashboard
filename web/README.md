@@ -115,7 +115,7 @@ Import from `src/parts/index.ts`.
 | `/bulky-waste-chain` | S16 Bulky waste chain | Built |
 | `/leaderboard` | S17 Leaderboard | Built (accounts board off behind `ACCOUNTS_BOARD = false`) |
 | `/states` | S18 States | Built |
-| `/data-issue`, `/privacy`, `/accessibility` | Support pages | Placeholder: "This screen is built by another silo" |
+| `/data-issue`, `/privacy`, `/accessibility` | Support pages | Built (static: no snapshot load, no form, no send) |
 
 ## Tests
 

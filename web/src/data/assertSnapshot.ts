@@ -160,10 +160,15 @@ function assertRankRows(where: string, rows: unknown, k: number): void {
     need(FILE_LB, isObject(rate) && hasKeys(rate, ['numerator', 'denominator', 'percent']), `${at} has a bad rate`)
     cells(FILE_LB, `${at}.handover_rate`, rate, ['numerator', 'denominator'], k)
     const { numerator, denominator, percent } = rate as { numerator: Json; denominator: Json; percent: unknown }
-    // A percent is published only when both parts are published values (the
-    // rule of the builder). Else a percent could give away a hidden part.
+    // The same rule as assertRate: a percent is published only from two
+    // published values, and it is the rounded share. A different whole number
+    // would still be a figure the parts do not support.
     const both = numerator.state === 'value' && denominator.state === 'value'
-    need(FILE_LB, percent === null || (both && isWhole(percent, 0)), `${at} has a percent that its parts do not allow`)
+    if (percent !== null) {
+      need(FILE_LB, both && isWhole(percent, 0), `${at} has a percent that its parts do not allow`)
+      const expected = Math.round((100 * (numerator.value as number)) / (denominator.value as number))
+      need(FILE_LB, percent === expected, `${at} has a percent that is not the rounded share of its parts`)
+    }
   })
 }
 
