@@ -87,7 +87,7 @@ export function ZoneMap({ boundary, wards, measureLabel, selected, onSelect, cla
   const shade = useMemo(() => shadeWards(wards.map((w) => w.cell)), [wards])
   const bounds = useMemo(() => geoJSON(boundary as never).getBounds(), [boundary])
   // Leaflet sets the class of a path once, so a new style is a new layer.
-  const key = `${measureLabel}|${selected ?? ''}|${wards.map((w) => describeCell(w.cell).visible).join('|')}`
+  const key = JSON.stringify([measureLabel, selected, wards.map((w) => [w.zone_code, w.name, describeCell(w.cell).visible])])
 
   const style = (feature?: { properties?: { zone_code?: string } }): PathOptions => {
     const ward = byCode.get(feature?.properties?.zone_code ?? '')
@@ -103,10 +103,16 @@ export function ZoneMap({ boundary, wards, measureLabel, selected, onSelect, cla
     const ward = byCode.get(feature.properties.zone_code)
     if (!ward) return
     const label = document.createElement('span')
-    label.className = WARD_LABEL
-    label.setAttribute('data-zone', ward.zone_code)
+    label.className = 'block text-center'
+    const name = document.createElement('span')
+    name.className = 'tc-ward-name block max-w-[72px] whitespace-normal break-words text-[10px] font-medium leading-3'
+    name.textContent = ward.name
+    const value = document.createElement('span')
+    value.className = `${WARD_LABEL} block`
+    value.setAttribute('data-zone', ward.zone_code)
     // The same wording as the table cell. "Suppressed" has no number.
-    label.textContent = describeCell(ward.cell).visible
+    value.textContent = describeCell(ward.cell).visible
+    label.append(name, value)
     layer.bindTooltip(label, { permanent: true, direction: 'center', className: 'tc-ward-tooltip', opacity: 1, interactive: false })
     layer.on('click', () => onSelect(ward.zone_code))
     layer.on('add', () => (layer as Layer & { getElement?: () => Element | undefined }).getElement?.()?.setAttribute('data-zone', ward.zone_code))
