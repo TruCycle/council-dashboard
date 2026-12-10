@@ -77,6 +77,7 @@ import {
   type Flows,
   type FlyTipping,
   type Line,
+  type LineRelation,
   type Funnel,
   type Leaderboard,
   type Manifest,
@@ -170,6 +171,8 @@ export interface BuildReport {
   forcedHidden: string[]
   eventsRead: number
   eventsRejected: number
+  /** The lines of the suppression plan of this week, with figure ids (for tests and checks). */
+  planLines: { name: string; parts: string[]; total: string; relation: LineRelation }[]
 }
 
 const FUNNEL_STAGES = ['C1', 'C2', 'C7', 'C3', 'C8'] as const
@@ -609,6 +612,7 @@ export function buildSnapshotWithReport(events: readonly unknown[], options: Bui
       forcedHidden: result.forcedHidden,
       eventsRead: own.length,
       eventsRejected: rejected.length,
+      planLines: plan.ownLines(),
     },
   }
 }
