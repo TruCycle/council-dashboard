@@ -180,3 +180,64 @@ describe('publishSnapshot: self-audit before any write (review 6 m-1)', () => {
   })
 })
 
+
+describe('publishSnapshot: a leak that only a category group line finds (review 7 m-3)', () => {
+  /**
+   * A small synthetic week of council-a, ward a-w01, found by a deterministic
+   * search. Each entry is (category, material, channel, items handed over).
+   * 5 more Furniture items are listed only. The builder hides the textiles
+   * total (9).
+   */
+  const SPEC: [string, ReportingEvent['material'], NonNullable<ReportingEvent['channel']>, number][] = [
+    ['Furniture', 'textiles', 'b2b', 2],
+    ['Furniture', 'textiles', 'p2p', 7],
+    ['Other bulky', 'electricals', 'b2c', 19],
+    ['Small electricals', 'furniture', 'p2p', 26],
+  ]
+  let serial = 0
+  const item = (category: string, material: ReportingEvent['material'], channel: ReportingEvent['channel'] | null): ReportingEvent[] => {
+    serial += 1
+    const it = { council_id: 'council-a', zone_code: 'a-w01', item_id: `m3-${serial}`, actor_class: 'resident' as const, material, category }
+    const listed: ReportingEvent = { ...it, event_id: `m3-${serial}-l`, type: 'item.listed', occurred_at: '2026-12-01T09:00:00Z' }
+    if (!channel) return [listed]
+    return [listed, { ...it, event_id: `m3-${serial}-h`, type: 'handover.recorded', occurred_at: '2026-12-01T12:00:00Z', channel, partner_route: channel !== 'p2p' }]
+  }
+  const events = [
+    ...SPEC.flatMap(([category, material, channel, n]) => Array.from({ length: n }, () => item(category, material, channel)).flat()),
+    ...Array.from({ length: 5 }, () => item('Furniture', 'wood', null)).flat(),
+  ]
+  const k = 5
+
+  /** The built output with the hidden textiles total shown as its true value, 9 (k or more). */
+  function revealed(): SnapshotFiles {
+    const files = structuredClone(buildSnapshot(events, base))
+    const textiles = files['flows.json'].by_material.find((m) => m.material === 'textiles')!
+    expect(textiles.total.state).toBe('suppressed')
+    textiles.total = cell.value(9)
+    return files
+  }
+
+  it('the built output passes the self-audit and is written', () => {
+    const files = buildSnapshot(events, base)
+    expect(files['manifest.json'].suppression_k).toBe(k)
+    expect(auditLines(publishedLines(files), k)).toEqual([])
+    expect(publishSnapshot(tempDir(), 'council-a', files).status).toBe('written')
+  })
+
+  it('the shown value is k or more, and only a group line pins a hidden figure (Furniture listed = 14)', () => {
+    const lines = publishedLines(revealed())
+    // Without the category group lines, a reader finds nothing.
+    expect(auditLines(lines.filter((l) => !l.name.startsWith('group ')), k)).toEqual([])
+    const findings = auditLines(lines, k)
+    const pinned = findings.find((f) => f.id === 'outcomes:Furniture:listed')
+    expect(pinned).toMatchObject({ reason: 'pinned', lower: 14, upper: 14 })
+    expect(pinned!.lower).toBeGreaterThanOrEqual(k)
+    expect(findings).toHaveLength(1)
+  })
+
+  it('refuses that output and writes nothing (kills mutant M2: a self-audit without the group lines)', () => {
+    const out = tempDir()
+    expect(() => publishSnapshot(out, 'council-a', revealed())).toThrow(/Self-audit: .*nothing is written/)
+    expect(existsSync(join(out, 'snapshots'))).toBe(false)
+  })
+})
