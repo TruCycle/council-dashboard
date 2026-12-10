@@ -101,5 +101,6 @@ describe('buildAll', () => {
     }
     // Same events, same rate, same position.
     expect(positions[0]).toEqual(positions[2])
-  })
+    // Twelve builds (two passes); the category group lines (contract 1.4) make each build slower.
+  }, 60_000)
 })
