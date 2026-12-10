@@ -116,6 +116,34 @@ function cells(file: string, where: string, record: unknown, keys: readonly stri
 }
 
 /**
+ * Checks one rate (review round 3, SF-2). A percent is published only when
+ * both parts are published exactly:
+ * - numerator and denominator are "value" cells: the percent is null or the
+ *   number Math.round(100 * n / d);
+ * - the numerator is "zero" and the denominator a "value": null or 0 (the
+ *   builder gives null, the fixtures give 0; neither tells anything new);
+ * - any other pair: the percent is null. So a percent never travels with a
+ *   hidden part.
+ */
+function assertRate(file: string, where: string, value: unknown, k: number): void {
+  need(file, isObject(value), `${where} is missing`)
+  const rate = value as Json
+  assertCell(file, `${where}.numerator`, rate.numerator, k)
+  assertCell(file, `${where}.denominator`, rate.denominator, k)
+  need(file, 'percent' in rate, `${where}.percent is missing`)
+  const { percent } = rate
+  if (percent === null) return
+  const n = rate.numerator as Json
+  const d = rate.denominator as Json
+  need(file, typeof percent === 'number' && Number.isFinite(percent), `${where}.percent is not a number or null`)
+  need(file, d.state === 'value', `${where}.percent must be null: the denominator is not a published value`)
+  const expected =
+    n.state === 'value' ? Math.round((100 * (n.value as number)) / (d.value as number)) : n.state === 'zero' ? 0 : null
+  need(file, expected !== null, `${where}.percent must be null: the numerator is not a published value`)
+  need(file, percent === expected, `${where}.percent is not the rounded share of its parts`)
+}
+
+/**
  * Checks the files of one snapshot and returns them as a showcase.
  * - Each file is an object.
  * - The manifest is of the snapshot that the index names, of the same major
@@ -155,7 +183,10 @@ export function assertSnapshot(snapshotId: string, files: Record<CouncilFile, un
   const overview = files['overview.json'] as Json
   cells('overview.json', 'counts', overview.counts, COUNT_IDS, k)
   if (overview.previous_week !== null) cells('overview.json', 'previous_week', overview.previous_week, COUNT_IDS, k)
-  need('overview.json', isObject(overview.rates) && isObject(overview.rates.peer_handover), 'rates are missing')
+  need('overview.json', isObject(overview.rates), 'rates are missing')
+  for (const name of ['pass', 'peer_handover', 'overall_handover']) {
+    assertRate('overview.json', `rates.${name}`, (overview.rates as Json)[name], k)
+  }
 
   const outcomes = files['outcomes.json'] as Json
   need('outcomes.json', Array.isArray(outcomes.rows) && isObject(outcomes.total), 'rows or total are missing')
