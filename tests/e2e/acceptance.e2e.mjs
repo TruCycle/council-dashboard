@@ -185,11 +185,21 @@ test('S2 keyboard: definition link opens and focuses the named entry', async () 
   } catch (error) { await saveFailure(page, error); throw error } finally { await page.close() }
 })
 
-test('S11 mobile: the metric index jumps to the chosen definition', async () => {
+test('S11 mobile: metric search filters locally and jumps to the chosen definition', async () => {
   const { page, requests, errors } = await open('/definitions', cases.viewports[1])
   try {
     const index = page.getByRole('navigation', { name: 'Metric index' })
-    const link = index.getByRole('link').last()
+    const search = page.getByRole('searchbox', { name: 'Search metrics' })
+    const initialRequests = requests.length
+    await search.fill('zz-no-metric')
+    await page.getByText('No matching metrics.', { exact: true }).waitFor()
+    assert.equal(await index.getByRole('link').count(), 0)
+    await search.fill('c3')
+    const link = index.getByRole('link')
+    assert.equal(await link.count(), 1)
+    assert.equal(requests.length, initialRequests, 'Filtering the bundled index makes no network request')
+    await search.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: join(artifacts, 'S11-search-390.png') })
     const href = await link.getAttribute('href')
     assert.ok(href?.startsWith('/definitions#'))
     await link.focus()

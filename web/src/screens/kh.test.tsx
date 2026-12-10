@@ -49,6 +49,20 @@ function noControls() {
 }
 
 describe('S11 Definitions', () => {
+  it('filters the index by metric ID and keeps definition anchors available', () => {
+    show('/definitions')
+    const search = screen.getByRole('searchbox', { name: 'Search metrics' })
+    const index = within(screen.getByRole('navigation', { name: 'Metric index' }))
+    fireEvent.change(search, { target: { value: ' c3 ' } })
+    expect(index.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([`/definitions#${definitionAnchor('C3')}`])
+    expect(document.getElementById(definitionAnchor('C1'))).not.toBeNull()
+    fireEvent.change(search, { target: { value: 'zz-no-metric' } })
+    expect(index.queryAllByRole('link')).toEqual([])
+    expect(screen.getByText('No matching metrics.', { selector: '[role="status"]' })).toBeTruthy()
+    fireEvent.change(search, { target: { value: '' } })
+    expect(index.getAllByRole('link')).toHaveLength(METRIC_DICTIONARY.entries.length)
+  })
+
   it('links every metric in the index and focuses the selected definition', async () => {
     show('/definitions')
     const links = within(screen.getByRole('navigation', { name: 'Metric index' })).getAllByRole('link')
@@ -75,7 +89,12 @@ describe('S11 Definitions', () => {
     for (const group of new Set(METRIC_DICTIONARY.entries.map((e) => e.group))) {
       expect(screen.getByRole('heading', { level: 2, name: group })).toBeTruthy()
     }
-    noControls()
+    const main = screen.getByRole('main')
+    expect([...main.querySelectorAll('input, textarea, select, form, [contenteditable]')]).toEqual([
+      screen.getByRole('searchbox', { name: 'Search metrics' }),
+    ])
+    expect(within(main).queryAllByRole('button')).toEqual([])
+    expect(main.textContent).not.toMatch(ITEM_ACTION)
   })
 
   it('reads no data file: the dictionary is in the bundle', async () => {

@@ -31,7 +31,7 @@ npm run test:e2e
 
 - All 16 screen routes at 1440×1100 and 390×900: identity, one h1, meaningful content, no framework overlay, page overflow, same-origin GET requests, HTTP/console/page errors, forbidden item-action controls, screenshots and axe scans with WCAG A/AA tags through 2.2.
 - Keyboard definition navigation on S2; all four S7 measures, map/table parity, ward selection, table alternative, zero map tab stops, no tiles/markers/popups and bounded zoom; S9 header-only template downloads and upload-off UI.
-- On S11 mobile, the metric index link moves keyboard focus to the selected definition.
+- On S11 mobile, metric search filters the index locally and the result link moves keyboard focus to the selected definition.
 - S7 tooltip intersection checks at both widths, initially and after each measure change. Full safe wording remains in the labels.
 - S10 CSV contents retain published suppression/provenance and download without a network request.
 - S17 accounts board stays off; the baseline position/quartile renders, and a simulated null-position response hides the council position.

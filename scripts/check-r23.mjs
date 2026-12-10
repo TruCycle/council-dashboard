@@ -22,6 +22,7 @@
 //   UPLOAD_GUARD_LINE. No other method, path, header or request.
 // - `web/src/parts/UploadForm.tsx` may hold `<input type="file" ... />` on one
 //   line, with no other input type and no spread. No other form control.
+// S11 also has one exact search input to filter its bundled metric index.
 import { fileURLToPath } from 'node:url'
 import { listWebSources, readLines } from './lib.mjs'
 
@@ -117,6 +118,9 @@ const UPLOAD_GUARD_LINE = /^\s*if \(!isUploadDataset\(dataset\)\) throw new Rang
 /** The one file that may hold a form control: a file input, on one line. */
 export const UPLOAD_FORM = 'web/src/parts/UploadForm.tsx'
 const FILE_INPUT_LINE = /^\s*<input type="file"(?:\s+[a-zA-Z][\w-]*=(?:"[^"]*"|\{[^{}]*\}))*\s*\/>\s*$/
+// S11 filters its bundled metric index in component state. Match only this input.
+const DEFINITIONS_SCREEN = 'web/src/screens/S11Definitions.tsx'
+const DEFINITION_SEARCH_INPUT = '<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} className={searchClass} />'
 
 function isFile(file, path) {
   const f = file.replaceAll('\\', '/')
@@ -281,7 +285,8 @@ export function findR23Problems(file, line) {
   if (ELEMENT_REQUEST.some((pattern) => pattern.test(body))) problems.push('request by an element')
   const made = createElementProblems(body)
   if (made.includes('request by an element') && !problems.includes('request by an element')) problems.push('request by an element')
-  const formControl = (FORM_CONTROL.test(body) && !isAllowedFileInput(file, body)) || made.includes('form control') || SUBMIT.test(body)
+  const definitionSearch = isFile(file, DEFINITIONS_SCREEN) && body.trim() === DEFINITION_SEARCH_INPUT
+  const formControl = (FORM_CONTROL.test(body) && !isAllowedFileInput(file, body) && !definitionSearch) || made.includes('form control') || SUBMIT.test(body)
   if (formControl) problems.push('form control')
   if (OUTSIDE.test(text)) problems.push('outside address')
   if (RESIDENT_API.test(text)) problems.push('resident API or site address')

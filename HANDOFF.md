@@ -24,6 +24,16 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 — Codex — KH metric search with K0 checker review
+
+**Linear:** DEP-338 (KH), DEP-339 (browser acceptance).
+**Baseline:** `9cdc4a6` on `codex/silo-k0-assessment`.
+**Ownership:** Codex owns `web/src/screens/S11Definitions.tsx` and `web/src/screens/kh.test.tsx` for KH. K0 owns `scripts/check-r23.mjs`, `scripts/checks.test.mjs` and this handoff. KQ browser coverage lives in `tests/e2e/acceptance.e2e.mjs` and its README.
+**Done:** Filter the index by metric ID, label or group. Keep all definition anchors mounted so links from other screens still work. Announce the result count and the empty state. R-23 accepts the exact local search input on S11 and still rejects a form or the same input elsewhere.
+**State:** Verified locally. `npm run check` passed 1,109 unit tests and 44 checker tests. Built palette and bundle checks passed. All 44 browser checks passed. At 390 px, the search showed the empty state, found C3 without making a network request, and moved keyboard focus to the definition. Evidence is in `../kq-evidence/run-s11-search/` beside the checkout.
+**Open items:** The section-21 compact table and method selector remain in the visual ledger. The current dictionary supplies method v1.
+
+
 
 ## 2026-12-10 — Codex continuation — KG, KQ, KA, KH with K0 coordination (VERIFIED LOCALLY)
 

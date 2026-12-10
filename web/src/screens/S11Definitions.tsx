@@ -1,5 +1,5 @@
 import { definitionAnchor, METRIC_DICTIONARY, type MetricEntry } from '@council/contracts'
-import { useEffect, useId } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Badge, Card, CouncilShell, SourceBadge, TEXT_LINK } from '../parts'
 
@@ -13,6 +13,7 @@ function groups(entries: readonly MetricEntry[]): [string, MetricEntry[]][] {
 const dictionaryGroups = groups(METRIC_DICTIONARY.entries)
 
 const TERM = 'text-xs font-semibold uppercase tracking-[0.04em] text-tc-brand-muted'
+const searchClass = 'mt-1 block min-h-11 w-full max-w-md rounded-tc-sm border border-tc-brand-control bg-tc-brand-surface px-3 text-tc-brand-ink'
 
 function Entry({ entry }: { entry: MetricEntry }) {
   const headingId = useId()
@@ -64,6 +65,12 @@ function Entry({ entry }: { entry: MetricEntry }) {
  */
 export function S11Definitions() {
   const { hash, key } = useLocation()
+  const [query, setQuery] = useState('')
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const matchingEntries = METRIC_DICTIONARY.entries.filter((entry) => {
+    const keywords = `${entry.id} ${entry.label} ${entry.group}`.toLowerCase()
+    return terms.every((term) => keywords.includes(term))
+  })
 
   // After the shell has put the focus on the h1, move it to the entry of the
   // address, so that a keyboard or screen-reader user starts there.
@@ -85,8 +92,15 @@ export function S11Definitions() {
       council=""
     >
       <Card title="Find a definition">
+        <label className="mt-3 block font-medium text-tc-brand-ink">
+          Search metrics
+          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} className={searchClass} />
+        </label>
+        <p role="status" className="mt-2 text-sm text-tc-brand-body">
+          {terms.length > 0 && (matchingEntries.length === 0 ? 'No matching metrics.' : `${matchingEntries.length} ${matchingEntries.length === 1 ? 'metric' : 'metrics'} found.`)}
+        </p>
         <nav aria-label="Metric index" className="mt-3 grid gap-4 sm:grid-cols-2">
-          {dictionaryGroups.map(([group, entries]) => (
+          {groups(matchingEntries).map(([group, entries]) => (
             <div key={group}>
               <p className={TERM}>{group}</p>
               <ul className="mt-1">

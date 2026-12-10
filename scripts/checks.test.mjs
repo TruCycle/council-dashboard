@@ -9,6 +9,15 @@ import { readLines } from './lib.mjs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
+test('R-23 permits only the local metric search input on Definitions', () => {
+  const path = 'web/src/screens/S11Definitions.tsx'
+  const input = '<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} className={searchClass} />'
+  assert.deepEqual(findR23Problems(path, `    ${input}`), [])
+  assert.ok(findR23Problems('web/src/screens/S08FlyTipping.tsx', input).includes('form control'))
+  assert.ok(findR23Problems(path, input.replace('className={searchClass}', 'name="metric"')).includes('form control'))
+  assert.ok(findR23Problems(path, `<form>${input}</form>`).includes('form control'))
+})
+
 test('source reader: CRLF comments have the same R-23 result as LF comments', () => {
   const dir = mkdtempSync(join(tmpdir(), 'r23-crlf-'))
   const path = join(dir, 'upload.ts')
