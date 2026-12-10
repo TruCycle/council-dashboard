@@ -4,6 +4,7 @@
 > Covers aggregated statistical reporting and optional council CSV uploads between TruCycle (`Platform Operator`) and each participating pilot council (`Receiving Council`), prepared for `DEP-343` (Council Later L4).
 
 - **Agreement Type:** Data Sharing Schedule (TruCycle -> Council aggregated statistics) + Optional Data Processing Clause (Council -> TruCycle quarantined CSV uploads under `D-38`).
+- **Technical baseline:** `main` at `8c66573` (CD#3 merged; same tree as integration `aaa7e53`), contract `1.4.0`. Category-group metadata is still an open privacy question. This draft is not a legal sign-off.
 - **Pilot Scope:** Synthetic showcase until Gate B; real aggregated pilot metrics thereafter for `<COUNCIL_ID>` (`<BOUNDARY_VERSION>`).
 
 ---
@@ -11,7 +12,7 @@
 ## 1. Parties & Roles
 
 1. **Aggregated Dashboard Statistics (`TruCycle -> Receiving Council`):**
-   - TruCycle shares aggregated weekly snapshot artifacts (`snapshots/<council_id>/index.json` plus per-snapshot `snapshots/<council_id>/<snapshot_id>/*.json` and `boundary.geojson`) containing only statistical counts suppressed at threshold `k = 5` (Contract `1.3.0`).
+   - TruCycle shares aggregated weekly snapshot artifacts (`snapshots/<council_id>/index.json` plus per-snapshot `snapshots/<council_id>/<snapshot_id>/*.json` and `boundary.geojson`) containing statistical counts subject to threshold `k = 5` (contract `1.4.0`), ward boundaries, and reporting metadata. The metadata includes weekly category and material group labels and relationship flags. It carries no additional group count field.
    - Zero resident names, emails, phone numbers, street addresses, full postcodes, item photos, item titles, or user identifiers are made available to the Receiving Council.
 2. **Optional Council CSV Uploads (`Receiving Council -> TruCycle`, gated by `D-38`):**
    - When enabled by the owner (`UPLOADS_ENABLED = "true"`), accredited council users (`officer` or `staff`) may upload aggregated returns for three fixed templates:
@@ -27,7 +28,7 @@
 The Receiving Council agrees that:
 1. **No re-identification:** It will not attempt to combine TruCycle snapshots with other datasets to infer individual households, donors, collectors, or residents represented in suppressed (`1..4`) or `"Area not known"` cells.
 2. **Accredited access only:** Access to `council.trucycle.co.uk` is restricted strictly to named council officers enrolled in MFA via Cloudflare Access and listed in the Owner Accreditation Register (`DEP-342`). Credentials and tokens must not be shared across organisations or non-accredited staff.
-3. **Fail-closed suppression:** Where TruCycle cannot guarantee `k = 5` disclosure safety across equality and inequality checks (Contract `1.3.0`, decision `D-40`), TruCycle will withhold affected cells or weekly snapshots without penalty.
+3. **Fail-closed suppression:** Where TruCycle cannot guarantee `k = 5` disclosure safety across equality, inequality and category-to-material checks (contract `1.4.0`, decision `D-40`), TruCycle will withhold affected cells or weekly snapshots without penalty.
 
 ---
 
