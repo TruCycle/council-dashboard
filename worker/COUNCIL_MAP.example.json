@@ -1,0 +1,10 @@
+[
+  { "email": "officer.one@example.com", "council": "council-a", "role": "officer" },
+  { "email": "staff.one@example.org", "council": "council-a", "role": "staff" },
+  { "email": "officer.two@example.com", "council": "council-b", "role": "officer" },
+  { "email": "staff.two@example.org", "council": "council-b", "role": "staff" },
+  { "email": "officer.three@example.com", "council": "council-c", "role": "officer" },
+  { "email": "staff.three@example.org", "council": "council-c", "role": "staff" },
+  { "service_token": "example-a0000000000000000000000000000000.access", "council": "council-a", "role": "officer" },
+  { "service_token": "example-b0000000000000000000000000000000.access", "council": "council-b", "role": "officer" }
+]

@@ -1,13 +1,22 @@
-// The council and role of a request come from the verified token only.
+// The council and role of a request come from the verified token only, by
+// ONE source that the configuration names (CLAIM_SOURCE). There is no
+// fallback from one source to the other.
 //
-// OPEN ITEM for package L3: this reads the claims at the top level of the
-// Access token payload (`council_id`, `council_role` from the contract). Where
-// Cloudflare Access puts a custom claim of the identity provider in a real
-// token (top level, or under a nested object such as `custom`) must be
-// confirmed with the Cloudflare docs and a real token. Change this one
-// function only; every other part of the Worker uses its result.
+// - "email_map" (the staging mode). Cloudflare Access with one-time PIN
+//   (email) login gives a token with the identity only (`email`), no council
+//   claim; attributes of an identity provider, when present, are nested (for
+//   example under `custom`). So the Worker reads the council and role from the
+//   COUNCIL_MAP secret, by the verified `email`, or by `common_name` for an
+//   Access service token. Every council or role claim in the token is
+//   ignored. See council-map.ts.
+// - "token_claims". The `council_id` and `council_role` claims at the top
+//   level of the payload (contract names). It stays for a future identity
+//   provider. OPEN ITEM (package L3): before it is used, confirm where that
+//   provider puts the claims (top level or nested, such as `custom`) with a
+//   real token, and change councilFromClaims only.
 import { COUNCIL_CLAIM, ROLE_CLAIM, ROLES, type Role } from '@council/contracts'
-import { isSafeId } from './config'
+import { isSafeId, type Config } from './config'
+import { tenantFromCouncilMap } from './council-map'
 import type { JwtPayload } from './jwt'
 
 export interface Tenant {
@@ -27,4 +36,19 @@ export function councilFromClaims(payload: JwtPayload, allowed: ReadonlySet<stri
   if (rawRole === undefined) return { council, role: 'officer' }
   if (typeof rawRole !== 'string' || !(ROLES as readonly string[]).includes(rawRole)) return null
   return { council, role: rawRole as Role }
+}
+
+/**
+ * The tenant of a verified token, from the one claim source of the
+ * configuration (CLAIM_SOURCE), or null (403). No fallback between sources.
+ */
+export function tenantFromPayload(payload: JwtPayload, config: Pick<Config, 'claims' | 'allowedCouncils'>): Tenant | null {
+  switch (config.claims.source) {
+    case 'token_claims':
+      return councilFromClaims(payload, config.allowedCouncils)
+    case 'email_map':
+      return tenantFromCouncilMap(payload, config.claims.map)
+    default:
+      return null
+  }
 }

@@ -1,12 +1,24 @@
 // Reads and checks the Worker configuration. Any missing or bad value gives
 // null, and the router answers 500 with no detail: it never allows.
 import { snapshotIndexPath } from '@council/contracts'
+import { parseCouncilMap, type CouncilMap } from './council-map'
 import type { AssetsFetcher, Env, SnapshotStore, UploadStore } from './types'
+
+/**
+ * Where the council and role come from. Exactly one source; never a fallback
+ * from one to the other.
+ * - token_claims: the `council_id` and `council_role` claims of the token.
+ * - email_map: COUNCIL_MAP, by the verified email or service token name.
+ */
+export type ClaimSource = 'token_claims' | 'email_map'
+
+export type ClaimMode = { source: 'token_claims' } | { source: 'email_map'; map: CouncilMap }
 
 export interface Config {
   teamDomain: string
   audience: string
   allowedCouncils: ReadonlySet<string>
+  claims: ClaimMode
   /** Server upload flag (owner decision D-38). Off unless UPLOADS_ENABLED is exactly "true". */
   uploadsEnabled: boolean
   snapshots: SnapshotStore
@@ -42,6 +54,19 @@ export function readConfig(env: Env): Config | null {
     .map((c) => c.trim())
     .filter((c) => c !== '')
   if (councils.length === 0 || !councils.every(isSafeId)) return null
+  const allowedCouncils = new Set(councils)
+  // CLAIM_SOURCE must be one of the two exact words. In email_map mode the
+  // whole COUNCIL_MAP must be good. COUNCIL_MAP is not read in token_claims mode.
+  let claims: ClaimMode
+  if (env.CLAIM_SOURCE === 'token_claims') {
+    claims = { source: 'token_claims' }
+  } else if (env.CLAIM_SOURCE === 'email_map') {
+    const map = parseCouncilMap(env.COUNCIL_MAP, allowedCouncils)
+    if (!map) return null
+    claims = { source: 'email_map', map }
+  } else {
+    return null
+  }
   if (!hasMethod(env.SNAPSHOTS, 'get') || !hasMethod(env.UPLOADS, 'put') || !hasMethod(env.ASSETS, 'fetch')) return null
   // Any value other than the exact string "true" keeps uploads off.
   const uploadsEnabled = env.UPLOADS_ENABLED === 'true'
@@ -49,7 +74,8 @@ export function readConfig(env: Env): Config | null {
   return {
     teamDomain: domain,
     audience: aud,
-    allowedCouncils: new Set(councils),
+    allowedCouncils,
+    claims,
     uploadsEnabled,
     snapshots: env.SNAPSHOTS as SnapshotStore,
     uploads: env.UPLOADS as UploadStore,
