@@ -1,15 +1,19 @@
 // TEST HELPER. Only tests import this file. It serves a snapshot as the JSON
 // files of `/data/`, in place of the network.
-import { SNAPSHOT_FILES, type SnapshotFile, type SnapshotIndex } from '@council/contracts'
+import type { SnapshotFile, SnapshotIndex } from '@council/contracts'
 import { vi, type MockInstance } from 'vitest'
-import { SNAPSHOT_KEYS } from '../data/source'
+import { COUNCIL_FILES, SNAPSHOT_KEYS } from '../data/source'
 import type { Showcase } from '../data/showcase'
-import { standin } from './standin'
+import { standin, standinOperations } from './standin'
 
 type Reply = { status?: number; body?: unknown; text?: string }
 export type Overrides = Record<string, Reply | undefined>
 
-/** The files of `/data/` for one snapshot: path to JSON value. */
+/**
+ * The files of `/data/` for one snapshot: path to JSON value. operations.json
+ * is not here: by default it is a 404, as the Worker answers an officer. Use
+ * `staffOverrides` to serve it, as the Worker answers role staff.
+ */
 export function snapshotFiles(data: Showcase): Record<string, unknown> {
   const { manifest } = data
   const index: SnapshotIndex = {
@@ -24,7 +28,7 @@ export function snapshotFiles(data: Showcase): Record<string, unknown> {
     ],
   }
   const files: Record<string, unknown> = { '/data/index.json': index }
-  for (const file of SNAPSHOT_FILES) files[`/data/${manifest.snapshot_id}/${file}`] = data[SNAPSHOT_KEYS[file]]
+  for (const file of COUNCIL_FILES) files[`/data/${manifest.snapshot_id}/${file}`] = data[SNAPSHOT_KEYS[file]]
   return files
 }
 
@@ -50,4 +54,9 @@ export function serveSnapshot(data: Showcase = standin, overrides: Overrides = {
 
 export function filePath(data: Showcase, file: SnapshotFile): string {
   return `/data/${data.manifest.snapshot_id}/${file}`
+}
+
+/** The reply of the Worker to role staff: operations.json is served. */
+export function staffOverrides(data: Showcase = standin, operations: unknown = standinOperations): Overrides {
+  return { [filePath(data, 'operations.json')]: { body: operations } }
 }

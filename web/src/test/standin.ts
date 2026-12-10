@@ -11,7 +11,7 @@
 // follows the same suppression rule as the builder. The test
 // data/guards.test.ts proves that no line gives away a suppressed figure.
 import { cell, CONTRACT_VERSION, protectList, protectTable, SNAPSHOT_FILES, SUPPRESSION_K } from '@council/contracts'
-import type { Cell, CountId, OutcomeRow, ZoneRow } from '@council/contracts'
+import type { Cell, CountId, Operations, OutcomeRow, ZoneRow } from '@council/contracts'
 import type { Showcase } from '../data/showcase'
 
 const NC = cell.notCaptured()
@@ -164,14 +164,20 @@ export const standin: Showcase = {
   },
   councilData: { uploads: [], comparisons: [] },
   exports: { history: [] },
-  operations: {
-    builder_run: {
-      started_at: '2026-12-07T05:56:00Z',
-      finished_at: '2026-12-07T06:00:00Z',
-      events_read: 9412,
-      events_rejected: 0,
-      sum_rule_passed: true,
-    },
-    isolation_tests: [],
+}
+
+/**
+ * operations.json of the stand-in. Only role staff may read it, so it is not
+ * part of the showcase. `serveSnapshot` answers 404 for it (the officer case)
+ * unless a test serves it.
+ */
+export const standinOperations: Operations = {
+  builder_run: {
+    started_at: '2026-12-07T05:56:00Z',
+    finished_at: '2026-12-07T06:00:00Z',
+    events_read: 9412,
+    events_rejected: 3,
+    sum_rule_passed: true,
   },
+  isolation_tests: ['ISO-01', 'ISO-02', 'ISO-03', 'ISO-04', 'ISO-05', 'ISO-06'].map((id) => ({ id, passed: id !== 'ISO-04' })),
 }

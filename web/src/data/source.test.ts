@@ -16,20 +16,22 @@ function changed(change: (data: Showcase) => void): Showcase {
 }
 
 describe('loadShowcase', () => {
-  it('reads the index, then the 12 files of the newest snapshot, and returns them by key', async () => {
+  it('reads the index, then the 11 council files of the newest snapshot (not operations.json), and returns them by key', async () => {
     const spy = serveSnapshot()
     const data = await loadShowcase()
     expect(data).toEqual(standin)
     const urls = spy.mock.calls.map(([input]) => String(input))
     expect(urls[0]).toBe('/data/index.json')
-    expect(urls.slice(1).sort()).toEqual(SNAPSHOT_FILES.map((f) => `/data/2026-11-30-r1/${f}`).sort())
-    expect(urls.length).toBe(13)
+    const council = SNAPSHOT_FILES.filter((f) => f !== 'operations.json')
+    expect(urls.slice(1).sort()).toEqual(council.map((f) => `/data/2026-11-30-r1/${f}`).sort())
+    expect(urls.length).toBe(12)
   })
 
-  it('maps every file name to one key of the showcase', () => {
-    expect(Object.keys(SNAPSHOT_KEYS).sort()).toEqual([...SNAPSHOT_FILES].sort())
+  it('maps every council file name to one key of the showcase', () => {
+    const council = SNAPSHOT_FILES.filter((f) => f !== 'operations.json')
+    expect(Object.keys(SNAPSHOT_KEYS).sort()).toEqual([...council].sort())
     expect(SNAPSHOT_KEYS['council-data.json']).toBe('councilData')
-    expect(new Set(Object.values(SNAPSHOT_KEYS)).size).toBe(SNAPSHOT_FILES.length)
+    expect(new Set(Object.values(SNAPSHOT_KEYS)).size).toBe(council.length)
     expect(Object.values(SNAPSHOT_KEYS).sort()).toEqual(Object.keys(standin).sort())
   })
 

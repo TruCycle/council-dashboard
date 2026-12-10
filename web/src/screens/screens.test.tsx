@@ -88,8 +88,8 @@ describe.each(SCREENS)('%s', (_id, element, title, cardTitle) => {
   it('only reads same-origin files under /data/: GET, no body', async () => {
     show(element)
     await screen.findByRole('heading', { level: 2, name: cardTitle })
-    // S1 is a static page: it reads nothing. Each other screen reads the index and the 12 files.
-    expect(fetchSpy.mock.calls.length).toBe(_id === 'S1' ? 0 : 13)
+    // S1 is a static page: it reads nothing. Each other screen reads the index and the 11 council files.
+    expect(fetchSpy.mock.calls.filter(([i]) => !String(i).endsWith('/operations.json') && String(i) !== '/data/index.json').length).toBe(_id === 'S1' ? 0 : 11)
     for (const [input, init] of fetchSpy.mock.calls) {
       expect(String(input)).toMatch(/^\/data\//)
       expect(init?.method ?? 'GET').toBe('GET')

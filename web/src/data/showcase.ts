@@ -7,13 +7,16 @@ import type {
   Funnel,
   Leaderboard,
   Manifest,
-  Operations,
   Outcomes,
   Overview,
   Zones,
 } from '@council/contracts'
 
-/** One snapshot of one council: every file of contract v1, already parsed. */
+/**
+ * One snapshot of one council: every council file of contract v1, already
+ * parsed. operations.json is not here: only role staff may read it (see
+ * `loadOperations`).
+ */
 export interface Showcase {
   manifest: Manifest
   overview: Overview
@@ -26,5 +29,4 @@ export interface Showcase {
   leaderboard: Leaderboard
   councilData: CouncilData
   exports: Exports
-  operations: Operations
 }
