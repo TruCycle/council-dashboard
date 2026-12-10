@@ -15,7 +15,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -104,8 +104,12 @@ before(async () => {
     }
     return
   }
-  const webRequire = createRequire(join(web, 'package.json'))
-  const viteBin = webRequire.resolve('vite/bin/vite.js')
+  const viteCandidates = [
+    join(root, 'node_modules', 'vite', 'bin', 'vite.js'),
+    join(web, 'node_modules', 'vite', 'bin', 'vite.js'),
+  ]
+  const viteBin = viteCandidates.find((p) => existsSync(p))
+  if (!viteBin) throw new Error('vite binary not found in node_modules')
   server = spawn(process.execPath, [viteBin, 'preview', '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'], {
     cwd: web,
     stdio: 'ignore',
