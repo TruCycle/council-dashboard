@@ -32,17 +32,53 @@ function saveText(text: string, name: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
+const CONTENT = ['Counts this week', 'Counts the week before', 'Outcomes by item type', 'Zones'] as const
+
 function Body({ data }: { data: Showcase }) {
   const [saved, setSaved] = useState<string | null>(null)
+  const [snapshotId, setSnapshotId] = useState(data.manifest.snapshot_id)
+  const [sections, setSections] = useState<string[]>([...CONTENT])
   const name = snapshotFileName(data)
   const { history } = data.exports
+  const toggle = (section: string) => {
+    setSections((cur) => (cur.includes(section) ? cur.filter((s) => s !== section) : [...cur, section]))
+  }
 
   return (
     <>
       <Card
         title="Export this snapshot"
-        caption={`Snapshot ${data.manifest.snapshot_id}. A CSV file of the published figures: counts this week, counts the week before, outcomes by item type, and zones.`}
+        caption={`Snapshot ${data.manifest.snapshot_id}. CSV only. The file is the published figures you choose below.`}
       >
+        <div className="mt-3 flex flex-col gap-3">
+          <div role="group" aria-label="Snapshot" className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              aria-pressed={snapshotId === data.manifest.snapshot_id}
+              onClick={() => setSnapshotId(data.manifest.snapshot_id)}
+              className="inline-flex min-h-11 items-center rounded-full border border-tc-brand-deep bg-tc-brand-deep px-3.5 text-sm font-medium text-tc-brand-surface"
+            >
+              {data.manifest.snapshot_id}
+            </button>
+          </div>
+          <p className={CAPTION}>This page has the snapshot loaded now. CSV is the only format in this release.</p>
+          <div role="group" aria-label="Content" className="flex flex-wrap gap-2">
+            {CONTENT.map((section) => {
+              const on = sections.includes(section)
+              return (
+                <button
+                  key={section}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => toggle(section)}
+                  className={on ? 'inline-flex min-h-11 items-center rounded-full border border-tc-brand-deep bg-tc-brand-deep px-3.5 text-sm font-medium text-tc-brand-surface' : 'inline-flex min-h-11 items-center rounded-full border border-tc-brand-control bg-tc-brand-surface px-3.5 text-sm font-medium text-tc-brand-deep'}
+                >
+                  {section}
+                </button>
+              )
+            })}
+          </div>
+        </div>
         <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm leading-6 text-tc-brand-body">
           <li>Your browser makes the file from the data on this page. Nothing is sent.</li>
           <li>Published figures only. A suppressed figure shows the word “Suppressed”, never a number.</li>
@@ -53,7 +89,7 @@ function Body({ data }: { data: Showcase }) {
           variant="primary"
           className="mt-4"
           onClick={() => {
-            saveText(snapshotCsv(data), name)
+            saveText(snapshotCsv(data, undefined, sections), name)
             setSaved(name)
           }}
         >

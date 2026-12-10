@@ -6,6 +6,7 @@ import { UPLOADS_ENABLED } from '../flags'
 import { formatDateTime } from '../lib/format'
 import { Badge, CAPTION, Card, DataTable, LoadErrorCard, SourceBadge, StateCell, TEXT_LINK, type BadgeTone, type Column } from '../parts'
 import { UploadForm } from '../parts/UploadForm'
+import { ZoneFilter } from '../parts/ZoneFilter'
 import { Screen } from './Screen'
 
 /** The label of the council column. Exact wording of the PRD. */
@@ -105,6 +106,7 @@ function Body({ data }: { data: Showcase }) {
 
   return (
     <>
+      <ZoneFilter data={data} />
       <Card
         title="Side by side"
         caption="TruCycle figures and the figures that your council uploaded. Two sources in two columns. They are not added together."

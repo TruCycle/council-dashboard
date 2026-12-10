@@ -1,7 +1,8 @@
 import { definitionAnchor, METRIC_DICTIONARY, type MetricEntry } from '@council/contracts'
-import { useEffect, useId } from 'react'
-import { useLocation } from 'react-router-dom'
-import { Badge, Card, CouncilShell, SourceBadge } from '../parts'
+import { useEffect, useId, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { Badge, Card, CouncilShell, DataTable, SourceBadge, type Column } from '../parts'
+import { definitionPath } from '../parts/DefinitionLink'
 
 /** The groups of the dictionary, in the order of the file. */
 function groups(entries: readonly MetricEntry[]): [string, MetricEntry[]][] {
@@ -60,8 +61,26 @@ function Entry({ entry }: { entry: MetricEntry }) {
  * reads no data file. Each entry has an anchor, so a "Definition" link of
  * another screen opens it.
  */
+type TermRow = { id: string; label: string; group: string; captured: string }
+
+const TERM_COLUMNS: Column<TermRow>[] = [
+  { key: 'term', header: 'Term', render: (r) => <Link to={definitionPath(r.id)} className="font-semibold text-tc-brand-deep underline underline-offset-4">{r.label}</Link> },
+  { key: 'group', header: 'Group', render: (r) => r.group },
+  { key: 'captured', header: 'In this method', render: (r) => r.captured },
+]
+
 export function S11Definitions() {
   const { hash, key } = useLocation()
+  const [group, setGroup] = useState<string | null>(null)
+  const grouped = groups(METRIC_DICTIONARY.entries)
+  const terms: TermRow[] = METRIC_DICTIONARY.entries
+    .filter((entry) => group === null || entry.group === group)
+    .map((entry) => ({
+      id: entry.id,
+      label: entry.label,
+      group: entry.group,
+      captured: entry.captured_v1 === 'captured' ? 'Captured' : 'Not captured',
+    }))
 
   // After the shell has put the focus on the h1, move it to the entry of the
   // address, so that a keyboard or screen-reader user starts there.
@@ -82,8 +101,24 @@ export function S11Definitions() {
       lead={`What each count and measure means, where it comes from and its known limits. Method ${METRIC_DICTIONARY.method_version}.`}
       council=""
     >
-      {groups(METRIC_DICTIONARY.entries).map(([group, entries]) => (
-        <Card key={group} title={group}>
+      <Card
+        title="Terms"
+        caption="Choose a group to narrow this table. A text field is not on this page. The full definitions stay below."
+      >
+        <div role="group" aria-label="Group" className="mt-3 flex flex-wrap gap-2">
+          <button type="button" aria-pressed={group === null} onClick={() => setGroup(null)} className="inline-flex min-h-11 items-center rounded-full border border-tc-brand-control px-3.5 text-sm font-medium text-tc-brand-deep">
+            All groups
+          </button>
+          {grouped.map(([name]) => (
+            <button key={name} type="button" aria-pressed={group === name} onClick={() => setGroup(name)} className="inline-flex min-h-11 items-center rounded-full border border-tc-brand-control px-3.5 text-sm font-medium text-tc-brand-deep">
+              {name}
+            </button>
+          ))}
+        </div>
+        <DataTable caption="Terms" columns={TERM_COLUMNS} rows={terms} rowKey={(r) => r.id} className="mt-3" />
+      </Card>
+      {grouped.map(([name, entries]) => (
+        <Card key={name} title={name}>
           <div className="mt-3.5 flex flex-col gap-3">
             {entries.map((entry) => (
               <Entry key={entry.id} entry={entry} />

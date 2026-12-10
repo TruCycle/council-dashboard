@@ -118,8 +118,12 @@ export function snapshotRows(data: Showcase, guard: ExportGuard = exportGuard(da
 }
 
 /** The CSV text: UTF-8 with a byte order mark (for spreadsheets), CRLF line ends. */
-export function snapshotCsv(data: Showcase, guard?: ExportGuard): string {
-  const lines = snapshotRows(data, guard).map((row) => row.map(csvField).join(','))
+export function snapshotCsv(data: Showcase, guard?: ExportGuard, sections?: readonly string[]): string {
+  const rows = snapshotRows(data, guard).filter((row, index) => {
+    if (!sections || index === 0 || row[0] === 'About this file') return true
+    return sections.includes(row[0])
+  })
+  const lines = rows.map((row) => row.map(csvField).join(','))
   return `\uFEFF${lines.join('\r\n')}\r\n`
 }
 
