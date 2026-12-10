@@ -92,9 +92,9 @@ export type OperationsResult =
  * - Anything else (500, not JSON, a bad shape, no index): a SnapshotError.
  * Before it asks, it reads the role hint that the Worker puts on index.json
  * (header X-Council-Role, from the verified token). When the hint is there
- * and is not exactly "staff", the answer is "officer" with no request for
- * operations.json: an officer screen then makes no request that ends in a
- * 404, and the browser logs no error (review 4 minor 4). With no hint (a
+ * and is not exactly "staff", the answer is "officer" and operations.json
+ * is not fetched: an officer screen then gets no 404 answer, and the
+ * browser logs no error (review 4 minor 4). With no hint (a
  * server without it) the app asks, as before. A "staff" hint is not trusted:
  * only a good operations.json from the Worker gives "staff".
  * The answer only shows or hides menu entries and pages. The Worker still
