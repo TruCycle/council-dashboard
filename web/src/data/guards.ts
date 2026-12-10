@@ -46,10 +46,10 @@
 // A line whose published figures disagree is a finding of the audit too
 // (review 4 minor 1): the screen shows the load error card, never a number.
 import { auditLines, cell, EXCHANGE_CHANNELS, OUTCOME_COUNT_IDS } from '@council/contracts'
-import type { Cell, CountId, Line, RankRow, ZoneMeasure } from '@council/contracts'
+import type { Cell, ComparisonFigure, CountId, Line, RankRow, ZoneMeasure } from '@council/contracts'
 import type { Showcase } from './showcase'
 
-export type GuardedScreen = 'S2' | 'S3' | 'S4' | 'S5' | 'S6' | 'S7' | 'S8' | 'S16' | 'S17'
+export type GuardedScreen = 'S2' | 'S3' | 'S4' | 'S5' | 'S6' | 'S7' | 'S8' | 'S9' | 'S16' | 'S17'
 export type GuardedZoneColumn = 'listed' | 'handed_over'
 
 /** The lines of the S2 zone columns. A finding here hides that column only. */
@@ -277,6 +277,48 @@ export function chainLines(data: Showcase): Line[] {
   })
 }
 
+/** The four listing weeks that end with the week of the snapshot, oldest first. Date arithmetic only. */
+function fourWeeks(data: Showcase): string[] {
+  const out = [data.manifest.week_start]
+  while (out.length < 4) out.unshift(weekBefore(out[0]!))
+  return out
+}
+
+/**
+ * The lines of S9 (review 4 minor 2). The TruCycle cell of each comparison
+ * has the id `comparison <label>` and is linked by its `figure` (contract
+ * 1.3) to the same figure of the other files:
+ * - `listed`, `handed_over`, `flytipping_reports`: the figure of the week
+ *   (`C1`, `handed`, `flytipping reports`);
+ * - `..._4_weeks`: the sum of the four weeks. Listed: `C1`, `previous C1`
+ *   and `C1 week <date>` (published nowhere). Handed over: `flows week
+ *   <date>` of the frequency. Fly-tipping: the trend (`flytipping reports`
+ *   for the week of the snapshot, `flytipping week <date>` before it).
+ * A comparison with no TruCycle figure has no line. A TruCycle cell with no
+ * `figure` is refused by `assertSnapshot`.
+ */
+export function comparisonLines(data: Showcase): Line[] {
+  const W = data.manifest.week_start
+  const prev = weekBefore(W)
+  type Weekly = Exclude<ComparisonFigure, `${string}_4_weeks`>
+  const weekly: Record<Weekly, (week: string) => Part> = {
+    listed: (w) => (w === W ? ['C1', data.overview.counts.C1] : w === prev && data.overview.previous_week ? ['previous C1', data.overview.previous_week.C1] : [`C1 week ${w}`, cell.noFigure()]),
+    handed_over: (w) => (w === W ? ['handed', cell.noFigure()] : [`flows week ${w}`, data.flows.frequency.find((f) => f.week_start === w)?.exchanges ?? cell.noFigure()]),
+    flytipping_reports: (w) =>
+      w === W ? [FLYTIPPING_WEEK, flytippingWeekCell(data)] : [`flytipping week ${w}`, data.flytipping.trend.find((t) => t.week_start === w)?.reports ?? cell.noFigure()],
+  }
+  return data.councilData.comparisons.flatMap((c) => {
+    if (c.trucycle.state === 'no_figure' || c.figure === undefined) return []
+    const own: Part = [`comparison ${c.label}`, c.trucycle]
+    const name = `comparison ${c.label}`
+    if (!c.figure.endsWith('_4_weeks')) return [line(name, [own], weekly[c.figure as Weekly](W))]
+    const base = c.figure.replace(/_4_weeks$/, '') as Weekly
+    // The week of the snapshot of handovers is `flows week <date>` too (its line links it to `handed`).
+    const part = (w: string): Part => (base === 'handed_over' ? [`flows week ${w}`, data.flows.frequency.find((f) => f.week_start === w)?.exchanges ?? cell.noFigure()] : weekly[base](w))
+    return [line(name, fourWeeks(data).map(part), own)]
+  })
+}
+
 /** The lines that each guarded screen shows. A line can be on more than one screen. */
 export function screenLines(data: Showcase): Record<GuardedScreen, Line[]> {
   const { counts, previous_week } = data.overview
@@ -314,6 +356,7 @@ export function screenLines(data: Showcase): Record<GuardedScreen, Line[]> {
     S7: zones,
     S8: [...flytippingLines(data), ...zones.filter((l) => l.name === 'zones flytipping_reports')],
     S16: chainLines(data),
+    S9: comparisonLines(data),
   }
 }
 

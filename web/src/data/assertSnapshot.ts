@@ -4,6 +4,7 @@
 import {
   ACCOUNT_BANDS,
   CELL_STATES,
+  COMPARISON_FIGURES,
   CONTRACT_VERSION,
   COUNT_IDS,
   EXCHANGE_CHANNELS,
@@ -274,6 +275,10 @@ function assertCouncilData(data: Json, k: number): void {
     need(file, isObject(comparison) && isText(comparison.label), 'a comparison has no label')
     const c = comparison as Json
     assertCell(file, 'comparison trucycle', c.trucycle, k)
+    // Contract 1.3 (review 4 minor 2): a TruCycle figure names the figure that it is, so the guard can audit it.
+    if (c.figure !== undefined || (c.trucycle as Json).state !== 'no_figure') {
+      need(file, (COMPARISON_FIGURES as readonly unknown[]).includes(c.figure), 'a TruCycle figure of a comparison has no known figure id')
+    }
     if (c.council === null) continue
     need(file, isObject(c.council), 'a council figure is not an object')
     const f = c.council as Json

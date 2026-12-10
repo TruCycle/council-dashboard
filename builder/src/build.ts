@@ -47,6 +47,7 @@
  */
 import {
   cell,
+  COMPARISON_FIGURES,
   CONTRACT_VERSION,
   COUNT_IDS,
   EXCHANGE_CHANNELS,
@@ -62,6 +63,7 @@ import {
   ZONE_MEASURES,
   type Cell,
   type Chain,
+  type ComparisonFigure,
   type CouncilData,
   type CountId,
   type Exports,
@@ -182,6 +184,19 @@ const zoneId = (m: ZoneMeasure, code: string) => `zones:${m}:${code}`
 const outcomeCellId = (category: string, id: string) => `outcomes:${category}:${id}`
 const outcomeRowId = (category: string) => `outcomes:${category}:listed`
 const partnerId = (label: string) => `partner:${label}`
+type WeeklyFigure = Exclude<ComparisonFigure, `${string}_4_weeks`>
+/** The id of the weekly figure of a comparison (contract 1.3): the same id as in the other files. */
+const weeklyFigureId: Record<WeeklyFigure, (week: string) => string> = {
+  listed: (week) => countId('C1', week),
+  handed_over: handedOverId,
+  flytipping_reports: flytippingId,
+}
+/** The four listing weeks that end with `week`, oldest first. */
+const fourWeeksTo = (week: string) => [addDays(week, -21), addDays(week, -14), addDays(week, -7), week]
+/** The figure id of the TruCycle cell of a comparison. A four-week figure is a sum of its own (`4w:<figure>@<week>`). */
+function comparisonFigureId(figure: ComparisonFigure, week: string): string {
+  return figure.endsWith('_4_weeks') ? `4w:${figure.replace(/_4_weeks$/, '')}@${week}` : weeklyFigureId[figure as WeeklyFigure](week)
+}
 const WEEK_TAG = /@(\d{4}-\d{2}-\d{2})$/
 /** The week of a figure id with a week tag, or null (a figure of the snapshot's own week). */
 const weekOfId = (id: string): string | null => WEEK_TAG.exec(id)?.[1] ?? null
@@ -645,6 +660,22 @@ export function publishedLines(files: SnapshotFiles): Line[] {
   for (const code of codes) {
     for (const [part, total] of ZONE_SUBSETS) lines.push(line(`ward ${code}: ${part} <= ${total}`, [zoneId(part, code)], zoneId(total, code), 'le'))
   }
+  // A four-week comparison (contract 1.3) is the sum of the figure of each of
+  // the four weeks. A week that no file publishes is an unknown figure.
+  for (const c of files['council-data.json'].comparisons) {
+    if (c.figure === undefined || !c.figure.endsWith('_4_weeks')) continue
+    const base = c.figure.replace(/_4_weeks$/, '') as WeeklyFigure
+    const parts = fourWeeksTo(W).map((week) => weeklyFigureId[base](week))
+    const total = comparisonFigureId(c.figure, W)
+    lines.push({
+      name: `four weeks ${base}`,
+      parts: parts.map((id) => cells.get(id) ?? cell.noFigure()),
+      partIds: parts,
+      total: get(total),
+      totalId: total,
+      relation: 'eq',
+    })
+  }
   // The partners against b2c + b2b, a sum that is published nowhere.
   const partners = files['leaderboard.json'].partners.map((p) => partnerId(p.label))
   if (partners.length > 0) {
@@ -715,6 +746,13 @@ export function publishedFigures(files: SnapshotFiles): { where: string; id: str
     put(`leaderboard.partner.${row.label}.rate.numerator`, id, row.handover_rate.numerator)
     put(`leaderboard.partner.${row.label}.listed`, null, row.measures.listed)
     put(`leaderboard.partner.${row.label}.rate.denominator`, null, row.handover_rate.denominator)
+  })
+  // Review 4 minor 2: the TruCycle cell of a comparison has the id of its figure (contract 1.3).
+  files['council-data.json'].comparisons.forEach((c, i) => {
+    const where = `council-data.comparisons.${i}.trucycle`
+    if (c.figure === undefined && c.trucycle.state === 'no_figure') return put(where, null, c.trucycle)
+    if (!(COMPARISON_FIGURES as readonly unknown[]).includes(c.figure)) throw new Error(`Snapshot: ${where} has no known figure id`)
+    put(where, comparisonFigureId(c.figure!, W), c.trucycle)
   })
   return out
 }
