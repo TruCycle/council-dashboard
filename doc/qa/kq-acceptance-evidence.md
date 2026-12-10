@@ -36,8 +36,8 @@ Keyboard: the same run passed Tab and Enter on S2 (definition link), S7 (map ski
 
 | Rule | Verdict in this browser run | Not claimed |
 |---|---|---|
-| R-23 | Pass (no forbidden item-action control on the 16 screens) | The source check `npm run check:r23` was not re-run in this command |
-| R-24 | Pass (logo hash in the e2e suite) | KQ-03 pixel comparison against PRD section 21 was not run |
+| R-23 | Pass (no forbidden item-action control on the 16 screens). `npm run check:r23` passed (web, 68 files) at 14:23 UK | |
+| R-24 | Pass (logo hash in the e2e suite). `npm run check:palette` passed (web/src, 65 files) at 14:23 UK | KQ-03 pixel comparison against PRD section 21 was not run |
 | R-25 | Pass (S10 CSV download sent no request) | |
 | R-26 | Pass (position rules and accounts board off) | |
 | R-27 | Pass (S8 banner) | |
@@ -45,12 +45,12 @@ Keyboard: the same run passed Tab and Enter on S2 (definition link), S7 (map ski
 
 ## Isolation ISO-01 to ISO-06
 
-Not re-run in this command. Live staging probes stay with L3, after the owner opens D-25. Do not treat an older CI count as this run.
+`npm run test:isolation` at 14:23 UK: 6 files, 187 tests, all passed (`iso-01` 62, `iso-02` 32, `iso-03` 57, `iso-04` 7, `iso-05` 22, `iso-06` 7). Live staging probes stay with L3, after the owner opens D-25.
 
 ## Gates
 
 | Gate | Status on this run |
 |---|---|
-| G4 | Browser R-23 check passed. Source check not re-run here. |
+| G4 | Browser R-23 check passed, and `npm run check:r23` passed (68 files). |
 | G5 | Layout, overflow and axe passed for the 16 screens. KQ-03 remains open. |
 | G6 | Open. Review round 6 has not passed. |
