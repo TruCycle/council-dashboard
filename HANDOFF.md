@@ -1,0 +1,35 @@
+# HANDOFF.md — TruCycle council-dashboard
+
+The baton between agent sessions. Read the newest entry before you start. Add one entry when you stop.
+
+## Rules
+
+- Newest entry at the top. Keep the last five entries. Older entries stay in git history.
+- Write only what you checked. Mark a guess as a guess.
+- No secrets. No real data. No copy of the backlog: link to Linear.
+- Each silo commits its entry on its own branch. Integration (K0) keeps every entry at merge.
+
+## Template
+
+```
+## YYYY-MM-DD HH:MM (UK) — <agent and tool> — silo <letter>
+**Linear:** <package id>
+**Done:** <what changed, with commit ids>
+**State:** <tests and checks: pass, fail, not run>
+**Open PRs:** <CD# numbers, or none>
+**Blockers:** <what stops the work, or none>
+**Next 3 actions:** 1. … 2. … 3. …
+**Waiting on the owner:** <decisions, or none>
+```
+
+---
+
+## 2026-12-10 02:30 (UK) — Claude Code (cloud session) — silo K0
+
+**Linear:** DEP-331 (tracker)
+**Done:** Planning setup only. Linear project "TruCycle Council Dashboard" with tracker DEP-331 and 13 packages (DEP-332 to DEP-344). Notion plan page. These three agent files. No application code exists.
+**State:** No code, no tests, no CI. Nothing to run.
+**Open PRs:** none
+**Blockers:** Linear has no package yet for K0, KB or the owner decisions. Contract v1 is not written.
+**Next 3 actions:** 1. K0: scaffold the workspaces and CI, then fill the Commands table in `AGENTS.md`. 2. K0: write and freeze contract v1. 3. KA and KD start from the contract.
+**Waiting on the owner:** D-19 (silo assignment), D-25 (subdomain), D-33 (screen-share or officer sign-in), and the three Linear packages that were not created.
