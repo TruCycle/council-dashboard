@@ -91,5 +91,17 @@ export function isServableAppPath(pathname: string): boolean {
   for (const segment of pathname.slice(1).split('/')) {
     if (segment.startsWith('.') || segment.endsWith('.')) return false
   }
-  return !/\.(json|geojson|map|csv)$/i.test(pathname)
+  // Trailing slashes do not hide a refused extension (review 5 m-B).
+  return !/\.(json|geojson|map|csv)\/*$/i.test(pathname)
+}
+
+/**
+ * The path of a request URL exactly as it was sent, before the URL parser
+ * resolves dot segments (`/x/../`, `%2e`) or turns `\` into `/`. Null when the
+ * text is not an absolute URL.
+ */
+export function rawPathname(requestUrl: string): string | null {
+  const match = /^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^/?#\\]*([^?#]*)/.exec(requestUrl)
+  if (!match) return null
+  return match[1] === '' ? '/' : match[1]!
 }

@@ -26,7 +26,7 @@ function cases(): Case[] {
     ['401', 401, async () => harness().call(req('/data/index.json'))],
     ['403', 403, async () => harness().call(req('/data/index.json', { token: await tokenFor('council-z') }))],
     ['404', 404, async () => harness().call(req('/data/unknown', { token: await tokenFor() }))],
-    ['404 upload (server flag off)', 404, async () => harness().call(uploadRequest(await tokenFor(), GOOD_CSV))],
+    ['405 upload (server flag off: same as an unknown path)', 405, async () => harness().call(uploadRequest(await tokenFor(), GOOD_CSV))],
     [
       '429 upload (daily limit)',
       429,
