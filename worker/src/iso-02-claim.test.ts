@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest'
 import { councilFromClaims } from './claims'
 import {
   AUD,
-  GOOD_CSV,
   KID,
   SNAPSHOT_ID,
   b64url,
