@@ -1257,6 +1257,7 @@ export interface UploadRecord {
   row_count: number
 }
 export * from './upload'
+export * from './rate'
 
 /**
  * The TruCycle figure that a comparison of council data shows (contract 1.3).

@@ -29,4 +29,10 @@ describe('outcomeParts', () => {
     expect(sharePercent(cell.value(97), cell.zero())).toBeNull()
     expect(sharePercent(cell.value(97), cell.partialTotal(400))).toBeNull()
   })
+
+  it('rounds an exact half up, with the ratePercent rule of the contract (BLK-1)', () => {
+    expect(sharePercent(cell.value(23), cell.value(40))).toBe(58)
+    expect(sharePercent(cell.value(29), cell.value(200))).toBe(15)
+    expect(sharePercent(cell.value(57), cell.value(200))).toBe(29)
+  })
 })

@@ -47,6 +47,7 @@ import {
   MATERIAL_TYPES,
   protectList,
   protectTable,
+  ratePercent,
   SNAPSHOT_FILES,
   snapshotId,
   SUPPRESSION_K,
@@ -274,10 +275,13 @@ function published(id: CountId, rawCount: number): Cell {
   return NOT_CAPTURED.includes(id) ? cell.notCaptured() : cellFromCount(rawCount)
 }
 
-/** The percent is given only when both parts are published exactly. */
+/**
+ * The percent is given only when both parts are published exactly. It is
+ * ratePercent of the contract, the rule of the builder and the web guard.
+ */
 function rate(numerator: Cell, denominator: Cell): Rate {
   const top = numerator.state === 'value' ? numerator.value : numerator.state === 'zero' ? 0 : null
-  const percent = top !== null && denominator.state === 'value' ? Math.round((top / denominator.value) * 100) : null
+  const percent = top !== null && denominator.state === 'value' ? ratePercent(top, denominator.value) : null
   return { numerator, denominator, percent }
 }
 

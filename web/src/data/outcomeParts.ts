@@ -1,4 +1,4 @@
-import { COUNT_LABELS } from '@council/contracts'
+import { COUNT_LABELS, ratePercent } from '@council/contracts'
 import type { Cell, CountId, OutcomeCountId } from '@council/contracts'
 
 export type PartTone = 'deep' | 'muted' | 'mint' | 'soft' | 'control'
@@ -37,10 +37,12 @@ function published(c: Cell): number | null {
 /**
  * A whole-number share: one published figure divided by another. It is null
  * when a figure is not published. This is the only arithmetic of the web app.
+ * It uses ratePercent of the contract (exact, an exact half rounds up), the
+ * same rule as the builder and the snapshot guard.
  */
 export function sharePercent(part: Cell, whole: Cell): number | null {
   const n = published(part)
   const d = published(whole)
   if (n === null || d === null || d === 0) return null
-  return Math.round((n / d) * 100)
+  return ratePercent(n, d)
 }
