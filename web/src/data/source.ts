@@ -11,7 +11,8 @@
 //
 // The web app does NOT import the fixtures package: it makes its cells from
 // raw counts, and an import would put those raw counts in the bundle.
-import type { Operations } from '@council/contracts'
+import { isMonday } from '@council/contracts'
+import type { Operations, SnapshotIndex } from '@council/contracts'
 import { assertOperations, assertSafeSnapshotId, assertSnapshot, COUNCIL_FILES, SnapshotError, type CouncilFile } from './assertSnapshot'
 import type { Showcase } from './showcase'
 
@@ -65,14 +66,48 @@ function newestSnapshotId(index: unknown): string {
   return id
 }
 
+export type SnapshotEntry = SnapshotIndex['snapshots'][number]
+
+/** The snapshots of the index, newest first, each checked. A bad entry is a SnapshotError. */
+function snapshotEntries(index: unknown): SnapshotEntry[] {
+  const snapshots = (index as { snapshots?: unknown } | null)?.snapshots
+  if (!Array.isArray(snapshots) || snapshots.length === 0) throw new SnapshotError('index.json: no snapshot is published')
+  return snapshots.map((entry: unknown): SnapshotEntry => {
+    const e = (entry ?? {}) as Partial<Record<keyof SnapshotEntry, unknown>>
+    assertSafeSnapshotId(e.snapshot_id)
+    const { week_start: week, revision, published_at: published } = e
+    if (typeof week !== 'string' || !isMonday(week)) throw new SnapshotError('index.json: a week does not start on a Monday')
+    if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 1) throw new SnapshotError('index.json: a bad revision')
+    if (typeof published !== 'string' || Number.isNaN(Date.parse(published))) throw new SnapshotError('index.json: a bad publish time')
+    return { snapshot_id: e.snapshot_id, week_start: week, revision, published_at: published }
+  })
+}
+
 /**
- * Loads the newest published snapshot: the council files only, never a
- * staff-only file. `signal` cancels the requests, for example when the user
- * moves to another screen. A file that fails the checks of `assertSnapshot`
- * rejects with a SnapshotError.
+ * The published snapshots of the council, newest first (the snapshot picker
+ * of S10). It reads index.json only. The path names no council.
  */
-export async function loadShowcase(signal?: AbortSignal): Promise<Showcase> {
-  const id = newestSnapshotId(await readJson('index.json', signal))
+export async function loadSnapshotList(signal?: AbortSignal): Promise<SnapshotEntry[]> {
+  return snapshotEntries(await readJson('index.json', signal))
+}
+
+/**
+ * Loads a published snapshot: the council files only, never a staff-only
+ * file. With no `snapshotId` it is the newest. A `snapshotId` must be one
+ * that the index names, or it is a SnapshotError and no file is read.
+ * `signal` cancels the requests, for example when the user moves to another
+ * screen. A file that fails the checks of `assertSnapshot` rejects with a
+ * SnapshotError.
+ */
+export async function loadShowcase(signal?: AbortSignal, snapshotId?: string): Promise<Showcase> {
+  const index = await readJson('index.json', signal)
+  let id: string
+  if (snapshotId === undefined) id = newestSnapshotId(index)
+  else {
+    const named = snapshotEntries(index).find((entry) => entry.snapshot_id === snapshotId)
+    if (!named) throw new SnapshotError('The index does not name this snapshot')
+    id = named.snapshot_id
+  }
   signal?.throwIfAborted()
   const contents = await Promise.all(COUNCIL_FILES.map((file) => readJson(`${id}/${file}`, signal)))
   const files = Object.fromEntries(COUNCIL_FILES.map((file, i) => [file, contents[i]])) as Record<CouncilFile, unknown>

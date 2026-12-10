@@ -1,6 +1,6 @@
 import type { Operations } from '@council/contracts'
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
-import { loadOperations, loadShowcase, type Showcase } from './source'
+import { loadOperations, loadShowcase, loadSnapshotList, type Showcase, type SnapshotEntry } from './source'
 
 export type ShowcaseState =
   | { status: 'loading' }
@@ -8,11 +8,12 @@ export type ShowcaseState =
   | { status: 'ready'; data: Showcase }
 
 /**
- * Loads the snapshot through source.ts. `retry` loads it again. When the
+ * Loads the snapshot through source.ts: the newest, or `snapshotId` when it
+ * is given (it must be in the index). `retry` loads it again. When the
  * screen goes away, the requests of the screen are cancelled. With
  * `enabled` false nothing is loaded (the state stays "loading").
  */
-export function useShowcase(enabled = true): { state: ShowcaseState; retry: () => void } {
+export function useShowcase(enabled = true, snapshotId?: string): { state: ShowcaseState; retry: () => void } {
   const [state, setState] = useState<ShowcaseState>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
 
@@ -20,7 +21,7 @@ export function useShowcase(enabled = true): { state: ShowcaseState; retry: () =
     if (!enabled) return
     const controller = new AbortController()
     setState({ status: 'loading' })
-    loadShowcase(controller.signal).then(
+    loadShowcase(controller.signal, snapshotId).then(
       (data) => {
         if (!controller.signal.aborted) setState({ status: 'ready', data })
       },
@@ -30,10 +31,30 @@ export function useShowcase(enabled = true): { state: ShowcaseState; retry: () =
       },
     )
     return () => controller.abort()
-  }, [attempt, enabled])
+  }, [attempt, enabled, snapshotId])
 
   const retry = useCallback(() => setAttempt((n) => n + 1), [])
   return { state, retry }
+}
+
+export type SnapshotListState = { status: 'loading' } | { status: 'error' } | { status: 'ready'; snapshots: SnapshotEntry[] }
+
+/** The snapshots of the index, newest first (the snapshot picker of S10). */
+export function useSnapshotList(): SnapshotListState {
+  const [state, setState] = useState<SnapshotListState>({ status: 'loading' })
+  useEffect(() => {
+    const controller = new AbortController()
+    loadSnapshotList(controller.signal).then(
+      (snapshots) => {
+        if (!controller.signal.aborted) setState({ status: 'ready', snapshots })
+      },
+      () => {
+        if (!controller.signal.aborted) setState({ status: 'error' })
+      },
+    )
+    return () => controller.abort()
+  }, [])
+  return state
 }
 
 // ---------------------------------------------------------------------------
