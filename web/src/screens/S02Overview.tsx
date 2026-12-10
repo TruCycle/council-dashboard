@@ -6,6 +6,7 @@ import { outcomeParts, sharePercent } from '../data/outcomeParts'
 import type { Showcase } from '../data/source'
 import { formatCount } from '../lib/format'
 import { CAPTION, Card, DataTable, DefinitionLinks, definitionPath, LabelKey, LoadErrorCard, OutcomeBar, StateCell, StatTile, TEXT_LINK, type Column } from '../parts'
+import { ZoneFilter } from '../parts/ZoneFilter'
 import { Screen } from './Screen'
 
 interface OutcomeLine {
@@ -76,6 +77,7 @@ function Body({ data, retry }: { data: Showcase; retry: () => void }) {
 
   return (
     <>
+      <ZoneFilter data={data} />
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <StatTile
           label="Listed"

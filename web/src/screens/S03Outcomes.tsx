@@ -5,6 +5,7 @@ import { screenIsUnsafe } from '../data/guards'
 import type { Showcase } from '../data/source'
 import { classNames } from '../lib/classNames'
 import { Badge, Card, DataTable, DefinitionLinks, LabelKey, LinkButton, LoadErrorCard, StateCell, type Column } from '../parts'
+import { ZoneFilter } from '../parts/ZoneFilter'
 import { Screen } from './Screen'
 
 /** The order of the outcome columns: the handovers first, the open items last. */
@@ -35,6 +36,7 @@ function Body({ data }: { data: Showcase }) {
 
   return (
     <>
+      <ZoneFilter data={data} />
       <div role="group" aria-label="Item type" className="flex flex-wrap gap-2">
         {chips.map(([value, label]) => {
           const on = value === category

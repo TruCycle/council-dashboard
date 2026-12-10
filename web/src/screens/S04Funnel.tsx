@@ -5,6 +5,7 @@ import { screenIsUnsafe } from '../data/guards'
 import type { Showcase } from '../data/source'
 import { formatCount, formatWeek } from '../lib/format'
 import { Card, DataTable, DefinitionLinks, LabelKey, LoadErrorCard, ShareBar, StateCell, StatTile, type Column } from '../parts'
+import { ZoneFilter } from '../parts/ZoneFilter'
 import { Screen } from './Screen'
 
 interface WeekRow {
@@ -41,6 +42,7 @@ function Body({ data }: { data: Showcase }) {
 
   return (
     <>
+      <ZoneFilter data={data} />
       <div className="grid items-start gap-4 xl:grid-cols-[2fr_1fr]">
         <Card
           title="Stages"
