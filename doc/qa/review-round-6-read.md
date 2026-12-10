@@ -15,9 +15,12 @@ On this tree, 10 December 2026, 14:13 UK: `category-material.test.ts`, `guardsCa
 
 On 10 December 2026, 14:16 to 14:20 UK: the in-repo category-group reader (`auditCouncil`, true groups, and the guessed map) was run for the nine seeds that the 15:10 UK entry names and that the unit tests did not yet cover: 2024, 23, 31337, 42, 7, 777, 9001, 99 and 1. All 9 passed, with 0 findings. Together with 4242, 512 and 101, that is the twelve-seed list. This is the in-repo reader, not the external xaudit5 tool.
 
+## Full check
+
+On 10 December 2026, 14:25 to 14:29 UK, `npm run check` passed: typecheck, lint, 1342 unit tests, 61 script tests, palette (65 files), R-23 (68 files) and the build. `check:dist` passed (17 files, 36 patterns). `audit:prod` reported 0 vulnerabilities. `build:deploy` and `check:deploy` were not re-run.
+
 ## What was not done
 
-- `npm run check` was not re-run for this note.
 - The external `xaudit5` run named in the 15:10 UK HANDOFF entry was not repeated.
 - This is not a pass of review round 6.
 

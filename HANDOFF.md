@@ -24,6 +24,15 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 14:29 (UK) — Cursor Grok Build — silo KQ
+**Linear:** DEP-339
+**Done:** `npm run check` passed on `silo-kq/r6-read` (typecheck, lint, 1342 unit tests, 61 script tests, palette 65 files, R-23 68 files, build). The nine extra category-group seeds are in that 1342. Then `check:dist` passed (built CSS and bundle, 17 files, 36 patterns) and `audit:prod` reported 0 vulnerabilities. `build:deploy` and `check:deploy` were not re-run. This is not a review round 6 pass.
+**State:** Those commands passed at 14:25 to 14:29 UK.
+**Open PRs:** CD#3, CD#6, CD#7, CD#4. No new PR.
+**Blockers:** review round 6. KQ-03.
+**Next 3 actions:** 1. Integration answers the DEP-345 question. 2. Owner names the merge of CD#3 after a pass. 3. Do not deploy `main`.
+**Waiting on the owner:** D-25, D-39, D-41.
+
 ## 2026-12-10 14:24 (UK) — Cursor Grok Build — silo KQ
 **Linear:** DEP-339
 **Done:** On `silo-kq/r6-read`, `npm run test:isolation` passed (6 files, 187 tests: ISO-01 62, ISO-02 32, ISO-03 57, ISO-04 7, ISO-05 22, ISO-06 7). `npm run check:r23` passed (web, 68 files). `npm run check:palette` passed (web/src, 65 files). The evidence file records these. Live staging probes were not run.
@@ -49,15 +58,6 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Open PRs:** CD#3, CD#6, CD#7, CD#4. No new PR.
 **Blockers:** review round 6. The questions on DEP-345 are still open.
 **Next 3 actions:** 1. Integration says whether these twelve seeds close round 6. 2. Act on that answer. 3. Owner names the merge of CD#3 after a pass.
-**Waiting on the owner:** D-25, D-39, D-41. Do not deploy `main`.
-
-## 2026-12-10 14:12 (UK) — Cursor Grok Build — silo KQ
-**Linear:** DEP-339
-**Done:** Branch `silo-kq/r6-read` from `silo-k0/integration` at `aaa7e53` (contract 1.4.0). Read of the category-group path and of the flag-off upload route. No code change to the builder, the worker, or the screens. Question for integration is on DEP-345.
-**State:** On this tree, three suites passed: `category-material.test.ts`, `guardsCategoryGroups.test.ts`, `upload-off-parity.test.ts` (91 tests). `npm run check` and xaudit5 were not re-run. This is not a review round 6 pass. CI on `aaa7e53` was already green (`checks` and `e2e` on CD#3).
-**Open PRs:** CD#3 (integration → `main`, draft). CD#6 and CD#7 are earlier drafts from this session. CD#4 is the L3/L4 drafts.
-**Blockers:** review round 6 is still open. Waiting on integration for the two questions in the DEP-345 comment.
-**Next 3 actions:** 1. Integration answers the DEP-345 question. 2. Act on that answer on this branch. 3. Owner names the merge of CD#3 after round 6.
 **Waiting on the owner:** D-25, D-39, D-41. Do not deploy `main`.
 
 ## 2026-12-10 15:30 (UK) — Claude Code (integration session) — silo K0
