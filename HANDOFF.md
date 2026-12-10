@@ -24,6 +24,16 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 20:48 (UK) — Cursor Grok Build — silo KH
+
+**Linear:** DEP-342 (L3), DEP-343 (L4)
+**Done:** CD#4 took in `main` at `8c66573` (merge `36dd138`). Commit `d0700c4` updates the four drafts in `doc/governance/` to contract `1.4.0`: weekly `category_groups` are labels and relationship flags, with no extra group count. A flag-off `POST /upload` is `405` with `Allow: GET, HEAD`, matching `upload-off-parity.test.ts` on this tree, not a special `404`. The cited baseline is `main` `8c66573`, the same tree as integration `aaa7e53`.
+**State:** Documentation only. CI on this commit is the check. Category-group metadata is still an open privacy question. These drafts are not a legal sign-off.
+**Open PRs:** CD#4 (`silo-kh/l3-l4-governance-drafts` → `main`). CD#5 is closed; CD#6 replaces it.
+**Blockers:** Owner and legal sign-off of the four drafts before any production step.
+**Next 3 actions:** 1. CI on this commit. 2. Merge CD#4 once CI passes. 3. Leave production, DNS and Access unchanged until D-25 and sign-off.
+**Waiting on the owner:** Sign-off of the four drafts. D-25, D-33, D-38, D-39, D-41.
+
 ## 2026-12-10 15:30 (UK) — Claude Code (integration session) — silo K0
 
 **Linear:** DEP-345
@@ -80,13 +90,3 @@ Review 5 m-C: silo KB's sessions (`e023f0e`, `8452ca6`, cross-week history rule)
 **Blockers:** none.
 **Next 3 actions:** 1. Independent review of `silo-kc/r5-upload-404`. 2. Merge into integration. 3. Check on staging what `request.url` holds for a dot-segment path (the edge may resolve it first; then it is the same request as the exact path).
 **Waiting on the owner:** none for this branch.
-
-## 2026-12-10 11:50 (UK) — Claude Code (integration session) — silo K0
-
-**Linear:** DEP-345
-**Done:** Correction to the record. Independent review round 4 of `185db25` **FAILED**: blocker BLK-1 (a hidden ward count can be bounded below k), and should-fix SF-1, SF-2, SF-4 and SF-5. The 09:55 entry ("Review Round 4 passed, 0 blockers") describes a different, static review. `main` at `b5cf6e1` (PR 1) contains BLK-1. **Do not deploy from `main`.** The fixes are merged on this branch at `462f51d` (contract 1.3.0, server upload flag, parsed R-23 check, KQ acceptance).
-**State:** on `462f51d`, `npm run check` pass (1222 unit, 48 script), `check:dist` pass, `check:deploy` pass, audit 0. Independent review round 5 of `462f51d` is running. This entry is the only change after `462f51d`.
-**Open PRs:** none new. The owner opens the PR `silo-k0/integration` → `main` after round 5 passes.
-**Blockers:** review round 5.
-**Next 3 actions:** 1. Act on review round 5. 2. Give the owner the PR text. 3. Trim HANDOFF.md to five entries at that merge.
-**Waiting on the owner:** keep D-25 open (no Worker, subdomain or R2 bucket) until `main` is fixed; optional branch protection on `main` (required `checks`, PR only); D-41.
