@@ -29,7 +29,7 @@ const cases = JSON.parse(readFileSync(casesPath, 'utf8'))
 
 const PORT = 4181
 const ORIGIN = `http://127.0.0.1:${PORT}`
-const EXPECTED_LOGO_SHA256 = 'cf046ccd5694563fe69b869cfe09831740f6d1f73d48e6393c868d55759839a2'
+const EXPECTED_LOGO_SHA256 = 'fd767c2b3a35e199be46409fea2f25dbc31c1cdce3eb54f5ba8ab9f1c535b1e1'
 const FORBIDDEN_BUTTON_TEXT = /\b(list an item|claim|collect|reserve|book|delete|remove)\b/i
 
 const toolsRequire = process.env.KQ_TOOLS_DIR
@@ -253,7 +253,7 @@ test('Keyboard pass on S2, S7 and S9', { skip }, async () => {
     await page.keyboard.press('Tab')
     const focused = await page.evaluate(() => document.activeElement?.tagName ?? '')
     assert.notEqual(focused, 'BODY', 'S2 first Tab stayed on BODY')
-    const defLink = page.getByRole('link', { name: /Definition/i }).first()
+    const defLink = page.locator('main').getByRole('link', { name: /Definition/i }).first()
     const href = await defLink.getAttribute('href')
     assert.ok(href && href.includes('/definitions#'), `unexpected definition href: ${href}`)
     await defLink.focus()
@@ -398,9 +398,9 @@ test('S7 Leaflet map privacy, ward-name + value parity (KQ-01, R-28), suppressio
 })
 
 test('Rules R-24, R-25, R-26, R-27, S10 CSV export and officer 404 staff guard', { skip }, async () => {
-  // R-24: logo.svg SHA-256 matches live web-frontend token asset.
-  const logoBytes = readFileSync(join(web, 'src', 'assets', 'logo.svg'))
-  const logoSha = createHash('sha256').update(logoBytes).digest('hex')
+  // R-24: logo.svg SHA-256 (LF-normalised) matches live web-frontend token asset.
+  const logoLf = readFileSync(join(web, 'src', 'assets', 'logo.svg'), 'utf8').replace(/\r\n/g, '\n')
+  const logoSha = createHash('sha256').update(logoLf).digest('hex')
   assert.equal(logoSha, EXPECTED_LOGO_SHA256)
   ruleRecords.set('R-24', 'Pass')
 
