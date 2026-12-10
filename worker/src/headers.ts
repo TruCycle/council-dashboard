@@ -47,6 +47,7 @@ const STATUS_TEXT: Readonly<Record<number, string>> = {
   413: 'Payload too large',
   415: 'Unsupported media type',
   422: 'Unprocessable content',
+  429: 'Too many requests',
   500: 'Server error',
   503: 'Service unavailable',
 }

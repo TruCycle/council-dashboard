@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AUD, harness, req, tokenFor } from './test/helpers'
+import { AUD, harness, req, tokenFor, uploadHarness } from './test/helpers'
 
 const METHODS = ['PUT', 'PATCH', 'DELETE', 'OPTIONS', 'TRACE', 'CONNECT', 'PROPFIND', 'FOO']
 
@@ -20,8 +20,8 @@ describe('router: methods', () => {
 
   for (const method of ['GET', 'HEAD', ...METHODS]) {
     if (method === 'TRACE' || method === 'CONNECT') continue
-    it(`${method} /upload/bulky_waste_collections → 405 with Allow: POST`, async () => {
-      const h = harness()
+    it(`${method} /upload/bulky_waste_collections → 405 with Allow: POST (upload flag on)`, async () => {
+      const h = uploadHarness()
       const res = await h.call(req('/upload/bulky_waste_collections', { method, token: await tokenFor() }))
       expect(res.status).toBe(405)
       expect(res.headers.get('allow')).toBe('POST')

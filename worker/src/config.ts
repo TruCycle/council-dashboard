@@ -7,6 +7,8 @@ export interface Config {
   teamDomain: string
   audience: string
   allowedCouncils: ReadonlySet<string>
+  /** Server upload flag (owner decision D-38). Off unless UPLOADS_ENABLED is exactly "true". */
+  uploadsEnabled: boolean
   snapshots: SnapshotStore
   uploads: UploadStore
   assets: AssetsFetcher
@@ -41,10 +43,14 @@ export function readConfig(env: Env): Config | null {
     .filter((c) => c !== '')
   if (councils.length === 0 || !councils.every(isSafeId)) return null
   if (!hasMethod(env.SNAPSHOTS, 'get') || !hasMethod(env.UPLOADS, 'put') || !hasMethod(env.ASSETS, 'fetch')) return null
+  // Any value other than the exact string "true" keeps uploads off.
+  const uploadsEnabled = env.UPLOADS_ENABLED === 'true'
+  if (uploadsEnabled && !hasMethod(env.UPLOADS, 'list')) return null
   return {
     teamDomain: domain,
     audience: aud,
     allowedCouncils: new Set(councils),
+    uploadsEnabled,
     snapshots: env.SNAPSHOTS as SnapshotStore,
     uploads: env.UPLOADS as UploadStore,
     assets: env.ASSETS as AssetsFetcher,
