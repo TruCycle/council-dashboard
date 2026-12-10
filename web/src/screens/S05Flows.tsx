@@ -3,7 +3,8 @@ import type { Cell, ExchangeChannel, Flows, MaterialType } from '@council/contra
 import { screenIsUnsafe } from '../data/guards'
 import type { Showcase } from '../data/source'
 import { formatWeek } from '../lib/format'
-import { Card, DataTable, LabelKey, LoadErrorCard, StateCell, type Column } from '../parts'
+import { Card, DataTable, LabelKey, LoadErrorCard, StateCell, StatTile, type Column } from '../parts'
+import { ZoneFilter } from '../parts/ZoneFilter'
 import { Screen } from './Screen'
 
 /** The names of the material types of the contract (provisional list, D-39). */
@@ -65,6 +66,12 @@ function Body({ data }: { data: Showcase }) {
 
   return (
     <>
+      <ZoneFilter data={data} />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {EXCHANGE_CHANNELS.map((ch) => (
+          <StatTile key={ch} label={CHANNEL_LABELS[ch]} cell={channelOf(ch)} caption="Exchanges this week" />
+        ))}
+      </div>
       <div className="grid items-start gap-4 xl:grid-cols-2">
         <Card
           title="Exchanges by channel"

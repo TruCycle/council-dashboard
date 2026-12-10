@@ -2,7 +2,8 @@ import type { Cell, CouncilFigure } from '@council/contracts'
 import { screenIsUnsafe } from '../data/guards'
 import type { Showcase } from '../data/source'
 import { formatWeek } from '../lib/format'
-import { Card, DataTable, LabelKey, LoadErrorCard, SourceBadge, StateCell, type Column } from '../parts'
+import { Card, DataTable, LabelKey, LoadErrorCard, SourceBadge, StateCell, StatTile, type Column } from '../parts'
+import { ZoneFilter } from '../parts/ZoneFilter'
 import { Screen } from './Screen'
 
 /** The exact text of the fly-tipping banner. */
@@ -40,12 +41,20 @@ function Body({ data }: { data: Showcase }) {
 
   return (
     <>
+      <ZoneFilter data={data} />
       <p
         role="note"
         className="rounded-tc-md border border-tc-brand-control bg-tc-brand-surface px-4 py-3 font-semibold text-tc-brand-ink"
       >
         {FLYTIPPING_BANNER}
       </p>
+      {trend.length > 0 ? (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {trend.map((week) => (
+            <StatTile key={week.week_start} label={formatWeek(week.week_start)} cell={week.reports} caption="TruCycle reports, one published cell" />
+          ))}
+        </div>
+      ) : null}
 
       <div className="grid items-start gap-4 xl:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-4">

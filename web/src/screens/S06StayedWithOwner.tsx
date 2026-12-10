@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { screenIsUnsafe } from '../data/guards'
 import type { Showcase } from '../data/source'
 import { Badge, Card, LoadErrorCard, StateCell, TEXT_LINK } from '../parts'
+import { ZoneFilter } from '../parts/ZoneFilter'
 import { Screen } from './Screen'
 
 const NOTE = 'border-l-[3px] border-tc-brand-mint py-0.5 pl-3 text-[13px] leading-5 text-tc-brand-body'
@@ -10,6 +11,8 @@ function Body({ data }: { data: Showcase }) {
   const count = data.overview.counts.C5
   const methodVersion = data.manifest.method_version
   return (
+    <>
+    <ZoneFilter data={data} />
     <div className="grid items-start gap-4 xl:grid-cols-2">
       <Card title="Items that stayed with their owner" eyebrow={<Badge tone="neutral">C5</Badge>}>
         <p className="mt-4 text-[28px] leading-9 font-semibold">
@@ -36,6 +39,7 @@ function Body({ data }: { data: Showcase }) {
         </ul>
       </Card>
     </div>
+    </>
   )
 }
 

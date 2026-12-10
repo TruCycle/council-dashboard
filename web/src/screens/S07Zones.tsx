@@ -1,11 +1,13 @@
 import { ZONE_MEASURES } from '@council/contracts'
 import type { Cell, ZoneMeasure } from '@council/contracts'
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useBoundary } from '../data/boundary'
 import { screenIsUnsafe } from '../data/guards'
 import type { Showcase } from '../data/source'
 import { classNames } from '../lib/classNames'
-import { CAPTION, Card, DataTable, LabelKey, LoadErrorCard, LoadingState, StateCell, type Column } from '../parts'
+import { CAPTION, Card, DataTable, LabelKey, LoadErrorCard, LoadingState, StateCell, TEXT_LINK, type Column } from '../parts'
+import { ZoneFilter } from '../parts/ZoneFilter'
 import { MapKey, ZoneMap, type MapWard } from '../parts/ZoneMap'
 import { Screen } from './Screen'
 
@@ -65,6 +67,14 @@ function MapCard({ data, wards, measure, selected, onSelect }: {
               onSelect={onSelect}
             />
             <MapKey wards={wards} className="mt-3" />
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+              <p className={CAPTION}>
+                <span role="img" aria-label="North">▲ N</span>
+                <span className="mx-2" aria-hidden="true">·</span>
+                Five shading steps, not a distance scale.
+              </p>
+              <Link to="/exports" className={TEXT_LINK}>CSV of these figures</Link>
+            </div>
           </>
         ) : null}
       </div>
@@ -135,6 +145,7 @@ function Body({ data }: { data: Showcase }) {
 
   return (
     <>
+      <ZoneFilter data={data} value={selected} onChange={setSelected} details={false} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div role="group" aria-label="Measure on the map" className="flex flex-wrap gap-2">
           {ZONE_MEASURES.map((m) => (
