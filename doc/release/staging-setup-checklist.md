@@ -2,7 +2,7 @@
 
 **For:** the owner (Ade). Only the owner does these steps.
 **Result:** the read-only council dashboard on `<STAGING_HOST>`, behind Cloudflare Access, with synthetic data only.
-**Requires:** `silo-kc/email-map` merged into `main`. That branch adds `CLAIM_SOURCE = "email_map"` and the Worker secret `COUNCIL_MAP`. Without it, a One-time PIN sign-in gets 403 (see the triage table).
+**Code:** this branch includes `silo-kc/email-map`. It adds `CLAIM_SOURCE = "email_map"` (set in `worker/wrangler.toml`) and the Worker secret `COUNCIL_MAP`. Deploy from a `main` commit that has this branch merged.
 **Values:** write each value in your private copy of `doc/release/staging-values-sheet.md`. Do not commit a real value.
 
 Rules for every step:
@@ -23,7 +23,7 @@ Items marked **(unverified)** come from memory, not from a check in this session
 3. On your machine, check Node: `node -v`. Expect `v24.x`.
 4. Get the repo at the release commit:
    1. `git fetch origin`
-   2. `git checkout <RELEASE_COMMIT>` (a commit on `main` that has `silo-kc/email-map` merged).
+   2. `git checkout <RELEASE_COMMIT>` (a commit on `main` that has this branch merged, so it includes `silo-kc/email-map`).
    3. `git status` must say "nothing to commit, working tree clean".
    4. `npm ci`
 5. Check CI: GitHub `checks` and `e2e` must be green on `<RELEASE_COMMIT>`.
@@ -54,6 +54,7 @@ The CLI form is `npx wrangler@4 r2 bucket create council-snapshots-staging` (and
    2. **Session duration:** `8 hours`.
    3. **Application domain:** `<STAGING_HOST>`. Leave the path empty, so that the whole host is covered.
    4. **Identity providers:** select **One-time PIN** only. Turn off "Accept all available identity providers" and instant auth if offered.
+   5. **Use One-time PIN only, or only identity providers that verify email. email_map trusts the email claim.** The Worker gives the council and role of the `COUNCIL_MAP` entry for the email in the token. An identity provider that lets a user set an unverified email would let that user take the council of that email.
 6. Add the first policy:
    1. **Policy name:** `staging-people`.
    2. **Action:** `Allow`.
@@ -83,18 +84,18 @@ Do not add the Worker route before this step is done. If the route exists withou
 1. Complete your private copy of the values sheet. Every row needs a value.
 2. Make a local config that git does not track:
    1. `cp worker/wrangler.toml worker/wrangler.local.toml`
-   2. `echo "worker/wrangler.local.toml" >> .git/info/exclude` (local only; this does not change `.gitignore`).
+   2. `.gitignore` already ignores `worker/wrangler.local.toml` and `worker/COUNCIL_MAP*.json` (except `worker/COUNCIL_MAP.example.json`). Check: `git check-ignore -v worker/wrangler.local.toml worker/COUNCIL_MAP.json`. Expect one `.gitignore` line for each path.
    3. `git status` must not list `worker/wrangler.local.toml`.
 3. In `worker/wrangler.local.toml`, set:
    1. `[[r2_buckets]]` `SNAPSHOTS` → `bucket_name = "council-snapshots-staging"`.
    2. `[[r2_buckets]]` `UPLOADS` → `bucket_name = "council-uploads-staging"`.
    3. `ACCESS_TEAM_DOMAIN = "<TEAM>.cloudflareaccess.com"`.
    4. `ACCESS_AUD = "<AUD_TAG>"`.
-   5. `ALLOWED_COUNCILS = "council-a,council-b"`.
-   6. `CLAIM_SOURCE = "email_map"` (if the merged file does not have it yet).
+   5. `ALLOWED_COUNCILS = "council-a,council-b"`. Every council in `COUNCIL_MAP` must be in this list, or the whole map is invalid and every request gets 500. If you change the councils later: to remove a council, change `COUNCIL_MAP` first, then `ALLOWED_COUNCILS`. To add a council, change `ALLOWED_COUNCILS` first, then `COUNCIL_MAP`.
+   6. `CLAIM_SOURCE = "email_map"`. `worker/wrangler.toml` already has it. Do not change it.
    7. `UPLOADS_ENABLED = "false"`. Do not change it.
 4. Check that no placeholder is left: `grep -n -i "replace" worker/wrangler.local.toml`. Expect no output.
-5. Make the map text in your password manager, not in a file. Shape (synthetic example):
+5. Write the map as the file `worker/COUNCIL_MAP.json` only. Git ignores that name (check in step 4.2). Do not use another name or folder. Use the format of `worker/COUNCIL_MAP.example.json` (example addresses only):
 
    ```json
    [
@@ -104,8 +105,19 @@ Do not add the Worker route before this step is done. If the route exists withou
    ]
    ```
 
-   Rules: exact lower-case emails, no domain patterns, no duplicate entry, each council in `ALLOWED_COUNCILS`, role `officer` or `staff`. A bad map fails closed (see the triage table). For the showcase, use role `officer` for your email, so you see what an officer sees. To show S12 and S13, add a second exact address with role `staff` (for example `owner+staff@example.org`) and add it to the `staging-people` policy too.
-6. Set the secret: `npx wrangler@4 secret put COUNCIL_MAP --config worker/wrangler.local.toml`. Paste the map at the prompt. Do not pass it as an argument or with `echo`: that puts it in the shell history. If wrangler says that the Worker does not exist, answer yes to create it **(unverified prompt)**, or do step 5 (deploy) first and then come back to this sub-step.
+   Rules (from `worker/src/council-map.ts`). If one rule fails, the WHOLE map is invalid and every request gets 500:
+   1. A JSON array of 1 to 500 entries.
+   2. Each entry is an object with exactly three keys: `email` or `service_token` (one of them, not both), `council` and `role`. No other key. No key two times in one entry.
+   3. `email`: the exact address, lower case, printable ASCII, no space, one `@`, a domain with a dot, at most 254 characters. No domain pattern, no `*`. The Worker trims and lower-cases the email of the token, then looks it up.
+   4. `service_token`: the exact Client ID of the token (step 3), case as shown, no space, at most 254 characters.
+   5. `council`: a council in `ALLOWED_COUNCILS`. `role`: `officer` or `staff`.
+   6. No email or service token two times.
+
+   For the showcase, use role `officer` for your email, so you see what an officer sees. To show S12 and S13, add a second exact address with role `staff` (for example `owner+staff@example.org`) and add it to the `staging-people` policy too.
+6. Set the secret from the file, through stdin:
+   `npx wrangler@4 secret put COUNCIL_MAP --config worker/wrangler.local.toml < worker/COUNCIL_MAP.json`
+   Or run the command without `<` and paste the map at the prompt. Never give the map as a command-line argument or with `echo`: that puts it in the shell history and the process list. Reading the value from stdin is **(unverified for your wrangler version)**: after the put, run `npx wrangler@4 secret list --config worker/wrangler.local.toml` and expect `COUNCIL_MAP`. If wrangler says that the Worker does not exist, answer yes to create it **(unverified prompt)**, or do step 5 (deploy) first and then come back to this sub-step. Until the map is set and valid, every request gets 500.
+7. `worker/COUNCIL_MAP.json` holds personal data. Keep it only while you need it for the next change. `git status` must not list it.
 
 Alternative to the local file for the two Access values only: `--var ACCESS_TEAM_DOMAIN:<TEAM>.cloudflareaccess.com --var ACCESS_AUD:<AUD_TAG>` on the deploy command. The bucket names cannot be set with `--var`, so the local file is still needed for them.
 
@@ -186,7 +198,7 @@ Before you delete anything, check that it holds nothing of value. Staging holds 
 4. Delete the buckets: `npx wrangler@4 r2 bucket delete council-snapshots-staging` and the same for `council-uploads-staging`. A bucket must be empty first.
 5. Revoke the service tokens: **Zero Trust → Access → Service auth → Service Tokens → `smoke-council-a` → Revoke** (and `smoke-council-b`).
 6. Delete the Access application `council-dashboard-staging`.
-7. Delete `worker/wrangler.local.toml` from your machine. Remove its line from `.git/info/exclude`.
+7. Delete `worker/wrangler.local.toml` and `worker/COUNCIL_MAP.json` from your machine.
 8. Tell integration (K0). Integration records it on Linear.
 
 ---
@@ -205,9 +217,11 @@ First find who answered:
 | 500 | Worker | `REPLACE_ME` left in `ACCESS_TEAM_DOMAIN` or `ACCESS_AUD`, or a value that is not a host name or AUD form. | `grep -n -i replace worker/wrangler.local.toml`. | Set the value. Deploy again. |
 | 500 | Worker | `ALLOWED_COUNCILS` empty or bad, or a bucket binding missing. | Read the `[vars]` and `[[r2_buckets]]` blocks. | Fix and deploy again. |
 | Deploy fails | wrangler | `bucket_name` still `replace-me-…`, or the bucket does not exist. | wrangler error text. | Use the bucket names from step 1. |
-| 500 or 403 | Worker | `COUNCIL_MAP` not valid: not JSON, a duplicate, a domain pattern, an upper-case email, a council not allowed, a bad role. It fails closed. **Check the merged `silo-kc/email-map` code and tests for which status it gives.** | `npx wrangler@4 secret list --config worker/wrangler.local.toml` shows that the name exists (not the value). | Make the map again from the rules in step 4. Put it again. |
-| 403 | Worker | Email (or service token Client ID) not in `COUNCIL_MAP`. The email in the map must be the exact lower-case email of the sign-in. | Step 7: compare the email in the token with the map. | Add the exact entry. Put the secret again. Sign in again. |
-| 403 for everyone | Worker | `CLAIM_SOURCE` missing or wrong. Without `email_map`, the Worker looks for a `council_id` claim, and a One-time PIN token has none. | Read `[vars]`. | Set `CLAIM_SOURCE = "email_map"`. Deploy again. |
+| 500 for every request | Worker | `COUNCIL_MAP` missing, or not valid: not JSON, not an array, empty, more than 500 entries, an extra or missing key, a key two times in one entry, an email or service token two times, a domain pattern, an upper-case or non-ASCII email, a council not in `ALLOWED_COUNCILS`, a role other than `officer` or `staff`. The whole map is refused (fail closed). The Worker checks the configuration first, so the 500 comes before the method and token checks, also for `/`. | `npx wrangler@4 secret list --config worker/wrangler.local.toml` shows that the name exists (not the value). Check `worker/COUNCIL_MAP.json` against the rules in step 4.5. | Make the map again from the rules in step 4.5. Put it again (step 4.6). |
+| 500 for every request, after a council change | Worker | `ALLOWED_COUNCILS` no longer has a council that `COUNCIL_MAP` uses. | Compare the councils in the map with `ALLOWED_COUNCILS`. | Order: to remove a council, change `COUNCIL_MAP` first, then `ALLOWED_COUNCILS`. To add a council, change `ALLOWED_COUNCILS` first, then `COUNCIL_MAP`. |
+| 500 for every request | Worker | `CLAIM_SOURCE` missing, or not exactly `email_map` or `token_claims` (case, spaces and other words count as wrong). | Read `[vars]`. | Set `CLAIM_SOURCE = "email_map"`. Deploy again. |
+| 403 for every sign-in | Worker | `CLAIM_SOURCE = "token_claims"`. That mode reads a `council_id` claim and ignores `COUNCIL_MAP`. A One-time PIN token has no such claim. | Read `[vars]`. | Set `CLAIM_SOURCE = "email_map"`. Deploy again. |
+| 403 | Worker | Email not in `COUNCIL_MAP` (unmapped email). Or a token with no email and a service token Client ID that is not in the map. There is no fallback from the email to the Client ID or to a token claim. The map entry must be the lower-case form of the sign-in email. | Step 7: compare the email in the token with the map. | Add the exact entry. Put the secret again. Sign in again. |
 | 401 | Worker | `ACCESS_AUD` does not match the AUD tag of this application. | Compare with the application Overview. | Copy the tag again. Deploy again. |
 | 401 | Worker | `ACCESS_TEAM_DOMAIN` is another real team. The token issuer does not match. | Compare with Zero Trust settings. | Fix the team domain. |
 | 503 | Worker | `ACCESS_TEAM_DOMAIN` is not a real team: the key set cannot be fetched. | Open `https://<TEAM>.cloudflareaccess.com/cdn-cgi/access/certs`. Expect JSON keys. | Fix the team domain. |
