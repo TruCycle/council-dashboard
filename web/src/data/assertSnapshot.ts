@@ -11,18 +11,36 @@ import {
   SNAPSHOT_FILES,
   SUPPRESSION_K,
 } from '@council/contracts'
-import type { SnapshotFile } from '@council/contracts'
+import type { Operations, SnapshotFile } from '@council/contracts'
 import type { Showcase } from './showcase'
 
 export class SnapshotError extends Error {
   override name = 'SnapshotError'
+  /** The HTTP status, when the server answered with an error. */
+  readonly status: number | undefined
+  constructor(message: string, status?: number) {
+    super(message)
+    this.status = status
+  }
 }
+
+/**
+ * Files that the Worker serves to role `staff` only. Every other role gets a
+ * 404 (worker/src/data.ts). The council screens never read them.
+ */
+export const STAFF_ONLY_FILES = ['operations.json'] as const
+export type StaffOnlyFile = (typeof STAFF_ONLY_FILES)[number]
+export type CouncilFile = Exclude<SnapshotFile, StaffOnlyFile>
+/** The files that every council screen loads. */
+export const COUNCIL_FILES: readonly CouncilFile[] = SNAPSHOT_FILES.filter(
+  (file): file is CouncilFile => !(STAFF_ONLY_FILES as readonly string[]).includes(file),
+)
 
 /** The same pattern as the safe id of the contract. */
 const SAFE_ID = /^[a-z0-9][a-z0-9-]{0,62}$/
 
-/** Which key of the showcase each snapshot file fills. */
-export const SNAPSHOT_KEYS: Record<SnapshotFile, keyof Showcase> = {
+/** Which key of the showcase each council file fills. */
+export const SNAPSHOT_KEYS: Record<CouncilFile, keyof Showcase> = {
   'manifest.json': 'manifest',
   'overview.json': 'overview',
   'outcomes.json': 'outcomes',
@@ -34,7 +52,6 @@ export const SNAPSHOT_KEYS: Record<SnapshotFile, keyof Showcase> = {
   'leaderboard.json': 'leaderboard',
   'council-data.json': 'councilData',
   'exports.json': 'exports',
-  'operations.json': 'operations',
 }
 
 type Json = Record<string, unknown>
@@ -180,6 +197,34 @@ function assertLeaderboard(board: Json, k: number): void {
 }
 
 /**
+ * Checks one rate (review round 3, SF-2). A percent is published only when
+ * both parts are published exactly:
+ * - numerator and denominator are "value" cells: the percent is null or the
+ *   number Math.round(100 * n / d);
+ * - the numerator is "zero" and the denominator a "value": null or 0 (the
+ *   builder gives null, the fixtures give 0; neither tells anything new);
+ * - any other pair: the percent is null. So a percent never travels with a
+ *   hidden part.
+ */
+function assertRate(file: string, where: string, value: unknown, k: number): void {
+  need(file, isObject(value), `${where} is missing`)
+  const rate = value as Json
+  assertCell(file, `${where}.numerator`, rate.numerator, k)
+  assertCell(file, `${where}.denominator`, rate.denominator, k)
+  need(file, 'percent' in rate, `${where}.percent is missing`)
+  const { percent } = rate
+  if (percent === null) return
+  const n = rate.numerator as Json
+  const d = rate.denominator as Json
+  need(file, typeof percent === 'number' && Number.isFinite(percent), `${where}.percent is not a number or null`)
+  need(file, d.state === 'value', `${where}.percent must be null: the denominator is not a published value`)
+  const expected =
+    n.state === 'value' ? Math.round((100 * (n.value as number)) / (d.value as number)) : n.state === 'zero' ? 0 : null
+  need(file, expected !== null, `${where}.percent must be null: the numerator is not a published value`)
+  need(file, percent === expected, `${where}.percent is not the rounded share of its parts`)
+}
+
+/**
  * Checks the files of one snapshot and returns them as a showcase.
  * - Each file is an object.
  * - The manifest is of the snapshot that the index names, of the same major
@@ -195,8 +240,8 @@ function assertLeaderboard(board: Json, k: number): void {
  * - leaderboard.json follows the position, ranking, rate and accounts rules
  *   of the contract (see assertLeaderboard).
  */
-export function assertSnapshot(snapshotId: string, files: Record<SnapshotFile, unknown>): Showcase {
-  for (const file of SNAPSHOT_FILES) need(file, isObject(files[file]), 'the file is not an object')
+export function assertSnapshot(snapshotId: string, files: Record<CouncilFile, unknown>): Showcase {
+  for (const file of COUNCIL_FILES) need(file, isObject(files[file]), 'the file is not an object')
 
   const manifest = files['manifest.json'] as Json
   const rawK = manifest.suppression_k
@@ -206,7 +251,7 @@ export function assertSnapshot(snapshotId: string, files: Record<SnapshotFile, u
     `suppression_k must be a whole number of ${SUPPRESSION_K} or more`,
   )
   const k = rawK as number
-  for (const file of SNAPSHOT_FILES) assertCellsDeep(file, file.replace('.json', ''), files[file], k)
+  for (const file of COUNCIL_FILES) assertCellsDeep(file, file.replace('.json', ''), files[file], k)
   const version = typeof manifest.contract_version === 'string' ? manifest.contract_version : ''
   const major = /^(\d+)\.\d+\.\d+$/.exec(version)?.[1]
   need('manifest.json', major !== undefined && major === CONTRACT_VERSION.split('.')[0], `contract version ${version || 'missing'} is not version ${CONTRACT_VERSION.split('.')[0]}`)
@@ -221,7 +266,10 @@ export function assertSnapshot(snapshotId: string, files: Record<SnapshotFile, u
   const overview = files['overview.json'] as Json
   cells('overview.json', 'counts', overview.counts, COUNT_IDS, k)
   if (overview.previous_week !== null) cells('overview.json', 'previous_week', overview.previous_week, COUNT_IDS, k)
-  need('overview.json', isObject(overview.rates) && isObject(overview.rates.peer_handover), 'rates are missing')
+  need('overview.json', isObject(overview.rates), 'rates are missing')
+  for (const name of ['pass', 'peer_handover', 'overall_handover']) {
+    assertRate('overview.json', `rates.${name}`, (overview.rates as Json)[name], k)
+  }
 
   const outcomes = files['outcomes.json'] as Json
   need('outcomes.json', Array.isArray(outcomes.rows) && isObject(outcomes.total), 'rows or total are missing')
@@ -259,6 +307,53 @@ export function assertSnapshot(snapshotId: string, files: Record<SnapshotFile, u
   // The checks above cover what the screens of silo KD and S17 read. Each
   // screen silo adds the checks of its own file here.
   const showcase: Partial<Record<keyof Showcase, unknown>> = {}
-  for (const file of SNAPSHOT_FILES) showcase[SNAPSHOT_KEYS[file]] = files[file]
+  for (const file of COUNCIL_FILES) showcase[SNAPSHOT_KEYS[file]] = files[file]
   return showcase as Showcase
+}
+
+function hasCell(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(hasCell)
+  if (!isObject(value)) return false
+  return 'state' in value || Object.values(value).some(hasCell)
+}
+
+function isTime(value: unknown): value is string {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value) && !Number.isNaN(Date.parse(value))
+}
+
+/**
+ * Checks operations.json (role staff only). It holds the facts of the
+ * builder run of this council and the isolation results: never a figure of
+ * residents, so it has no cell. A key that the contract does not name is
+ * not read and not shown.
+ */
+export function assertOperations(value: unknown): Operations {
+  const file = 'operations.json'
+  need(file, isObject(value), 'the file is not an object')
+  const ops = value as Json
+  need(file, !hasCell(ops), 'the file has a cell (it must hold run facts only)')
+  const run = ops.builder_run
+  need(file, isObject(run), 'builder_run is missing')
+  const r = run as Json
+  need(file, isTime(r.started_at) && isTime(r.finished_at), 'the run times are not UTC times')
+  need(file, isCount(r.events_read) && isCount(r.events_rejected), 'the event counts are not whole numbers of 0 or more')
+  need(file, typeof r.sum_rule_passed === 'boolean', 'sum_rule_passed is not true or false')
+  need(file, Array.isArray(ops.isolation_tests), 'isolation_tests is missing')
+  for (const test of ops.isolation_tests as unknown[]) {
+    need(
+      file,
+      isObject(test) && typeof test.id === 'string' && /^[A-Z]{2,5}-\d{2}$/.test(test.id) && typeof test.passed === 'boolean',
+      'an isolation result is not an id and true or false',
+    )
+  }
+  return {
+    builder_run: {
+      started_at: r.started_at as string,
+      finished_at: r.finished_at as string,
+      events_read: r.events_read as number,
+      events_rejected: r.events_rejected as number,
+      sum_rule_passed: r.sum_rule_passed as boolean,
+    },
+    isolation_tests: (ops.isolation_tests as Json[]).map((t) => ({ id: t.id as string, passed: t.passed as boolean })),
+  }
 }

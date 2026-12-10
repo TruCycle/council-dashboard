@@ -4,7 +4,7 @@ import { sharePercent } from '../data/outcomeParts'
 import { screenIsUnsafe } from '../data/guards'
 import type { Showcase } from '../data/source'
 import { formatCount, formatWeek } from '../lib/format'
-import { Card, DataTable, LabelKey, LoadErrorCard, ShareBar, StateCell, StatTile, type Column } from '../parts'
+import { Card, DataTable, DefinitionLinks, LabelKey, LoadErrorCard, ShareBar, StateCell, StatTile, type Column } from '../parts'
 import { Screen } from './Screen'
 
 interface WeekRow {
@@ -57,6 +57,7 @@ function Body({ data }: { data: Showcase }) {
               </li>
             ))}
           </ol>
+          <DefinitionLinks ids={stages.map((s) => s.count_id)} className="mt-4" />
           <LabelKey className="mt-4" />
         </Card>
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-1">
@@ -75,6 +76,7 @@ function Body({ data }: { data: Showcase }) {
 
       <Card title="Week by week" caption="Fixed weeks only. No free date range in the first release.">
         <DataTable caption="Week by week" columns={WEEK_COLUMNS} rows={weeks} rowKey={(r) => r.week} className="mt-3" />
+        <DefinitionLinks ids={WEEK_COLUMNS.slice(1).map((c) => c.key)} className="mt-3" />
       </Card>
     </>
   )

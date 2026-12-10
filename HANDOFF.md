@@ -24,6 +24,21 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 08:30 (UK) — Claude Code (builder subagent) — silo KH
+
+**Linear:** DEP-338
+**Done:**
+- 9a7b3e7 Metric dictionary: `contracts/dictionary/metrics.json` (23 entries), loader `contracts/src/dictionary.ts`, one export line in `contracts/src/index.ts`.
+- 42c7c69 SF-1: officer screens load when operations.json is a 404. The council load no longer reads operations.json. `loadOperations` is the staff check.
+- ddf942b SF-2: the percent of each overview rate is checked against its parts.
+- f344f5c S11 Definitions, DefinitionLink part and links on S2, S3, S4, S12 Operations, S13 Admin, staff menu entries.
+- d3c4cd9 DPIA draft: `doc/dpia/council-dashboard-dpia-changes-DRAFT.md` (not legal advice).
+**State:** `npm run check` pass (814 unit tests, 22 script tests). `npm run check:dist` pass. Branch not pushed (the coordinator pushes).
+**Open PRs:** none. The owner opens PRs.
+**Blockers:** none.
+**Next 3 actions:** 1. Independent review of the KH commits (security review: staff check and operations guard). 2. K0 decides on a contract field for the loop report and the officials list. 3. Owner reads the DPIA draft.
+**Waiting on the owner:** lawful basis questions in the DPIA draft. D-35 (accounts board). D-38 (uploads). Check the meanings of C4 and C5 against the PRD.
+
 ## 2026-12-10 07:55 (UK) — Claude Code (builder subagent) — silo KE
 
 **Linear:** DEP-335

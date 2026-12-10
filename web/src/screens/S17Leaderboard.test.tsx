@@ -293,9 +293,18 @@ describe('S17 Leaderboard: tenant isolation', () => {
     await ready()
     const files = snapshotFiles(published)
     const loaded = spy.mock.calls.map(([input]) => String(input))
-    expect(loaded.length).toBe(13)
+    // Every council file loads. The index and the staff check can add requests,
+    // so the test checks the set of paths, not the number of requests.
+    for (const path of Object.keys(files)) expect(loaded, path).toContain(path)
+    const allowed = new Set([...Object.keys(files), `/data/${published.manifest.snapshot_id}/operations.json`])
+    for (const path of loaded) expect(allowed.has(path), path).toBe(true)
     for (const path of loaded) {
       expect(path).not.toContain(published.manifest.council.id)
+      // The staff-only file answers 404 to an officer, so it holds nothing.
+      if (path.endsWith('/operations.json')) {
+        expect(files[path]).toBeUndefined()
+        continue
+      }
       const text = JSON.stringify(files[path])
       expect(text, path).toBeDefined()
       for (const name of forbidden) expect(text.includes(name), `${name} in ${path}`).toBe(false)

@@ -1,7 +1,7 @@
 import type { Role } from '@council/contracts'
 import { useCallback, useState, type ReactNode } from 'react'
 import type { Showcase } from '../data/source'
-import { useShowcase } from '../data/useShowcase'
+import { useShowcase, useStaffAccess } from '../data/useShowcase'
 import { CouncilShell, LoadErrorCard, LoadingState, ScopeLine } from '../parts'
 
 interface ScreenProps {
@@ -20,6 +20,8 @@ interface ScreenProps {
  */
 export function Screen({ title, lead, scope = true, role, children }: ScreenProps) {
   const { state, retry: load } = useShowcase()
+  // Asks the Worker once in a visit whether the staff entries may show.
+  useStaffAccess('once')
   // After "Try again" the button goes away. The shell then puts the focus on the h1.
   const [focusRequest, setFocusRequest] = useState(0)
   const retry = useCallback(() => {

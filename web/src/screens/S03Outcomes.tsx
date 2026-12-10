@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { screenIsUnsafe } from '../data/guards'
 import type { Showcase } from '../data/source'
 import { classNames } from '../lib/classNames'
-import { Badge, Card, DataTable, LabelKey, LinkButton, LoadErrorCard, StateCell, type Column } from '../parts'
+import { Badge, Card, DataTable, DefinitionLinks, LabelKey, LinkButton, LoadErrorCard, StateCell, type Column } from '../parts'
 import { Screen } from './Screen'
 
 /** The order of the outcome columns: the handovers first, the open items last. */
@@ -77,6 +77,7 @@ function Body({ data }: { data: Showcase }) {
           footer={total}
           className="mt-3.5"
         />
+        <DefinitionLinks ids={['C1', ...OUTCOME_ORDER]} className="mt-3" />
         <LabelKey className="mt-4" />
       </Card>
 

@@ -1,19 +1,19 @@
 // Leaderboard (S17): the snapshot assert of leaderboard.json, and the screen
 // guard that audits the ranked rows against the totals of the other files.
 // Synthetic data only: the published showcase of the fixtures and the stand-in.
-import { auditLines, cell, MIN_ACCOUNTS_FOR_BOARD, SNAPSHOT_FILES } from '@council/contracts'
-import type { Leaderboard, SnapshotFile } from '@council/contracts'
+import { auditLines, cell, MIN_ACCOUNTS_FOR_BOARD } from '@council/contracts'
+import type { Leaderboard } from '@council/contracts'
 import { showcase, showcaseAccountsBoard } from '@council/fixtures/showcase'
 import { describe, expect, it } from 'vitest'
 import { standin } from '../test/standin'
-import { assertSnapshot, SNAPSHOT_KEYS, SnapshotError } from './assertSnapshot'
+import { assertSnapshot, COUNCIL_FILES, SNAPSHOT_KEYS, SnapshotError, type CouncilFile } from './assertSnapshot'
 import { leaderboardLines, screenIsUnsafe, screenLines, unsafeLineNames } from './guards'
 import type { Showcase } from './showcase'
 
 const published = showcase as Showcase
 
-function files(data: Showcase): Record<SnapshotFile, unknown> {
-  return Object.fromEntries(SNAPSHOT_FILES.map((f) => [f, structuredClone(data[SNAPSHOT_KEYS[f]])])) as Record<SnapshotFile, unknown>
+function files(data: Showcase): Record<CouncilFile, unknown> {
+  return Object.fromEntries(COUNCIL_FILES.map((f) => [f, structuredClone(data[SNAPSHOT_KEYS[f]])])) as Record<CouncilFile, unknown>
 }
 
 function withBoard(change: (board: Leaderboard) => void, data: Showcase = published): Showcase {

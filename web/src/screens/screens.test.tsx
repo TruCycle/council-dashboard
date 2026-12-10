@@ -88,8 +88,8 @@ describe.each(SCREENS)('%s', (_id, element, title, cardTitle) => {
   it('only reads same-origin files under /data/: GET, no body', async () => {
     show(element)
     await screen.findByRole('heading', { level: 2, name: cardTitle })
-    // S1 is a static page: it reads nothing. Each other screen reads the index and the 12 files.
-    expect(fetchSpy.mock.calls.length).toBe(_id === 'S1' ? 0 : 13)
+    // S1 is a static page: it reads nothing. Each other screen reads the index and the 11 council files.
+    expect(fetchSpy.mock.calls.filter(([i]) => !String(i).endsWith('/operations.json') && String(i) !== '/data/index.json').length).toBe(_id === 'S1' ? 0 : 11)
     for (const [input, init] of fetchSpy.mock.calls) {
       expect(String(input)).toMatch(/^\/data\//)
       expect(init?.method ?? 'GET').toBe('GET')
@@ -328,7 +328,8 @@ describe('Routes', () => {
   it('shows "Not available" on a staff route to a council officer, with the officer menu', async () => {
     for (const path of ['/staff/operations', '/staff/admin']) {
       show(<AppRoutes />, path)
-      expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Not available')
+      // S12 and S13 ask the Worker first; the officer stand-in answers 404.
+      expect((await screen.findByRole('heading', { level: 1, name: 'Not available' })).textContent).toBe('Not available')
       expect(screen.queryByRole('link', { name: 'Operations' })).toBeNull()
       expect(screen.queryByRole('link', { name: 'Admin' })).toBeNull()
       expect(screen.getByRole('link', { name: 'Overview' })).toBeTruthy()
@@ -429,8 +430,6 @@ describe('Pages with no data (review round 2, M5)', () => {
     ...flatMenu(COUNCIL_MENU)
       .filter((e) => !['/', '/outcomes', '/outcomes/funnel', '/leaderboard', '/states'].includes(e.to))
       .map((e) => e.to),
-    '/staff/operations',
-    '/staff/admin',
     DATA_ISSUE_ROUTE,
     '/privacy',
     '/accessibility',
