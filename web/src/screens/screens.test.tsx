@@ -8,7 +8,7 @@ import { sharePercent } from '../data/outcomeParts'
 import { loadShowcase } from '../data/source'
 import { filePath, serveSnapshot } from '../test/serveSnapshot'
 import { standin } from '../test/standin'
-import { AppRoutes } from '../App'
+import { AppRoutes, BUILT_ROUTES } from '../App'
 import { COUNCIL_MENU, DATA_ISSUE_ROUTE, flatMenu } from '../parts'
 import { S01SignIn } from './S01SignIn'
 import { S02Overview } from './S02Overview'
@@ -311,10 +311,10 @@ describe('S18 States', () => {
 })
 
 describe('Routes', () => {
-  it('shows a placeholder for a screen of another silo', async () => {
-    show(<AppRoutes />, '/zones')
-    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Zones')
-    expect(await screen.findByText('This screen is built by another silo')).toBeTruthy()
+  it('has a built screen for every entry of the council menu', () => {
+    // Silos KD, KE, KF, KG and KH have built every council screen. A menu
+    // entry without a screen would fall back to the placeholder.
+    for (const entry of flatMenu(COUNCIL_MENU)) expect(BUILT_ROUTES, entry.to).toContain(entry.to)
   })
 
   it('has no route for an item action', async () => {
@@ -428,7 +428,7 @@ describe('Load error card (review round 2, S7)', () => {
 describe('Pages with no data (review round 2, M5)', () => {
   const STATIC = [
     ...flatMenu(COUNCIL_MENU)
-      .filter((e) => !['/', '/outcomes', '/outcomes/funnel', '/leaderboard', '/council-data', '/exports', '/states'].includes(e.to))
+      .filter((e) => !BUILT_ROUTES.includes(e.to))
       .map((e) => e.to),
     DATA_ISSUE_ROUTE,
     '/privacy',
@@ -446,8 +446,9 @@ describe('Pages with no data (review round 2, M5)', () => {
   })
 
   it('a placeholder still shows the shell, the banner and the menu', async () => {
-    show(<AppRoutes />, '/zones')
-    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Zones')
+    // The footer pages (privacy, accessibility, data issue) are still placeholders.
+    show(<AppRoutes />, '/privacy')
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Privacy notice')
     expect(screen.getByRole('navigation', { name: 'Main' })).toBeTruthy()
     expect(screen.getAllByRole('status').some((s) => s.textContent?.includes('Synthetic data'))).toBe(true)
     expect(screen.queryByText(/^Loading/)).toBeNull()

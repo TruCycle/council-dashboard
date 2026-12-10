@@ -275,7 +275,8 @@ describe('loadShowcase', () => {
 
   it('accepts every cell state of the contract', async () => {
     const all = [cell.value(9), cell.zero(), cell.notCaptured(), cell.suppressed(), cell.partialTotal(22), cell.noFigure()]
-    serveSnapshot(changed((d) => (d.flows.frequency = all.map((c) => ({ week_start: '2026-11-30', exchanges: c })))))
+    const mondays = ['2026-10-26', '2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30']
+    serveSnapshot(changed((d) => (d.flows.frequency = all.map((c, i) => ({ week_start: mondays[i]!, exchanges: c })))))
     await expect(loadShowcase()).resolves.toBeTruthy()
   })
 

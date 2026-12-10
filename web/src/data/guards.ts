@@ -1,7 +1,8 @@
-// The lines of figures that a reader sees on the guarded screens (S2, S3,
-// S4, S17). They go through `findRecoverableCells` (which uses `auditLines`) of the
-// contract together, because a reader can combine every screen. This file has
-// no suppression rule of its own and does no arithmetic.
+// The lines of figures that a reader sees on the guarded screens: silo KD
+// (S2, S3, S4), silo KE (S17) and silo KG (S5, S6, S7, S8, S16). They go
+// through `findRecoverableCells` (which uses `auditLines`) of the contract
+// together, because a reader can combine every screen. This file has no
+// suppression rule of its own and does no arithmetic.
 //
 // Each cell has an id. A figure that two places publish (for example C1 in
 // the overview, in the totals row of the outcomes and in the funnel) has one
@@ -18,11 +19,24 @@
 //   parts of a ward are the same figures. A partner is `partner <label>`.
 //   `flows b2c` and `flows b2b` are the partner channels of flows.json; their
 //   sum `partner channels` is published nowhere (state `no_figure`).
-import { cell, findRecoverableCells, OUTCOME_COUNT_IDS } from '@council/contracts'
+//   S5 shows `handed` as the exchanges of the week (flows frequency).
+// Ids of silo KG:
+// - `flows <material> <channel>`, `flows material <material>`: the flows table.
+// - `flows channel <channel>`: the exchanges of a channel. p2p is C3; b2c,
+//   b2b and recycling point together are C8 (the published model of the
+//   builder and of the fixtures).
+// - `flows week <date>`: the exchanges of a week. The week of the snapshot is
+//   `handed`; the week before is `previous C3` + `previous C8`.
+// - `flytipping reports`: the TruCycle reports of the week (the last week of
+//   the trend). The wards of the fly-tipping file have the zone ids above.
+// - `chain <stage id>`: a stage of the bulky waste chain. `offered` is C1,
+//   `reused_or_recycled` is `handed`, `flytipping_reports` is
+//   `flytipping reports`. A council stage is not a TruCycle figure: no line.
+import { cell, EXCHANGE_CHANNELS, findRecoverableCells, OUTCOME_COUNT_IDS } from '@council/contracts'
 import type { Cell, CountId, Line, RankRow, ZoneMeasure } from '@council/contracts'
 import type { Showcase } from './showcase'
 
-export type GuardedScreen = 'S2' | 'S3' | 'S4' | 'S17'
+export type GuardedScreen = 'S2' | 'S3' | 'S4' | 'S5' | 'S6' | 'S7' | 'S8' | 'S16' | 'S17'
 export type GuardedZoneColumn = 'listed' | 'handed_over'
 
 /** The lines of the S2 zone columns. A finding here hides that column only. */
@@ -124,6 +138,112 @@ export function leaderboardLines(data: Showcase): Line[] {
   return out
 }
 
+/** The cell of the week of the snapshot in a list of weeks, if the list has it. */
+function thisWeek<T extends { week_start: string }>(data: Showcase, list: readonly T[]): T | undefined {
+  return list.find((w) => w.week_start === data.manifest.week_start)
+}
+
+/** The Monday before a Monday (a date, "2026-11-30" gives "2026-11-23"). Date arithmetic only. */
+function weekBefore(weekStart: string): string {
+  return new Date(Date.parse(`${weekStart}T00:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10)
+}
+
+const FLYTIPPING_WEEK = 'flytipping reports'
+
+function flytippingWeekCell(data: Showcase): Cell {
+  return thisWeek(data, data.flytipping.trend)?.reports ?? cell.noFigure()
+}
+
+function channelCell(data: Showcase, channel: string): Cell {
+  return data.flows.by_channel.find((c) => c.channel === channel)?.exchanges ?? cell.noFigure()
+}
+
+/**
+ * The zone measures of S7 that S2 does not show: fly-tipping reports against
+ * the reports of the week, and recycling point use against the recycling
+ * point channel of flows.
+ */
+export function moreZoneLines(data: Showcase): Line[] {
+  return [
+    line('zones flytipping_reports', zoneParts(data, 'flytipping_reports'), [FLYTIPPING_WEEK, flytippingWeekCell(data)]),
+    line('zones recycling_point_use', zoneParts(data, 'recycling_point_use'), [
+      'flows channel recycling_point',
+      channelCell(data, 'recycling_point'),
+    ]),
+  ]
+}
+
+/**
+ * The lines of S5. The table of materials by channel (rows, columns, and
+ * the totals against C3 + C8), the channels against C3 and C8, and the
+ * exchanges of each week.
+ */
+export function flowLines(data: Showcase): Line[] {
+  const { counts, previous_week } = data.overview
+  const { by_channel, by_material, frequency } = data.flows
+  const handed: Part = ['handed', cell.noFigure()]
+  const channelPart = (ch: string): Part => [`flows channel ${ch}`, channelCell(data, ch)]
+  const lines: Line[] = [
+    line('flows p2p = C3', [channelPart('p2p')], ['C3', counts.C3]),
+    line('flows partner channels = C8', [channelPart('b2c'), channelPart('b2b'), channelPart('recycling_point')], ['C8', counts.C8]),
+    line('flows channels = C3 + C8', by_channel.map((c) => channelPart(c.channel)), handed),
+  ]
+  if (by_material.length > 0) {
+    const at = (m: string, ch: string, c: Cell): Part => [`flows ${m} ${ch}`, c]
+    for (const row of by_material) {
+      lines.push(
+        line(
+          `flows row ${row.material}`,
+          EXCHANGE_CHANNELS.map((ch) => at(row.material, ch, row.by_channel[ch])),
+          [`flows material ${row.material}`, row.total],
+        ),
+      )
+    }
+    for (const ch of EXCHANGE_CHANNELS) {
+      lines.push(line(`flows column ${ch}`, by_material.map((row) => at(row.material, ch, row.by_channel[ch])), channelPart(ch)))
+    }
+    lines.push(line('flows materials = C3 + C8', by_material.map((row): Part => [`flows material ${row.material}`, row.total]), handed))
+  }
+  const week = (w: { week_start: string; exchanges: Cell }): Part => [`flows week ${w.week_start}`, w.exchanges]
+  const current = thisWeek(data, frequency)
+  if (current) lines.push(line(`flows week ${current.week_start}`, [week(current)], handed))
+  const before = frequency.find((w) => w.week_start === weekBefore(data.manifest.week_start))
+  if (before && previous_week) {
+    lines.push(
+      line(`flows week ${before.week_start}`, [['previous C3', previous_week.C3], ['previous C8', previous_week.C8]], week(before)),
+    )
+  }
+  return lines
+}
+
+/** The lines of S8: the TruCycle reports of each ward and of "Area not known" against the reports of the week. */
+export function flytippingLines(data: Showcase): Line[] {
+  const index = new Map(data.zones.zones.map((z, i) => [z.zone_code, i]))
+  const parts = data.flytipping.reports_by_zone.map(
+    (r): Part => [
+      index.has(r.zone_code) ? `zone ${index.get(r.zone_code)} flytipping_reports` : `flytipping zone ${r.zone_code}`,
+      r.reports,
+    ],
+  )
+  parts.push(['zone unknown flytipping_reports', data.zones.unknown_area.flytipping_reports])
+  return [line('flytipping by zone', parts, [FLYTIPPING_WEEK, flytippingWeekCell(data)])]
+}
+
+/** The stages of S16 that repeat a TruCycle figure of another screen. */
+export function chainLines(data: Showcase): Line[] {
+  const { counts } = data.overview
+  const targets: Record<string, Part> = {
+    offered: ['C1', counts.C1],
+    reused_or_recycled: ['handed', cell.noFigure()],
+    flytipping_reports: [FLYTIPPING_WEEK, flytippingWeekCell(data)],
+  }
+  return data.chain.stages.flatMap((stage) => {
+    const target = targets[stage.id]
+    if (!target || stage.source !== 'trucycle') return []
+    return [line(`chain ${stage.id}`, [[`chain ${stage.id}`, stage.cell]], target)]
+  })
+}
+
 /** The lines that each guarded screen shows. A line can be on more than one screen. */
 export function screenLines(data: Showcase): Record<GuardedScreen, Line[]> {
   const { counts, previous_week } = data.overview
@@ -149,12 +269,18 @@ export function screenLines(data: Showcase): Record<GuardedScreen, Line[]> {
     line(`funnel ${s.count_id}`, [[`funnel ${s.count_id}`, s.cell]], [s.count_id, counts[s.count_id]]),
   )
 
+  const zones = [...zoneLines(data), ...moreZoneLines(data)]
   return {
     S2: [overview, ...zoneLines(data)],
     S3: [overview, ...outcomes],
     S4: [overview, ...previous, ...funnel],
     // S17 shows the ranked wards: the ward lines of S2 are its lines too.
     S17: [...zoneLines(data), ...leaderboardLines(data)],
+    S5: flowLines(data),
+    S6: [overview],
+    S7: zones,
+    S8: [...flytippingLines(data), ...zones.filter((l) => l.name === 'zones flytipping_reports')],
+    S16: chainLines(data),
   }
 }
 
@@ -186,5 +312,7 @@ const ZONE_ONLY: ReadonlySet<string> = new Set(Object.values(ZONE_LINE_NAMES).fl
  * not counted here: S2 hides that column (see `unsafeZoneColumns`).
  */
 export function screenIsUnsafe(data: Showcase, screen: GuardedScreen, unsafe: Set<string> = unsafeLineNames(data)): boolean {
+  // Only S2 hides a zone column in place of the screen. S7 shows every zone
+  // measure, so a zone finding stops S7.
   return screenLines(data)[screen].some((l) => !(screen === 'S2' && ZONE_ONLY.has(l.name)) && unsafe.has(l.name))
 }

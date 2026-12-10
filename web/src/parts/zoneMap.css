@@ -1,0 +1,67 @@
+/* The ward map of S7 (parts/ZoneMap.tsx). Every colour is a token of
+   design/tokens.json, read through theme(). The five steps are the zone
+   steps of the tokens. Leaflet sets a stroke and fill attribute on each
+   path; these rules win over the attributes. */
+
+.tc-ward {
+  stroke: theme('colors.tc.brand.surface');
+  stroke-width: 1.5px;
+  stroke-opacity: 1;
+  fill-opacity: 1;
+}
+
+.tc-ward-step-1 {
+  fill: theme('colors.tc.zone.1');
+}
+
+.tc-ward-step-2 {
+  fill: theme('colors.tc.zone.2');
+}
+
+.tc-ward-step-3 {
+  fill: theme('colors.tc.zone.3');
+}
+
+.tc-ward-step-4 {
+  fill: theme('colors.tc.zone.4');
+}
+
+.tc-ward-step-5 {
+  fill: theme('colors.tc.zone.5');
+}
+
+/* A real zero: no step. A figure that is not captured or not supplied: no step. */
+.tc-ward-zero {
+  fill: theme('colors.tc.brand.surface');
+}
+
+.tc-ward-none {
+  fill: theme('colors.tc.brand.soft');
+}
+
+/* Suppressed: hatched, never a step. The pattern is in ZoneMap.tsx. */
+.tc-ward-suppressed {
+  fill: url(#tc-ward-hatch);
+}
+
+.tc-ward.tc-ward-selected {
+  stroke: theme('colors.tc.brand.deep');
+  stroke-width: 3px;
+}
+
+.leaflet-container .leaflet-tooltip.tc-ward-tooltip {
+  padding: 1px 6px;
+  border: 1px solid theme('colors.tc.brand.line');
+  border-radius: theme('borderRadius.tc-sm');
+  background-color: theme('colors.tc.brand.surface');
+  box-shadow: none;
+  color: theme('colors.tc.brand.ink');
+  font-family: theme('fontFamily.sans');
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.leaflet-container {
+  font-family: theme('fontFamily.sans');
+}

@@ -268,3 +268,12 @@ test('r23 (KF): only UploadForm may hold a file input, and no other input type',
   assert.ok(findR23Problems(FORM, '<button>Claim</button>').includes('item action word'))
   assert.ok(findR23Problems(UPLOAD, "const label = 'Collect'").includes('item action word'))
 })
+
+test('r23 (KG): the boundary loader of S7 is on the allow-list, and only it', () => {
+  assert.deepEqual(findDataFileProblems(['web/src/data/boundary.ts', 'web/src/data/boundary.test.ts']), [])
+  assert.equal(findDataFileProblems(['web/src/data/boundaries.ts', 'web/src/data/map.ts']).length, 2)
+  const BOUNDARY = 'web/src/data/boundary.ts'
+  assert.deepEqual(findR23Problems(BOUNDARY, "  const response = await fetch(boundaryUrl(snapshotId), { credentials: 'same-origin', signal })"), [])
+  assert.deepEqual(findR23Problems(BOUNDARY, "  await fetch(url, { method: 'POST' })").length > 0, true)
+  assert.deepEqual(findR23Problems(BOUNDARY, "const tiles = 'https://tile.example.org/{z}/{x}/{y}.png'"), ['outside address'])
+})

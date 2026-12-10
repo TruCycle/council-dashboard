@@ -52,6 +52,8 @@ const ACTION_WORD =
 /** The files of web/src/data/. A new file there is reviewed first, then added here. */
 export const DATA_FILES = [
   'assertSnapshot.ts',
+  // Silo KG: the ward boundary file of S7 (same-origin GET, as source.ts).
+  'boundary.ts',
   'guards.ts',
   'outcomeParts.ts',
   'showcase.ts',
