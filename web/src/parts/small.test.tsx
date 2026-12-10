@@ -53,6 +53,27 @@ describe('OutcomeBar', () => {
     expect(rest.textContent).not.toMatch(/\d/)
   })
 
+  it('draws a segment only for a value: never for a partial total or any other state (M12)', () => {
+    const others: BarSegment[] = [
+      { id: 'p', label: 'Partner route', cell: cell.partialTotal(150), tone: 'muted' },
+      { id: 's', label: 'Stayed with owner', cell: cell.suppressed(), tone: 'soft' },
+      { id: 'n', label: 'Referred', cell: cell.notCaptured(), tone: 'mint' },
+      { id: 'z', label: 'Still open', cell: cell.zero(), tone: 'control' },
+      { id: 'f', label: 'Other', cell: cell.noFigure(), tone: 'deep' },
+    ]
+    const { container } = render(<OutcomeBar segments={others} total={cell.value(400)} />)
+    expect(drawn(container)).toEqual([])
+    const track = container.querySelector('[data-track]') as HTMLElement
+    expect(track.children.length).toBe(0)
+    expect(track.textContent).toBe('')
+    cleanup()
+    // One partial total between two values: only the values are drawn.
+    const mixed: BarSegment[] = [SEGMENTS[0] as BarSegment, others[0] as BarSegment, SEGMENTS[3] as BarSegment]
+    const again = render(<OutcomeBar segments={mixed} total={cell.value(400)} />)
+    expect(drawn(again.container).map((s) => s.dataset.segment)).toEqual(['a', 'd'])
+    expect(again.container.querySelector('[data-track]')?.textContent).toBe('100200')
+  })
+
   it('draws no segment when the total is not a published value', () => {
     for (const total of [cell.suppressed(), cell.partialTotal(300), cell.notCaptured(), cell.zero()]) {
       const { container } = render(<OutcomeBar segments={SEGMENTS} total={total} />)
