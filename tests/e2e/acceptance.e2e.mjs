@@ -185,18 +185,23 @@ test('S2 keyboard: definition link opens and focuses the named entry', async () 
   } catch (error) { await saveFailure(page, error); throw error } finally { await page.close() }
 })
 
-test('S11 mobile: metric search filters locally and jumps to the chosen definition', async () => {
+test('S11 mobile: the dictionary table scrolls locally and search preserves keyboard navigation', async () => {
   const { page, requests, errors } = await open('/definitions', cases.viewports[1])
   try {
-    const index = page.getByRole('navigation', { name: 'Metric index' })
+    const index = page.getByRole('table', { name: 'Metric dictionary' })
     const search = page.getByRole('searchbox', { name: 'Search metrics' })
+    const scrollRegion = page.getByRole('region', { name: 'Metric dictionary' })
+    await scrollRegion.focus()
+    await page.keyboard.press('ArrowRight')
+    await page.waitForFunction(() => document.activeElement?.scrollLeft > 0)
     const initialRequests = requests.length
     await search.fill('zz-no-metric')
     await page.getByText('No matching metrics.', { exact: true }).waitFor()
-    assert.equal(await index.getByRole('link').count(), 0)
+    assert.equal(await index.count(), 0)
     await search.fill('c3')
     const link = index.getByRole('link')
     assert.equal(await link.count(), 1)
+    assert.deepEqual(await index.getByRole('columnheader').allTextContents(), ['Metric', 'Meaning', 'Source', 'Known limits'])
     assert.equal(requests.length, initialRequests, 'Filtering the bundled index makes no network request')
     await search.scrollIntoViewIfNeeded()
     await page.screenshot({ path: join(artifacts, 'S11-search-390.png') })

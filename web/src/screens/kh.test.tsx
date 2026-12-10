@@ -52,20 +52,27 @@ describe('S11 Definitions', () => {
   it('filters the index by metric ID and keeps definition anchors available', () => {
     show('/definitions')
     const search = screen.getByRole('searchbox', { name: 'Search metrics' })
-    const index = within(screen.getByRole('navigation', { name: 'Metric index' }))
+    const index = () => within(screen.getByRole('table', { name: 'Metric dictionary' }))
     fireEvent.change(search, { target: { value: ' c3 ' } })
-    expect(index.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([`/definitions#${definitionAnchor('C3')}`])
+    expect(index().getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([`/definitions#${definitionAnchor('C3')}`])
     expect(document.getElementById(definitionAnchor('C1'))).not.toBeNull()
     fireEvent.change(search, { target: { value: 'zz-no-metric' } })
-    expect(index.queryAllByRole('link')).toEqual([])
+    expect(screen.queryByRole('table', { name: 'Metric dictionary' })).toBeNull()
     expect(screen.getByText('No matching metrics.', { selector: '[role="status"]' })).toBeTruthy()
     fireEvent.change(search, { target: { value: '' } })
-    expect(index.getAllByRole('link')).toHaveLength(METRIC_DICTIONARY.entries.length)
+    expect(index().getAllByRole('link')).toHaveLength(METRIC_DICTIONARY.entries.length)
   })
 
   it('links every metric in the index and focuses the selected definition', async () => {
     show('/definitions')
-    const links = within(screen.getByRole('navigation', { name: 'Metric index' })).getAllByRole('link')
+    const table = within(screen.getByRole('table', { name: 'Metric dictionary' }))
+    expect(table.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['Metric', 'Meaning', 'Source', 'Known limits'])
+    const entry = METRIC_DICTIONARY.entries[0]!
+    const firstRow = within(table.getAllByRole('row')[1]!)
+    expect(firstRow.getByRole('rowheader').textContent).toContain(entry.label)
+    expect(firstRow.getByText(entry.meaning)).toBeTruthy()
+    expect(firstRow.getByText(entry.limits[0]!)).toBeTruthy()
+    const links = table.getAllByRole('link')
     expect(links.map((link) => link.getAttribute('href'))).toEqual(
       METRIC_DICTIONARY.entries.map((entry) => `/definitions#${definitionAnchor(entry.id)}`),
     )

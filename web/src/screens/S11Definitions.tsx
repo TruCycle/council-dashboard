@@ -1,7 +1,7 @@
 import { definitionAnchor, METRIC_DICTIONARY, type MetricEntry } from '@council/contracts'
 import { useEffect, useId, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Badge, Card, CouncilShell, SourceBadge, TEXT_LINK } from '../parts'
+import { Badge, Card, CouncilShell, DataTable, SourceBadge, TEXT_LINK, type Column } from '../parts'
 
 /** The groups of the dictionary, in the order of the file. */
 function groups(entries: readonly MetricEntry[]): [string, MetricEntry[]][] {
@@ -14,6 +14,40 @@ const dictionaryGroups = groups(METRIC_DICTIONARY.entries)
 
 const TERM = 'text-xs font-semibold uppercase tracking-[0.04em] text-tc-brand-muted'
 const searchClass = 'mt-1 block min-h-11 w-full max-w-md rounded-tc-sm border border-tc-brand-control bg-tc-brand-surface px-3 text-tc-brand-ink'
+
+const metricColumns: readonly Column<MetricEntry>[] = [
+  {
+    key: 'metric',
+    header: 'Metric',
+    render: (entry) => (
+      <div className="min-w-28">
+        <Link to={`#${definitionAnchor(entry.id)}`} className={`${TEXT_LINK} inline-block py-1`}>
+          {entry.label}
+        </Link>
+        <p className="text-xs text-tc-brand-muted">{entry.group}</p>
+      </div>
+    ),
+  },
+  {
+    key: 'meaning',
+    header: 'Meaning',
+    render: (entry) => <p className="min-w-40">{entry.meaning}</p>,
+  },
+  {
+    key: 'source',
+    header: 'Source',
+    render: (entry) => <SourceBadge source={entry.source === 'council_supplied' ? 'council_upload' : 'trucycle'} />,
+  },
+  {
+    key: 'limits',
+    header: 'Known limits',
+    render: (entry) => (
+      <ul className="min-w-36 space-y-1">
+        {entry.limits.map((limit) => <li key={limit}>{limit}</li>)}
+      </ul>
+    ),
+  },
+]
 
 function Entry({ entry }: { entry: MetricEntry }) {
   const headingId = useId()
@@ -99,22 +133,9 @@ export function S11Definitions() {
         <p role="status" className="mt-2 text-sm text-tc-brand-body">
           {terms.length > 0 && (matchingEntries.length === 0 ? 'No matching metrics.' : `${matchingEntries.length} ${matchingEntries.length === 1 ? 'metric' : 'metrics'} found.`)}
         </p>
-        <nav aria-label="Metric index" className="mt-3 grid gap-4 sm:grid-cols-2">
-          {groups(matchingEntries).map(([group, entries]) => (
-            <div key={group}>
-              <p className={TERM}>{group}</p>
-              <ul className="mt-1">
-                {entries.map((entry) => (
-                  <li key={entry.id}>
-                    <Link to={`#${definitionAnchor(entry.id)}`} className={`${TEXT_LINK} inline-block py-2`}>
-                      {entry.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </nav>
+        {matchingEntries.length > 0 && (
+          <DataTable caption="Metric dictionary" columns={metricColumns} rows={matchingEntries} rowKey={(entry) => entry.id} className="mt-3" />
+        )}
       </Card>
       {dictionaryGroups.map(([group, entries]) => (
         <Card key={group} title={group}>
