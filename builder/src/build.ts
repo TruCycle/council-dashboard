@@ -123,8 +123,10 @@ const _filesAreComplete: Record<SnapshotFile, unknown> = {} as SnapshotFiles
 void _filesAreComplete
 
 export interface BuildReport {
-  /** The figures that the suppression loop hid beyond the contract helpers. */
+  /** The figures that the cross-file loop hid beyond rule 1 and the contract helpers. */
   extraHidden: string[]
+  /** The figures that the contract helpers (protectTable, protectList) hid beyond rule 1. */
+  helperHidden: string[]
   eventsRead: number
   eventsRejected: number
 }
@@ -447,8 +449,111 @@ export function buildSnapshotWithReport(events: readonly unknown[], options: Bui
     'exports.json': { history: [] },
     'operations.json': operations,
   }
+  assertEveryFigureAudited(files, plan, c, {
+    week: W,
+    previous,
+    partners: council.partners.map((p, i) => ({ label: p.label, id: partnerIds[i]! })),
+  })
   assertPublishable(files, k, council, options.councils)
-  return { files, report: { extraHidden: result.extraHidden, eventsRead: own.length, eventsRejected: rejected.length } }
+  return { files, report: { extraHidden: result.extraHidden, helperHidden: result.helperHidden, eventsRead: own.length, eventsRejected: rejected.length } }
+}
+
+interface FigureKeys {
+  week: string
+  previous: string
+  /** The label and the figure id of each partner. */
+  partners: readonly { label: string; id: string }[]
+}
+
+/**
+ * The figure id of every published cell, by its place in the files. A cell
+ * that is no figure (a partner has no listed count) has the id null.
+ */
+export function publishedFigures(files: SnapshotFiles, keys: FigureKeys): { where: string; id: string | null; cell: Cell }[] {
+  const out: { where: string; id: string | null; cell: Cell }[] = []
+  const put = (where: string, id: string | null, value: Cell) => out.push({ where, id, cell: value })
+  const W = keys.week
+  const o = files['overview.json']
+  for (const id of COUNT_IDS) put(`overview.counts.${id}`, countId(id, W), o.counts[id])
+  if (o.previous_week) for (const id of COUNT_IDS) put(`overview.previous_week.${id}`, countId(id, keys.previous), o.previous_week[id])
+  const rates: [keyof Overview['rates'], string, string][] = [
+    ['pass', countId('C2', W), countId('C1', W)],
+    ['peer_handover', countId('C3', W), countId('C1', W)],
+    ['overall_handover', handedOverId(W), countId('C1', W)],
+  ]
+  for (const [name, num, den] of rates) {
+    put(`overview.rates.${name}.numerator`, num, o.rates[name].numerator)
+    put(`overview.rates.${name}.denominator`, den, o.rates[name].denominator)
+  }
+  const out_ = files['outcomes.json']
+  out_.rows.forEach((row, r) => {
+    put(`outcomes.rows.${r}.listed`, `outcomes:${r}:listed`, row.listed)
+    for (const id of OUTCOME_COUNT_IDS) put(`outcomes.rows.${r}.${id}`, `outcomes:${r}:${id}`, row.outcomes[id])
+  })
+  put('outcomes.total.listed', countId('C1', W), out_.total.listed)
+  for (const id of OUTCOME_COUNT_IDS) put(`outcomes.total.${id}`, countId(id, W), out_.total.outcomes[id])
+  files['funnel.json'].stages.forEach((s) => put(`funnel.${s.count_id}`, countId(s.count_id, W), s.cell))
+  const flows = files['flows.json']
+  flows.by_channel.forEach((ch) => put(`flows.by_channel.${ch.channel}`, channelId(ch.channel), ch.exchanges))
+  flows.by_material.forEach((m) => {
+    for (const ch of EXCHANGE_CHANNELS) put(`flows.${m.material}.${ch}`, `flows:${m.material}:${ch}`, m.by_channel[ch])
+    put(`flows.${m.material}.total`, `flows:${m.material}`, m.total)
+  })
+  flows.frequency.forEach((f) => put(`flows.frequency.${f.week_start}`, handedOverId(f.week_start), f.exchanges))
+  const zones = files['zones.json']
+  const zoneId = (m: ZoneMeasure, code: string) => `zones:${m}:${code}`
+  zones.zones.forEach((z) => ZONE_MEASURES.forEach((m) => put(`zones.${z.zone_code}.${m}`, zoneId(m, z.zone_code), z.measures[m])))
+  ZONE_MEASURES.forEach((m) => put(`zones.unknown.${m}`, zoneId(m, UNKNOWN_ZONE), zones.unknown_area[m]))
+  const ft = files['flytipping.json']
+  ft.reports_by_zone.forEach((z) => put(`flytipping.${z.zone_code}`, zoneId('flytipping_reports', z.zone_code), z.reports))
+  ft.trend.forEach((t) => put(`flytipping.trend.${t.week_start}`, flytippingId(t.week_start), t.reports))
+  const chainIds: Record<string, string> = { offered: countId('C1', W), reused_or_recycled: handedOverId(W), flytipping_reports: flytippingId(W) }
+  files['chain.json'].stages.forEach((s) => put(`chain.${s.id}`, chainIds[s.id] ?? `unknown chain stage ${s.id}`, s.cell))
+  const lb = files['leaderboard.json']
+  const zoneByName = new Map(zones.zones.map((z) => [z.name, z.zone_code]))
+  lb.zones.forEach((row) => {
+    const code = zoneByName.get(row.label) ?? `unknown zone ${row.label}`
+    put(`leaderboard.${code}.listed`, zoneId('listed', code), row.measures.listed)
+    put(`leaderboard.${code}.handed_over`, zoneId('handed_over', code), row.measures.handed_over)
+    put(`leaderboard.${code}.rate.numerator`, zoneId('handed_over', code), row.handover_rate.numerator)
+    put(`leaderboard.${code}.rate.denominator`, zoneId('listed', code), row.handover_rate.denominator)
+  })
+  const partnerByLabel = new Map(keys.partners.map((p) => [p.label, p.id]))
+  lb.partners.forEach((row) => {
+    const id = partnerByLabel.get(row.label) ?? `unknown partner ${row.label}`
+    put(`leaderboard.partner.${row.label}.handed_over`, id, row.measures.handed_over)
+    put(`leaderboard.partner.${row.label}.rate.numerator`, id, row.handover_rate.numerator)
+    put(`leaderboard.partner.${row.label}.listed`, null, row.measures.listed)
+    put(`leaderboard.partner.${row.label}.rate.denominator`, null, row.handover_rate.denominator)
+  })
+  return out
+}
+
+/**
+ * Fail closed: every published cell is a figure of the plan, with the cell
+ * that the audit saw. So every exact figure of every file (rates, chain,
+ * frequency, trend, leaderboard) is in the cross-file audit under its id.
+ */
+function assertEveryFigureAudited(files: SnapshotFiles, plan: SuppressionPlan, c: (id: string) => Cell, keys: FigureKeys): void {
+  const mapped = publishedFigures(files, keys)
+  for (const { where, id, cell: published } of mapped) {
+    if (id === null) {
+      if (published.state !== 'no_figure') throw new Error(`Audit: ${where} is not a figure but has a count`)
+      continue
+    }
+    if (!plan.has(id)) throw new Error(`Audit: ${where} is not in the suppression plan`)
+    if (JSON.stringify(published) !== JSON.stringify(c(id))) throw new Error(`Audit: ${where} is not the audited cell`)
+  }
+  if (mapped.length !== countCells(files)) throw new Error('Audit: a published cell has no figure id')
+}
+
+function countCells(value: unknown): number {
+  if (Array.isArray(value)) return value.reduce((a: number, v) => a + countCells(v), 0)
+  if (typeof value === 'object' && value !== null) {
+    if (typeof (value as { state?: unknown }).state === 'string') return 1
+    return Object.values(value).reduce((a: number, v) => a + countCells(v), 0)
+  }
+  return 0
 }
 
 /** Fail closed: a last check of what leaves the builder. */

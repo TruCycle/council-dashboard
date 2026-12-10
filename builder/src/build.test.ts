@@ -5,6 +5,7 @@ import {
   cellFromCount,
   COUNT_IDS,
   EXCHANGE_CHANNELS,
+  auditLines,
   findRecoverableCells,
   OUTCOME_COUNT_IDS,
   SNAPSHOT_FILES,
@@ -24,6 +25,7 @@ import {
   weekStarts,
 } from '@council/fixtures'
 import { assertSnapshot } from '../../web/src/data/assertSnapshot'
+import { allScreenLines } from '../../web/src/data/guards'
 import { buildSnapshot, buildSnapshotWithReport, type BuildOptions, type SnapshotFiles } from './build'
 import { METHOD_V1_CAPTURED, reconcile } from './reconcile'
 import { SuppressionError } from './suppress'
@@ -124,7 +126,11 @@ function allCells(value: unknown, out: Cell[] = []): Cell[] {
   return out
 }
 
-/** The lines a reader can make from the published files alone. */
+/**
+ * The lines a reader can make from the published files alone, with one id
+ * for each figure across files (the reader's own ids, not the builder's).
+ * A figure that two places publish must show the same cell in both.
+ */
 function linesOf(files: SnapshotFiles): Line[] {
   const overview = files['overview.json']
   const outcomes = files['outcomes.json']
@@ -133,32 +139,66 @@ function linesOf(files: SnapshotFiles): Line[] {
   const flytipping = files['flytipping.json']
   const chain = files['chain.json']
   const lines: Line[] = []
-  for (const row of [...outcomes.rows, outcomes.total]) {
-    lines.push({ name: `outcomes row ${row.category}`, parts: OUTCOME_COUNT_IDS.map((id) => row.outcomes[id]), total: row.listed })
+  const add = (name: string, parts: [string, Cell][], total: [string, Cell]) =>
+    lines.push({ name, parts: parts.map(([, c]) => c), partIds: parts.map(([id]) => id), total: total[1], totalId: total[0] })
+  const counts = overview.counts
+  const C = (id: CountId): [string, Cell] => [id, counts[id]]
+
+  // The handed-over figure (C3 + C8) is in four places: one figure.
+  const handed = chain.stages.find((s) => s.id === 'reused_or_recycled')!.cell
+  expect(overview.rates.overall_handover.numerator).toEqual(handed)
+  expect(flows.frequency.at(-1)!.exchanges).toEqual(handed)
+  const HO: [string, Cell] = ['HO', handed]
+  const ft = chain.stages.find((s) => s.id === 'flytipping_reports')!.cell
+  expect(flytipping.trend.at(-1)!.reports).toEqual(ft)
+  const FT: [string, Cell] = ['FT', ft]
+  // Rates repeat counts.
+  expect(overview.rates.pass.numerator).toEqual(counts.C2)
+  expect(overview.rates.peer_handover.numerator).toEqual(counts.C3)
+  for (const r of Object.values(overview.rates)) expect(r.denominator).toEqual(counts.C1)
+  expect(outcomes.total.listed).toEqual(counts.C1)
+  for (const id of OUTCOME_COUNT_IDS) expect(outcomes.total.outcomes[id]).toEqual(counts[id])
+
+  add('overview outcomes', OUTCOME_COUNT_IDS.map(C), C('C1'))
+  add('C3 + C8', [C('C3'), C('C8')], HO)
+  if (overview.previous_week) {
+    const prev = overview.previous_week
+    const P = (id: CountId): [string, Cell] => [`prev ${id}`, prev[id]]
+    add('previous outcomes', OUTCOME_COUNT_IDS.map(P), P('C1'))
+    add('previous C3 + C8', [P('C3'), P('C8')], ['HO prev', flows.frequency.at(-2)!.exchanges])
   }
-  lines.push({ name: 'outcomes listed', parts: outcomes.rows.map((r) => r.listed), total: outcomes.total.listed })
-  for (const id of OUTCOME_COUNT_IDS) {
-    lines.push({ name: `outcomes ${id}`, parts: outcomes.rows.map((r) => r.outcomes[id]), total: outcomes.total.outcomes[id] })
-  }
-  lines.push({ name: 'outcomes vs overview', parts: OUTCOME_COUNT_IDS.map((id) => overview.counts[id]), total: overview.counts.C1 })
-  const handedOver = chain.stages.find((s) => s.id === 'reused_or_recycled')!.cell
-  lines.push({ name: 'C3 + C8', parts: [overview.counts.C3, overview.counts.C8], total: handedOver })
-  for (const m of flows.by_material) lines.push({ name: `flows ${m.material}`, parts: EXCHANGE_CHANNELS.map((c) => m.by_channel[c]), total: m.total })
-  EXCHANGE_CHANNELS.forEach((c, i) => {
-    lines.push({ name: `flows ${c}`, parts: flows.by_material.map((m) => m.by_channel[c]), total: flows.by_channel[i]!.exchanges })
+  outcomes.rows.forEach((row, r) => {
+    add(`outcomes row ${r}`, OUTCOME_COUNT_IDS.map((id) => [`out ${r} ${id}`, row.outcomes[id]]), [`out ${r} listed`, row.listed])
   })
-  lines.push({ name: 'flows by channel', parts: flows.by_channel.map((c) => c.exchanges), total: handedOver })
-  lines.push({ name: 'flows materials', parts: flows.by_material.map((m) => m.total), total: handedOver })
-  const totals: Record<string, Cell> = {
-    listed: overview.counts.C1,
-    handed_over: handedOver,
-    flytipping_reports: chain.stages.find((s) => s.id === 'flytipping_reports')!.cell,
-    recycling_point_use: flows.by_channel.find((c) => c.channel === 'recycling_point')!.exchanges,
+  add('outcomes listed', outcomes.rows.map((row, r) => [`out ${r} listed`, row.listed]), C('C1'))
+  for (const id of OUTCOME_COUNT_IDS) add(`outcomes ${id}`, outcomes.rows.map((row, r) => [`out ${r} ${id}`, row.outcomes[id]]), C(id))
+
+  const ch = (c: string): [string, Cell] => [`ch ${c}`, flows.by_channel.find((x) => x.channel === c)!.exchanges]
+  for (const m of flows.by_material) {
+    add(`flows ${m.material}`, EXCHANGE_CHANNELS.map((c) => [`fl ${m.material} ${c}`, m.by_channel[c]]), [`fl ${m.material}`, m.total])
   }
+  for (const c of EXCHANGE_CHANNELS) add(`flows ${c}`, flows.by_material.map((m) => [`fl ${m.material} ${c}`, m.by_channel[c]]), ch(c))
+  add('flows by channel', EXCHANGE_CHANNELS.map(ch), HO)
+  add('flows materials', flows.by_material.map((m) => [`fl ${m.material}`, m.total]), HO)
+
+  const totals: Record<string, [string, Cell]> = { listed: C('C1'), handed_over: HO, flytipping_reports: FT, recycling_point_use: ch('recycling_point') }
   for (const m of ZONE_MEASURES) {
-    lines.push({ name: `zones ${m}`, parts: [...zones.zones.map((z) => z.measures[m]), zones.unknown_area[m]], total: totals[m]! })
+    add(`zones ${m}`, [...zones.zones.map((z): [string, Cell] => [`z ${z.zone_code} ${m}`, z.measures[m]]), [`z unknown ${m}`, zones.unknown_area[m]]], totals[m]!)
   }
-  lines.push({ name: 'flytipping by zone', parts: flytipping.reports_by_zone.map((z) => z.reports), total: flytipping.trend.at(-1)!.reports })
+  for (const z of flytipping.reports_by_zone) {
+    expect(z.reports).toEqual(zones.zones.find((x) => x.zone_code === z.zone_code)!.measures.flytipping_reports)
+  }
+  // Leaderboard rows repeat the zone figures. Partners add up to b2c + b2b,
+  // a sum that is not published.
+  for (const row of files['leaderboard.json'].zones) {
+    const zone = zones.zones.find((z) => z.name === row.label)!
+    expect(row.measures.listed).toEqual(zone.measures.listed)
+    expect(row.measures.handed_over).toEqual(zone.measures.handed_over)
+  }
+  const partners = files['leaderboard.json'].partners
+  const B: [string, Cell] = ['b2c + b2b', { state: 'no_figure' }]
+  add('partners', partners.map((p): [string, Cell] => [`p ${p.label}`, p.measures.handed_over]), B)
+  add('b2c + b2b', [ch('b2c'), ch('b2b')], B)
   return lines
 }
 
@@ -210,8 +250,13 @@ describe('buildSnapshot with the default events (last week)', () => {
       for (const c of allCells(files)) if (c.state === 'value') expect(c.value).toBeGreaterThanOrEqual(5)
     })
 
-    it(`${council.id}: no line of the published files gives a hidden cell away`, () => {
-      expect(findRecoverableCells(linesOf(files))).toEqual([])
+    it(`${council.id}: no line of the published files gives a hidden cell away, across files`, () => {
+      expect(auditLines(linesOf(files))).toEqual([])
+    })
+
+    it(`${council.id}: the screen guard of the web app finds nothing`, () => {
+      const showcase = assertSnapshot('2026-11-30-r1', files)
+      expect(findRecoverableCells(allScreenLines(showcase))).toEqual([])
     })
 
     it(`${council.id}: has the fixed parts of the other files`, () => {
@@ -327,7 +372,8 @@ describe('buildSnapshot: rules', () => {
     expect(files['overview.json'].rates.overall_handover.percent).toBeNull()
     expect(files['flows.json'].frequency.at(-1)!.exchanges).toEqual(handed)
     expect(report.extraHidden.length).toBeGreaterThan(0)
-    expect(findRecoverableCells(linesOf(files))).toEqual([])
+    expect(auditLines(linesOf(files))).toEqual([])
+    expect(() => assertSnapshot('2026-11-30-r1', files)).not.toThrow()
   })
 
   it('throws when the council counts alone give a small count away', () => {
