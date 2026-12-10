@@ -251,3 +251,78 @@ describe('isSpreadsheetFormulaCell (review 4 minor 3)', () => {
     }
   })
 })
+
+describe('validateUpload: control and bidi characters (review 4 minor 6)', () => {
+  const FLY = UPLOAD_TEMPLATES.flytipping_clearance.join(',')
+
+  it('refuses a C0 or C1 control character or DEL inside any cell', () => {
+    for (const ch of ['\u0000', '\u0001', '\u0007', '\u001B', '\u007F', '\u0085', '\u009F']) {
+      const errors = errorsOf(check(`${TONNES}\n2026-11-01,2026-11-30,"Shop${ch}one",1,2\n`, 'reuse_shop_tonnage'))
+      expect(errors[0]?.message, JSON.stringify(ch)).toMatch(/Row 2, column site: .*control character/)
+    }
+  })
+
+  it('refuses a line break or tab inside a quoted cell', () => {
+    expect(errorsOf(check(`${TONNES}\n2026-11-01,2026-11-30,"Shop\none",1,2\n`, 'reuse_shop_tonnage'))[0]?.message).toMatch(/control character/)
+    expect(errorsOf(check(`${TONNES}\n2026-11-01,2026-11-30,"Shop\tone",1,2\n`, 'reuse_shop_tonnage'))[0]?.message).toMatch(/control character/)
+  })
+
+  it('refuses each Unicode bidi control', () => {
+    for (const ch of ['‪', '‫', '‬', '‭', '‮', '⁦', '⁧', '⁨', '⁩', '‎', '‏', '؜']) {
+      const errors = errorsOf(check(`${TONNES}\n2026-11-01,2026-11-30,Shop ${ch}one,1,2\n`, 'reuse_shop_tonnage'))
+      expect(errors[0]?.message, JSON.stringify(ch)).toMatch(/Row 2, column site: .*direction/)
+    }
+  })
+
+  it('refuses a bidi control in a zone code and in a number cell too', () => {
+    expect(errorsOf(check(`${FLY}\n2026-11-30,2026-12-06,a-w01‮,1,2\n`, 'flytipping_clearance'))[0]?.message).toMatch(/column zone_code/)
+    expect(errorsOf(check(`${FLY}\n2026-11-30,2026-12-06,a-w01,1‏,2\n`, 'flytipping_clearance')).some((e) => /column incidents_reported/.test(e.message))).toBe(true)
+  })
+
+  it('still accepts letters with accents and other plain text', () => {
+    expect(check(`${TONNES}\n2026-11-01,2026-11-30,Café shop – north,1,2\n`, 'reuse_shop_tonnage')).toMatchObject({ ok: true })
+  })
+})
+
+describe('validateUpload: zone codes (review 4 minor 6)', () => {
+  const zones = ['a-w01', 'a-w02', 'a-w03']
+  const run = (zone: string, known?: readonly string[]) =>
+    validateUpload({
+      dataset: 'bulky_waste_collections',
+      contentType: 'text/csv',
+      bytes: bytes(`${BULKY}\n2026-11-30,2026-12-06,${zone},1,2\n`),
+      ...(known ? { knownZoneCodes: known } : {}),
+    })
+
+  it('accepts a zone code of the list', () => {
+    expect(run('a-w02', zones)).toMatchObject({ ok: true })
+  })
+
+  it('refuses a zone code that is not in the list, with a plain message', () => {
+    for (const zone of ['a-w04', 'b-w01', 'a-w1']) {
+      expect(errorsOf(run(zone, zones))[0]?.message, zone).toMatch(/Row 2, column zone_code: .*not a ward/)
+    }
+    for (const zone of ['A-W01', 'a-w01 ']) expect(errorsOf(run(zone, zones))[0]?.message, zone).toMatch(/Row 2, column zone_code/)
+  })
+
+  it('refuses every zone code when the list is empty', () => {
+    expect(errorsOf(run('a-w01', []))[0]?.message).toMatch(/not a ward/)
+  })
+
+  it('without a list, a zone code must still be a safe id (lower case letters, digits, hyphen)', () => {
+    expect(run('a-w99')).toMatchObject({ ok: true })
+    for (const zone of ['A-W01', 'a w01', 'a_w01', '-a', 'a/w01', 'a.w01', 'x'.repeat(64)]) {
+      expect(errorsOf(run(zone))[0]?.message, zone).toMatch(/column zone_code/)
+    }
+  })
+
+  it('does not apply the list to the site column of reuse_shop_tonnage', () => {
+    const result = validateUpload({
+      dataset: 'reuse_shop_tonnage',
+      contentType: 'text/csv',
+      bytes: bytes(`${TONNES}\n2026-11-01,2026-11-30,Reuse shop one,1,2\n`),
+      knownZoneCodes: zones,
+    })
+    expect(result).toMatchObject({ ok: true })
+  })
+})
