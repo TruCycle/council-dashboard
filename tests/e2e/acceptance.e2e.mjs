@@ -8,6 +8,7 @@
 // - Keyboard navigation on S2, S7 and S9
 // - S7 Leaflet map privacy, ward names + values (KQ-01, R-28), suppression and zoom cap
 // - Rules R-23 to R-28, S10 in-browser CSV export and officer 404 staff guard
+// - Footer support pages (P1–P3): shell checks, no snapshot request, no form
 //
 // Usage:
 //   npm run build
@@ -49,7 +50,7 @@ try {
 let server = null
 let browser = null
 const screenRecords = new Map(
-  cases.screens.map((s) => [
+  [...cases.screens, ...(cases.supportPages ?? [])].map((s) => [
     s.id,
     {
       id: s.id,
@@ -92,6 +93,11 @@ function buildReportMarkdown() {
   lines.push('', '| Rule | Verdict |', '|---|---|')
   for (const [id, verdict] of ruleRecords.entries()) {
     lines.push(`| ${id} | ${verdict} |`)
+  }
+  const notRun = Array.isArray(cases.notAutomated) ? cases.notAutomated : []
+  if (notRun.length > 0) {
+    lines.push('', '| Check | Verdict |', '|---|---|')
+    for (const item of notRun) lines.push(`| ${item} | Not run |`)
   }
   lines.push('')
   return lines.join('\n')
@@ -401,11 +407,12 @@ test('S7 Leaflet map privacy, ward-name + value parity (KQ-01, R-28), suppressio
 })
 
 test('Rules R-24, R-25, R-26, R-27, S10 CSV export and officer 404 staff guard', { skip }, async () => {
-  // R-24: logo.svg SHA-256 (LF-normalised) matches live web-frontend token asset.
+  // R-24 here is the logo hash only. Palette is check:palette. Pixel comparison
+  // against PRD section 21 is KQ-03 and is listed under notAutomated.
   const logoLf = readFileSync(join(web, 'src', 'assets', 'logo.svg'), 'utf8').replace(/\r\n/g, '\n')
   const logoSha = createHash('sha256').update(logoLf).digest('hex')
   assert.equal(logoSha, EXPECTED_LOGO_SHA256)
-  ruleRecords.set('R-24', 'Pass')
+  ruleRecords.set('R-24', 'Pass (logo hash only)')
 
   // R-25: S10 CSV export happens in-browser without sending any request.
   {
@@ -472,86 +479,58 @@ test('Rules R-24, R-25, R-26, R-27, S10 CSV export and officer 404 staff guard',
   }
 })
 
-test('KQ-03 screen gaps: zone filter, S5 and S8 tiles, S7 scale and north arrow, S10 pickers, S11 table', { skip }, async () => {
-  const runAxe = async (page, id) => {
-    await page.addScriptTag({ path: axePath })
-    const results = await page.evaluate(async () =>
-      globalThis.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } }),
-    )
-    assert.equal(
-      results.violations.length,
-      0,
-      `${id} axe violations:\n${results.violations.map((v) => `- ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`).join('\n')}`,
-    )
-  }
+test('Footer support pages: no snapshot request, no form, no sideways scroll, WCAG 2.2 AA', { skip }, async () => {
+  const pages = cases.supportPages
+  assert.ok(Array.isArray(pages) && pages.length === 3, 'acceptance-cases.json must list the three footer pages')
 
-  // Gap 1 and gap 3 on S7: the zone picker by keyboard, the scale bar, the north arrow and the export link.
-  {
-    const s7 = cases.screens.find((s) => s.id === 'S7')
-    const { page, requests, failedResponses, consoleErrors, pageErrors } = await openScreen(s7)
-    const scale = (await page.locator('.leaflet-control-scale-line').innerText()).trim()
-    assert.match(scale, /^\d+ (m|km)$/, `scale bar text: ${scale}`)
-    assert.equal(await page.locator('[data-north-arrow]').count(), 1)
-    assert.equal(await page.getByRole('link', { name: 'Export the zones as CSV' }).getAttribute('href'), '/exports?content=zones')
+  for (const s of pages) {
+    for (const viewport of cases.viewports) {
+      const { page, requests, failedResponses, consoleErrors, pageErrors } = await openScreen(s, viewport)
+      assertCleanNetwork(s, requests, failedResponses, consoleErrors, pageErrors)
+      const record = screenRecords.get(s.id)
+      record.sameOrigin = 'Pass (no /data request)'
+      const dataRequests = requests.filter((r) => new URL(r.url).pathname.startsWith('/data/'))
+      assert.deepEqual(dataRequests, [], `${s.id} loaded a snapshot: ${JSON.stringify(dataRequests)}`)
 
-    const picker = page.getByRole('button', { name: 'Zone All zones' })
-    await picker.focus()
-    await page.keyboard.press('Enter')
-    assert.equal(await picker.getAttribute('aria-expanded'), 'true')
-    await runAxe(page, 'S7 with the zone picker open')
-    await page.keyboard.press('ArrowDown')
-    const wardName = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? '')
-    await page.keyboard.press('Enter')
-    const rows = page.getByRole('table', { name: 'Wards in a table' }).locator('tbody tr')
-    assert.equal(await rows.count(), 1)
-    assert.equal((await rows.first().locator('th').innerText()).trim(), wardName)
-    assert.equal(await page.getByRole('table', { name: 'Wards in a table' }).locator('tfoot').count(), 0)
-    assertCleanNetwork(s7, requests, failedResponses, consoleErrors, pageErrors)
-    await page.close()
-  }
+      const summary = await page.evaluate(() => {
+        const h1s = [...document.querySelectorAll('h1')].map((h) => h.textContent?.trim())
+        const overflow = document.documentElement.scrollWidth - window.innerWidth
+        const bodyText = document.body.innerText
+        const controls = document.querySelectorAll('form, input, textarea, select, button[type="submit"]').length
+        const mailto = [...document.querySelectorAll('a[href]')].filter((a) =>
+          (a.getAttribute('href') || '').toLowerCase().startsWith('mailto:'),
+        ).length
+        return { h1s, overflow, bodyText, controls, mailto }
+      })
 
-  // Gap 2: S5 channel tiles. Gap 4: S8 tiles, with the banner kept.
-  {
-    const { page } = await openScreen(cases.screens.find((s) => s.id === 'S5'))
-    assert.equal(await page.getByRole('region', { name: 'Exchanges by channel this week' }).getByRole('heading', { level: 2 }).count(), 4)
-    await page.close()
-  }
-  {
-    const { page } = await openScreen(cases.screens.find((s) => s.id === 'S8'))
-    const tiles = page.getByRole('region', { name: 'Fly-tipping reports in summary' })
-    assert.equal(await tiles.getByRole('heading', { level: 2 }).count(), 3)
-    assert.ok((await page.locator('main').innerText()).includes('Weekly, not live. Not for dispatch.'))
-    await page.close()
-  }
+      assert.equal(summary.h1s.length, 1, `${s.id} expected 1 h1`)
+      assert.equal(summary.h1s[0], s.heading, `${s.id} h1 mismatch`)
+      assert.ok(summary.overflow <= 0, `${s.id} ${viewport.width}px overflow: ${summary.overflow}px`)
+      assert.match(summary.bodyText, /Synthetic data/i, `${s.id} missing Synthetic data banner`)
+      assert.match(summary.bodyText, /Read only/i, `${s.id} missing Read only notice`)
+      assert.equal(summary.controls, 0, `${s.id} has a form or a send control`)
+      assert.equal(summary.mailto, 0, `${s.id} has a mailto link`)
+      assert.doesNotMatch(summary.bodyText, /built by another silo/i, `${s.id} is still a placeholder`)
+      if (viewport.width === 1440) record.desktop = 'Pass'
+      if (viewport.width === 390) record.mobile = 'Pass (0px overflow)'
 
-  // Gap 5: S10 pickers. The zones table from the S7 link, made in the browser with no request.
-  {
-    const s10 = cases.screens.find((s) => s.id === 'S10')
-    const { page, requests } = await openScreen({ ...s10, path: '/exports?content=zones' })
-    assert.equal(await page.getByRole('button', { name: 'Table Zones' }).count(), 1)
-    const snapshot = page.getByRole('button', { name: /^Snapshot / })
-    await snapshot.click()
-    assert.equal(await page.getByRole('list', { name: 'Snapshot' }).getByRole('button').count(), 1)
-    await runAxe(page, 'S10 with the snapshot picker open')
-    await page.keyboard.press('Escape')
-    const before = requests.length
-    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download CSV' }).click()])
-    assert.match(download.suggestedFilename(), /_zones\.csv$/)
-    assert.equal(requests.length, before, 'S10 CSV download sent a network request')
-    await page.close()
-  }
-
-  // Gap 6: S11 summary table and group picker.
-  {
-    const { page } = await openScreen(cases.screens.find((s) => s.id === 'S11'))
-    const table = page.getByRole('table', { name: 'All definitions' })
-    const all = await table.locator('tbody tr').count()
-    assert.ok(all > 0)
-    await page.getByRole('button', { name: 'Group All groups' }).click()
-    await page.getByRole('list', { name: 'Group' }).getByRole('button', { name: 'Rates' }).click()
-    const rates = await table.locator('tbody tr').count()
-    assert.ok(rates > 0 && rates < all, `group filter rows: ${rates} of ${all}`)
-    assert.equal(await page.locator('article').count(), all)
-    await page.close()
+      if (viewport.width === 1440) {
+        await page.addScriptTag({ path: axePath })
+        const axeResults = await page.evaluate(async () => {
+          return await globalThis.axe.run(document, {
+            runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
+          })
+        })
+        assert.equal(
+          axeResults.violations.length,
+          0,
+          `${s.id} axe violations:\n${axeResults.violations
+            .map((v) => `- ${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)
+            .join('\n')}`,
+        )
+        record.axe = 'Pass (0 violations)'
+      }
+      await page.close()
+    }
   }
 })
