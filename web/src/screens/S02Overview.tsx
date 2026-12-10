@@ -1,11 +1,11 @@
 import { cell } from '@council/contracts'
 import type { Cell, ZoneMeasure } from '@council/contracts'
 import { Link } from 'react-router-dom'
-import { unsafeZoneColumns, type GuardedZoneColumn } from '../data/guards'
+import { screenIsUnsafe, unsafeLineNames, unsafeZoneColumns, type GuardedZoneColumn } from '../data/guards'
 import { outcomeParts, sharePercent } from '../data/outcomeParts'
 import type { Showcase } from '../data/source'
 import { formatCount } from '../lib/format'
-import { CAPTION, Card, DataTable, LabelKey, OutcomeBar, StateCell, StatTile, TEXT_LINK, type Column } from '../parts'
+import { CAPTION, Card, DataTable, LabelKey, LoadErrorCard, OutcomeBar, StateCell, StatTile, TEXT_LINK, type Column } from '../parts'
 import { Screen } from './Screen'
 
 interface OutcomeLine {
@@ -53,7 +53,11 @@ function zoneColumns(unsafe: Set<GuardedZoneColumn>): Column<ZoneLine>[] {
   ]
 }
 
-function Body({ data }: { data: Showcase }) {
+function Body({ data, retry }: { data: Showcase; retry: () => void }) {
+  // The guard of contract 1.2 on every line of S2, S3 and S4 together. When a
+  // line other than a zone column gives away a hidden figure, no figure is shown.
+  const unsafeLines = unsafeLineNames(data)
+  if (screenIsUnsafe(data, 'S2', unsafeLines)) return <LoadErrorCard onRetry={retry} reference={data.manifest.snapshot_id} />
   const { counts, rates } = data.overview
   const listed = counts.C1
   const parts = outcomeParts(counts)
@@ -64,7 +68,7 @@ function Body({ data }: { data: Showcase }) {
   const reports = data.flytipping.trend.at(-1)?.reports ?? cell.noFigure()
   const peer = rates.peer_handover.percent
 
-  const unsafe = unsafeZoneColumns(data)
+  const unsafe = unsafeZoneColumns(data, unsafeLines)
   const zoneRows: ZoneLine[] = [
     ...data.zones.zones.slice(0, ZONE_ROW_LIMIT).map((z) => ({ key: z.zone_code, name: z.name, measures: z.measures })),
     { key: 'area-not-known', name: 'Area not known', measures: data.zones.unknown_area },
@@ -155,7 +159,7 @@ function Body({ data }: { data: Showcase }) {
 export function S02Overview() {
   return (
     <Screen title="Overview" lead="What happened to items listed in your area this week.">
-      {(data) => <Body data={data} />}
+      {(data, retry) => <Body data={data} retry={retry} />}
     </Screen>
   )
 }

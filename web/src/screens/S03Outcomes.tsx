@@ -1,9 +1,10 @@
 import { COUNT_LABELS } from '@council/contracts'
 import type { OutcomeCountId, OutcomeRow } from '@council/contracts'
 import { useState } from 'react'
+import { screenIsUnsafe } from '../data/guards'
 import type { Showcase } from '../data/source'
 import { classNames } from '../lib/classNames'
-import { Badge, Card, DataTable, LabelKey, LinkButton, StateCell, type Column } from '../parts'
+import { Badge, Card, DataTable, LabelKey, LinkButton, LoadErrorCard, StateCell, type Column } from '../parts'
 import { Screen } from './Screen'
 
 /** The order of the outcome columns: the handovers first, the open items last. */
@@ -107,7 +108,7 @@ function Body({ data }: { data: Showcase }) {
 export function S03Outcomes() {
   return (
     <Screen title="Outcomes" lead="One outcome for each listed item, by item type.">
-      {(data) => <Body data={data} />}
+      {(data, retry) => (screenIsUnsafe(data, 'S3') ? <LoadErrorCard onRetry={retry} reference={data.manifest.snapshot_id} /> : <Body data={data} />)}
     </Screen>
   )
 }

@@ -5,50 +5,53 @@
 // type. It is TEST DATA: only tests import it. The app reads the published
 // snapshot files through data/source.ts.
 //
-// Every column of counts goes through `protectTable` of the contract, so the
-// stand-in follows the same suppression rule as the builder. The test
+// The counts go through the helpers of contract 1.2: `protectTable` for the
+// outcomes (with the not-captured residual C4 + C5 of each row) and
+// `protectList` with a fixed total for each zone measure. So the stand-in
+// follows the same suppression rule as the builder. The test
 // data/guards.test.ts proves that no line gives away a suppressed figure.
-import { cell, CONTRACT_VERSION, protectTable, SNAPSHOT_FILES, SUPPRESSION_K } from '@council/contracts'
+import { cell, CONTRACT_VERSION, protectList, protectTable, SNAPSHOT_FILES, SUPPRESSION_K } from '@council/contracts'
 import type { Cell, CountId, OutcomeRow, ZoneRow } from '@council/contracts'
 import type { Showcase } from '../data/showcase'
 
 const NC = cell.notCaptured()
 
-/** One column of raw counts and its total, as published cells. */
+/** A list of raw counts whose total another file publishes exactly. */
 function column(raw: number[]): { cells: Cell[]; total: Cell } {
-  const table = protectTable(raw.map((n) => [n]))
-  return { cells: table.cells.map((row) => row[0] ?? cell.noFigure()), total: table.grandTotal }
+  const list = protectList(raw, { fixedTotal: true })
+  return { cells: list.parts, total: list.total }
 }
 
-function at(cells: Cell[], index: number): Cell {
+function at(cells: readonly Cell[], index: number): Cell {
   return cells[index] ?? cell.noFigure()
 }
 
 // --- Outcomes by item type. C4 and C5 are not captured yet in the resident app.
 const CATEGORIES = ['Furniture', 'White goods', 'Small electricals', 'Mattresses', 'Other bulky']
-const listed = column([188, 74, 61, 38, 51])
-const c3 = column([52, 11, 14, 4, 16])
-const c8 = column([24, 9, 7, 0, 6])
-const c6 = column([84, 34, 23, 23, 24])
+const LISTED = [188, 74, 61, 38, 51]
+// Columns C3, C6, C8 for each category.
+const OUTCOMES = [
+  [52, 84, 24],
+  [11, 34, 9],
+  [14, 23, 7],
+  [4, 23, 0],
+  [16, 24, 6],
+]
+const outcomeTable = protectTable(OUTCOMES, {
+  residual: OUTCOMES.map((row, i) => (LISTED[i] ?? 0) - row.reduce((a, b) => a + b, 0)),
+})
 
-function outcomeRow(category: string, l: Cell, handed: Cell, partner: Cell, open: Cell): OutcomeRow {
-  return { category, listed: l, outcomes: { C3: handed, C4: NC, C5: NC, C6: open, C8: partner } }
+function outcomeRow(category: string, l: Cell, cells: readonly Cell[]): OutcomeRow {
+  return { category, listed: l, outcomes: { C3: at(cells, 0), C4: NC, C5: NC, C6: at(cells, 1), C8: at(cells, 2) } }
 }
 
-const outcomeRows = CATEGORIES.map((category, i) =>
-  outcomeRow(category, at(listed.cells, i), at(c3.cells, i), at(c8.cells, i), at(c6.cells, i)),
-)
-const outcomeTotal = outcomeRow('All categories', listed.total, c3.total, c8.total, c6.total)
-
+const outcomeRows = CATEGORIES.map((category, i) => outcomeRow(category, at(outcomeTable.rowTotals, i), outcomeTable.cells[i] ?? []))
+const outcomeTotal = outcomeRow('All categories', outcomeTable.grandTotal, outcomeTable.columnTotals)
 const counts: Record<CountId, Cell> = {
-  C1: listed.total,
+  ...outcomeTotal.outcomes,
+  C1: outcomeTotal.listed,
   C2: NC,
-  C3: c3.total,
-  C4: NC,
-  C5: NC,
-  C6: c6.total,
   C7: cell.value(203),
-  C8: c8.total,
 }
 
 // --- Zones. The last number of each column is "Area not known".
