@@ -36,3 +36,17 @@ ALLOWED_COUNCILS = "council-a,council-b,council-c"
 # answer as an unknown path, and nothing is stored. Only the exact string "true" turns the route on; that is
 # an owner decision. Not a secret.
 UPLOADS_ENABLED = "false"
+# Where the council and role of a request come from. Exactly "email_map" or
+# "token_claims"; any other value, or none, makes the Worker answer 500.
+# Staging uses "email_map": Cloudflare Access with one-time PIN (email) login
+# gives a token with the email only, no council claim. The Worker then reads
+# the council and role from COUNCIL_MAP, by the verified email (or the
+# common_name of an Access service token). "token_claims" stays for a future
+# identity provider that puts council_id and council_role in the token.
+# Not a secret.
+CLAIM_SOURCE = "email_map"
+# COUNCIL_MAP is a Worker secret. The owner sets it with
+#   npx wrangler secret put COUNCIL_MAP
+# It is never committed and never put in this file. Format: see
+# worker/COUNCIL_MAP.example.json (example addresses only). Until it is set,
+# or while it is not valid, every request gets 500 (fail closed).

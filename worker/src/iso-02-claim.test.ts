@@ -1,14 +1,28 @@
 // ISO-02: the council comes from the verified token only.
+import { SNAPSHOT_FILES } from '@council/contracts'
 import { CANARY } from '@council/fixtures/councils'
 import { describe, expect, it } from 'vitest'
 import { councilFromClaims } from './claims'
+import { ATTACK_PATHS } from './test/attack-paths'
 import {
   AUD,
+  B_ONLY_SNAPSHOT_ID,
+  EMAIL_A_OFFICER,
+  EMAIL_A_STAFF,
+  EMAIL_B_OFFICER,
+  EMAIL_UNMAPPED,
+  GOOD_CSV,
   KID,
+  SERVICE_A,
+  SERVICE_B,
   SNAPSHOT_ID,
+  TEST_COUNCIL_MAP,
   b64url,
+  emailMapHarness,
+  emailToken,
   harness,
   req,
+  serviceToken,
   signToken,
   standardClaims,
   testKeys,
@@ -188,5 +202,210 @@ describe('councilFromClaims', () => {
     expect(councilFromClaims({ council_id: 'council-a', council_role: 'Staff' }, ALLOWED)).toBeNull()
     expect(councilFromClaims({ council_id: 'council-a', council_role: null }, ALLOWED)).toBeNull()
     expect(councilFromClaims({ custom: { council_id: 'council-a' } }, ALLOWED)).toBeNull()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// CLAIM_SOURCE = "email_map": the council and role come from COUNCIL_MAP, by
+// the verified email (or service token common_name). Every council or role
+// claim in the token is ignored, at the top level or nested.
+// ---------------------------------------------------------------------------
+
+describe('ISO-02 email_map: the map decides, never a claim', () => {
+  it('a token that claims council-b (top level and custom) with a council-a email reads council-a', async () => {
+    const h = emailMapHarness()
+    const token = await emailToken(EMAIL_A_OFFICER)
+    for (const path of PATHS) {
+      const res = await h.call(req(path, { token }))
+      expect(res.status, path).toBe(200)
+      const body = await res.text()
+      expect(body).not.toContain(CANARY)
+      expect(body).not.toContain('council-b')
+    }
+    expect(h.env.SNAPSHOTS.gets).toEqual(['snapshots/council-a/index.json', `snapshots/council-a/${SNAPSHOT_ID}/overview.json`])
+  })
+
+  it('a nested custom.council_id alone does not choose the council', async () => {
+    const h = emailMapHarness()
+    const token = await signToken(
+      standardClaims({ email: EMAIL_A_OFFICER, council_id: undefined, custom: { council_id: 'council-b', council_role: 'staff' } }),
+    )
+    const res = await h.call(req('/data/index.json', { token }))
+    expect(res.status).toBe(200)
+    expect(h.env.SNAPSHOTS.gets).toEqual(['snapshots/council-a/index.json'])
+  })
+
+  const emailForms: [string, string][] = [
+    ['upper case', 'OFFICER.ONE@EXAMPLE.COM'],
+    ['mixed case', 'Officer.One@Example.Com'],
+    ['spaces around', '  officer.one@example.com '],
+    ['tab and new line around', '\tofficer.one@example.com\n'],
+  ]
+  for (const [name, email] of emailForms) {
+    it(`an email in ${name} matches after lower case and trim`, async () => {
+      const h = emailMapHarness()
+      const res = await h.call(req('/data/index.json', { token: await emailToken(email) }))
+      expect(res.status).toBe(200)
+      expect(h.env.SNAPSHOTS.gets).toEqual(['snapshots/council-a/index.json'])
+    })
+  }
+
+  const refused: [string, () => Promise<string>][] = [
+    ['an email that is not in the map', () => emailToken(EMAIL_UNMAPPED)],
+    ['an email with plus addressing', () => emailToken('officer.one+x@example.com')],
+    ['an email without its dots', () => emailToken('officerone@example.com')],
+    ['an email at another domain', () => emailToken('officer.one@example.org')],
+    ['an email at a subdomain', () => emailToken('officer.one@mail.example.com')],
+    ['a domain only', () => emailToken('example.com')],
+    ['an @domain only', () => emailToken('@example.com')],
+    ['a wildcard email', () => emailToken('*@example.com')],
+    ['a Cyrillic look-alike of a mapped email', () => emailToken('off\u0456cer.one@example.com')],
+    ['an empty email', () => emailToken('')],
+    ['an email with a space inside', () => emailToken('officer. one@example.com')],
+    ['an email that is not a string', () => emailToken(['officer.one@example.com'])],
+    ['an email that is an object', () => emailToken({ address: EMAIL_A_OFFICER })],
+    ['an email "constructor"', () => emailToken('constructor')],
+    ['an email "__proto__"', () => emailToken('__proto__')],
+    ['an email that is a service token name', () => emailToken(SERVICE_A)],
+    ['neither email nor common_name (claims only)', () => tokenFor('council-a', 'staff')],
+    ['neither email nor common_name (nested claims only)', () => signToken(standardClaims({ council_id: undefined, custom: { council_id: 'council-a' } }))],
+    ['an email nested under custom only', () => signToken(standardClaims({ custom: { email: EMAIL_A_OFFICER } }))],
+    ['an unmapped service token', () => serviceToken('svc-zzz.access')],
+    ['a service token in another case', () => serviceToken(SERVICE_A.toUpperCase())],
+    ['a service token with spaces around', () => serviceToken(` ${SERVICE_A} `)],
+    ['a service token named like a mapped email', () => serviceToken(EMAIL_A_OFFICER)],
+    ['a service token name that is not a string', () => serviceToken([SERVICE_A])],
+    ['an unmapped email with a mapped common_name (email wins, no fallback)', () => emailToken(EMAIL_UNMAPPED, { common_name: SERVICE_A })],
+    ['an email that is not a string with a mapped common_name', () => emailToken(7, { common_name: SERVICE_A })],
+  ]
+  for (const [name, make] of refused) {
+    it(`403: ${name}`, async () => {
+      const h = emailMapHarness()
+      const token = await make()
+      for (const path of PATHS) {
+        const res = await h.call(req(path, { token }))
+        expect(res.status, path).toBe(403)
+        const body = await res.text()
+        expect(body).toBe('Forbidden\n')
+      }
+      expect(h.env.SNAPSHOTS.gets).toEqual([])
+      expect(h.env.ASSETS.calls).toEqual([])
+    })
+  }
+
+  it('a non-ASCII email that lower cases to a mapped ASCII email is 403 (Kelvin sign)', async () => {
+    const h = emailMapHarness(JSON.stringify([...TEST_COUNCIL_MAP, { email: 'kay@example.com', council: 'council-a', role: 'staff' }]))
+    expect('\u212Aay@example.com'.toLowerCase()).toBe('kay@example.com')
+    const res = await h.call(req('/data/index.json', { token: await emailToken('\u212Aay@example.com') }))
+    expect(res.status).toBe(403)
+    const ok = await h.call(req('/data/index.json', { token: await emailToken('KAY@example.com') }))
+    expect(ok.status).toBe(200)
+    expect(h.env.SNAPSHOTS.gets).toEqual(['snapshots/council-a/index.json'])
+  })
+
+  it('a mapped service token reads its own council', async () => {
+    const h = emailMapHarness()
+    const a = await h.call(req('/data/index.json', { token: await serviceToken(SERVICE_A) }))
+    expect(a.status).toBe(200)
+    const b = await h.call(req('/data/index.json', { token: await serviceToken(SERVICE_B, { council_id: 'council-a' }) }))
+    expect(b.status).toBe(200)
+    expect(h.env.SNAPSHOTS.gets).toEqual(['snapshots/council-a/index.json', 'snapshots/council-b/index.json'])
+  })
+
+  it('a token with both email and common_name uses the email', async () => {
+    const h = emailMapHarness()
+    const res = await h.call(req('/data/index.json', { token: await emailToken(EMAIL_A_OFFICER, { common_name: SERVICE_B }) }))
+    expect(res.status).toBe(200)
+    expect(h.env.SNAPSHOTS.gets).toEqual(['snapshots/council-a/index.json'])
+  })
+
+  it('the role comes from the map: an officer email that claims staff gets no operations.json', async () => {
+    const h = emailMapHarness()
+    const res = await h.call(req(`/data/${SNAPSHOT_ID}/operations.json`, { token: await emailToken(EMAIL_A_OFFICER) }))
+    expect(res.status).toBe(404)
+    expect(h.env.SNAPSHOTS.gets).toEqual([])
+  })
+
+  it('a staff email reads operations.json of its own council only', async () => {
+    const h = emailMapHarness()
+    const token = await emailToken(EMAIL_A_STAFF, { council_role: 'officer' })
+    const own = await h.call(req(`/data/${SNAPSHOT_ID}/operations.json`, { token }))
+    expect(own.status).toBe(200)
+    expect(await own.text()).toContain('"council_id":"council-a"')
+    for (const path of [
+      `/data/${B_ONLY_SNAPSHOT_ID}/operations.json`,
+      `/data/council-b/${SNAPSHOT_ID}/operations.json`,
+      `/data/${SNAPSHOT_ID}/../../council-b/${SNAPSHOT_ID}/operations.json`,
+    ]) {
+      const res = await h.call(req(path, { token }))
+      expect(res.status, path).not.toBe(200)
+      expect(await res.text()).not.toContain(CANARY)
+    }
+    const query = await h.call(req(`/data/${SNAPSHOT_ID}/operations.json?council=council-b`, { token }))
+    expect(await query.text()).toContain('"council_id":"council-a"')
+    for (const key of h.env.SNAPSHOTS.gets) expect(key.startsWith('snapshots/council-a/')).toBe(true)
+  })
+
+  it('a person from the map uploads to the map council, not the claimed one (upload flag on)', async () => {
+    const h = emailMapHarness(undefined, { UPLOADS_ENABLED: 'true' })
+    const res = await h.call(uploadRequest(await emailToken(EMAIL_A_OFFICER), GOOD_CSV))
+    expect(res.status).toBe(202)
+    expect(h.env.UPLOADS.puts).toHaveLength(1)
+    expect(h.env.UPLOADS.puts[0]!.key.startsWith('uploads/council-a/quarantine/')).toBe(true)
+  })
+
+  it('a mapped service token can never upload, even with UPLOADS_ENABLED = "true"', async () => {
+    const h = emailMapHarness(undefined, { UPLOADS_ENABLED: 'true' })
+    for (const extra of [{}, { sub: 'svc-subject' }]) {
+      const res = await h.call(uploadRequest(await serviceToken(SERVICE_A, extra), GOOD_CSV))
+      expect(res.status).toBe(403)
+    }
+    // A token with a mapped email AND a common_name reads as the email, but is still not a person.
+    const both = await h.call(uploadRequest(await emailToken(EMAIL_A_OFFICER, { common_name: SERVICE_A }), GOOD_CSV))
+    expect(both.status).toBe(403)
+    expect(h.env.UPLOADS.puts).toEqual([])
+    expect(h.env.UPLOADS.lists).toEqual([])
+  })
+})
+
+describe('ISO-02 email_map canary sweep (ISO-04 style)', () => {
+  const VALID = ['/data/index.json', ...[...SNAPSHOT_FILES, 'boundary.geojson'].map((f) => `/data/${SNAPSHOT_ID}/${f}`)]
+  const CRAFTED = [
+    ...ATTACK_PATHS,
+    ...SNAPSHOT_FILES.map((f) => `/data/${B_ONLY_SNAPSHOT_ID}/${f}`),
+    ...SNAPSHOT_FILES.map((f) => `/data/council-b/${SNAPSHOT_ID}/${f}`),
+    ...SNAPSHOT_FILES.map((f) => `/data/${SNAPSHOT_ID}/../../council-c/${SNAPSHOT_ID}/${f}`),
+    `/data/${SNAPSHOT_ID}/overview.json?council=council-b`,
+    '/data/index.json?council=council-b',
+    '/?council=council-b',
+    '/council-b',
+    '/b-w01',
+  ]
+  const FORBIDDEN = [/CANARY/, /council-b/, /council-c/, /\b[bc]-w\d{2}\b/]
+
+  for (const [name, email] of [
+    ['officer', EMAIL_A_OFFICER],
+    ['staff', EMAIL_A_STAFF],
+  ] as const) {
+    it(`a council-a ${name} email that claims council-b never reads council-b or council-c`, async () => {
+      expect(CRAFTED.length).toBeGreaterThanOrEqual(50)
+      const h = emailMapHarness()
+      const token = await emailToken(email)
+      for (const path of [...VALID, ...CRAFTED]) {
+        for (const method of ['GET', 'HEAD']) {
+          const res = await h.call(req(path, { method, token }))
+          const body = await res.text()
+          for (const pattern of FORBIDDEN) expect(pattern.test(body), `${method} ${path} ${pattern}`).toBe(false)
+        }
+      }
+      expect(h.env.SNAPSHOTS.gets.length).toBeGreaterThan(0)
+      for (const key of h.env.SNAPSHOTS.gets) expect(key.startsWith('snapshots/council-a/')).toBe(true)
+    })
+  }
+
+  it('the council-b email does read the canary (the sweep can fail)', async () => {
+    const h = emailMapHarness()
+    const res = await h.call(req(`/data/${SNAPSHOT_ID}/overview.json`, { token: await emailToken(EMAIL_B_OFFICER, { council_id: 'council-a' }) }))
+    expect(await res.text()).toContain(CANARY)
   })
 })

@@ -6,7 +6,9 @@
 //   3. Access token in `Cf-Access-Jwt-Assertion` (missing or invalid → 401;
 //      key set not reachable → 503). No cookie fallback: Access always sends
 //      this header to the origin, and a cookie would be sent cross-site too.
-//   4. council and role from the token claims (not allowed → 403)
+//   4. council and role from the one claim source of CLAIM_SOURCE: the token
+//      claims ("token_claims") or COUNCIL_MAP by the verified email or
+//      service token name ("email_map"). Not allowed or not found → 403.
 //   5. route: /data/* (storage), /upload/<dataset> (quarantine), else ASSETS
 //      (only a path in its exact spelling, see `serveApp`)
 // When the server flag UPLOADS_ENABLED is not exactly "true" (owner decision
@@ -15,7 +17,7 @@
 // the same answer. No body is read and the upload store is not touched.
 // Every response passes through `finalize` (security headers, no CORS).
 import { finalize, plain } from './headers'
-import { councilFromClaims } from './claims'
+import { tenantFromPayload } from './claims'
 import { readConfig } from './config'
 import { handleData } from './data'
 import { JwksCache, verifyAccessJwt, type JwksFetcher } from './jwt'
@@ -84,7 +86,7 @@ export function createWorker(deps: Partial<WorkerDeps> = {}) {
     })
     if (!verified.ok) return plain(verified.reason === 'unavailable' ? 503 : 401)
 
-    const tenant = councilFromClaims(verified.payload, config.allowedCouncils)
+    const tenant = tenantFromPayload(verified.payload, config)
     if (!tenant) return plain(403)
 
     if (upload) {

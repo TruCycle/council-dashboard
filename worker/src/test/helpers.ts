@@ -228,6 +228,8 @@ export function makeEnv(overrides: Partial<Record<keyof Env, unknown>> = {}): Te
     ACCESS_TEAM_DOMAIN: TEAM_DOMAIN,
     ACCESS_AUD: AUD,
     ALLOWED_COUNCILS: 'council-a,council-b,council-c',
+    // The mode of the existing tests: council and role from the token claims.
+    CLAIM_SOURCE: 'token_claims',
     SNAPSHOTS: seededSnapshots(),
     UPLOADS: new FakeBucket(),
     ASSETS: makeAssets(),
@@ -258,6 +260,58 @@ export function harness(envOverrides: Partial<Record<keyof Env, unknown>> = {}, 
 /** A harness with the server upload flag on (UPLOADS_ENABLED = "true"). */
 export function uploadHarness(envOverrides: Partial<Record<keyof Env, unknown>> = {}, deps: Partial<WorkerDeps> = {}): Harness {
   return harness({ UPLOADS_ENABLED: 'true', ...envOverrides }, deps)
+}
+
+// ---------------------------------------------------------------------------
+// CLAIM_SOURCE = "email_map": the council comes from COUNCIL_MAP, looked up by
+// the verified email (or service token common_name). Synthetic addresses only.
+// ---------------------------------------------------------------------------
+
+export const EMAIL_A_OFFICER = 'officer.one@example.com'
+export const EMAIL_A_STAFF = 'staff.one@example.org'
+export const EMAIL_B_OFFICER = 'officer.b@example.com'
+export const EMAIL_UNMAPPED = 'nobody@example.com'
+export const SERVICE_A = 'svc-a123.access'
+export const SERVICE_B = 'svc-b456.access'
+
+export const TEST_COUNCIL_MAP: Record<string, string>[] = [
+  { email: EMAIL_A_OFFICER, council: 'council-a', role: 'officer' },
+  { email: EMAIL_A_STAFF, council: 'council-a', role: 'staff' },
+  { email: EMAIL_B_OFFICER, council: 'council-b', role: 'officer' },
+  { service_token: SERVICE_A, council: 'council-a', role: 'officer' },
+  { service_token: SERVICE_B, council: 'council-b', role: 'officer' },
+]
+
+/** A harness in email_map mode. `map` is the COUNCIL_MAP value (JSON text). */
+export function emailMapHarness(
+  map: unknown = JSON.stringify(TEST_COUNCIL_MAP),
+  envOverrides: Partial<Record<keyof Env, unknown>> = {},
+  deps: Partial<WorkerDeps> = {},
+): Harness {
+  return harness({ CLAIM_SOURCE: 'email_map', COUNCIL_MAP: map, ...envOverrides }, deps)
+}
+
+/**
+ * A token of a person signed in by email (Access one-time PIN). By default it
+ * also claims council-b at the top level and under `custom`: email_map mode
+ * must ignore both.
+ */
+export function emailToken(email: unknown, extra: Record<string, unknown> = {}): Promise<string> {
+  return signToken(
+    standardClaims({
+      email,
+      council_id: 'council-b',
+      council_role: 'staff',
+      custom: { council_id: 'council-b', council_role: 'staff' },
+      ...extra,
+    }),
+  )
+}
+
+/** A service token: empty sub, a common_name, no email. */
+export function serviceToken(commonName: unknown, extra: Record<string, unknown> = {}): Promise<string> {
+  const claims = standardClaims({ sub: '', common_name: commonName, council_id: 'council-b', ...extra })
+  return signToken(claims)
 }
 
 export interface RequestOptions {

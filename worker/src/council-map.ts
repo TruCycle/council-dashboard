@@ -1,0 +1,126 @@
+// COUNCIL_MAP: the council and role of each person (email) and each Access
+// service token (common_name), for CLAIM_SOURCE = "email_map".
+//
+// The map is a Worker secret set by the owner (`wrangler secret put
+// COUNCIL_MAP`). It is never committed and never logged: no function here
+// writes a log, and an error never carries an email, a name or the map.
+//
+// Format (JSON text):
+//   [
+//     { "email": "officer.one@example.com", "council": "council-a", "role": "officer" },
+//     { "service_token": "abc123.access",   "council": "council-b", "role": "officer" }
+//   ]
+// Each entry has exactly one of `email` or `service_token`, plus `council` and
+// `role`, and no other key. Any bad entry makes the WHOLE map bad (null), and
+// the Worker then answers 500 to every request: no partial use.
+import type { Role } from '@council/contracts'
+import type { Tenant } from './claims'
+import { isSafeId } from './config'
+import type { JwtPayload } from './jwt'
+
+/** The most entries in one map. A longer map is bad. */
+export const COUNCIL_MAP_MAX_ENTRIES = 500
+/** The longest COUNCIL_MAP text that is parsed (bytes of UTF-16 code units). */
+const MAX_TEXT_LENGTH = 256 * 1024
+const MAX_KEY_LENGTH = 254
+
+const MAP_ROLES: readonly Role[] = ['officer', 'staff']
+
+/**
+ * An email key: printable ASCII with no space, no upper case letter and no
+ * `*`; one `@`; a non-empty local part; a domain of lower case labels with at
+ * least one dot. No domain entries, no wildcards, no normalisation.
+ */
+const EMAIL_KEY = /^[!#-)+-?^-~]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/
+/** A service token common_name: printable ASCII, no space. */
+const SERVICE_TOKEN_KEY = /^[!-~]+$/
+/** Printable ASCII, no space. */
+const PRINTABLE_ASCII = /^[!-~]+$/
+
+export interface CouncilMap {
+  /** Email (lower case) → tenant. */
+  emails: ReadonlyMap<string, Tenant>
+  /** Service token common_name (exact) → tenant. */
+  serviceTokens: ReadonlyMap<string, Tenant>
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function readEntry(raw: unknown, allowed: ReadonlySet<string>): { space: 'email' | 'service_token'; key: string; tenant: Tenant } | null {
+  if (!isPlainObject(raw)) return null
+  const keys = Object.keys(raw)
+  if (keys.length !== 3) return null
+  const hasEmail = Object.hasOwn(raw, 'email')
+  const hasService = Object.hasOwn(raw, 'service_token')
+  if (hasEmail === hasService) return null
+  if (!Object.hasOwn(raw, 'council') || !Object.hasOwn(raw, 'role')) return null
+
+  const { council, role } = raw
+  if (typeof council !== 'string' || !isSafeId(council) || !allowed.has(council)) return null
+  if (typeof role !== 'string' || !(MAP_ROLES as readonly string[]).includes(role)) return null
+  const tenant: Tenant = { council, role: role as Role }
+
+  if (hasEmail) {
+    const email = raw.email
+    if (typeof email !== 'string' || email.length > MAX_KEY_LENGTH || !EMAIL_KEY.test(email)) return null
+    return { space: 'email', key: email, tenant }
+  }
+  const name = raw.service_token
+  if (typeof name !== 'string' || name.length > MAX_KEY_LENGTH || !SERVICE_TOKEN_KEY.test(name)) return null
+  return { space: 'service_token', key: name, tenant }
+}
+
+/**
+ * Parses COUNCIL_MAP. Returns null when the value is not text, is not a JSON
+ * array of good entries, is empty, is longer than COUNCIL_MAP_MAX_ENTRIES, has
+ * a council that is not in `allowed`, or has a duplicate email or service
+ * token. Null means a bad configuration: the Worker answers 500.
+ */
+export function parseCouncilMap(text: unknown, allowed: ReadonlySet<string>): CouncilMap | null {
+  if (typeof text !== 'string' || text.length === 0 || text.length > MAX_TEXT_LENGTH) return null
+  let list: unknown
+  try {
+    list = JSON.parse(text)
+  } catch {
+    return null
+  }
+  if (!Array.isArray(list) || list.length === 0 || list.length > COUNCIL_MAP_MAX_ENTRIES) return null
+  const emails = new Map<string, Tenant>()
+  const serviceTokens = new Map<string, Tenant>()
+  for (const raw of list) {
+    const entry = readEntry(raw, allowed)
+    if (!entry) return null
+    const space = entry.space === 'email' ? emails : serviceTokens
+    if (space.has(entry.key)) return null
+    space.set(entry.key, entry.tenant)
+  }
+  return { emails, serviceTokens }
+}
+
+/**
+ * The tenant of a verified token in email_map mode, or null (403).
+ * Every council or role claim of the token is ignored.
+ * - A token with an `email` claim is looked up by that email only: trimmed,
+ *   printable ASCII, then lower case. A non-ASCII email never matches (no
+ *   look-alike that lower cases to an ASCII address).
+ * - A token with no `email` claim and a string `common_name` (a service token)
+ *   is looked up by that exact name in the service token key space.
+ * - Anything else is null. There is no fallback to the token claims.
+ */
+export function tenantFromCouncilMap(payload: JwtPayload, map: CouncilMap): Tenant | null {
+  if (Object.hasOwn(payload, 'email')) {
+    const raw = payload.email
+    if (typeof raw !== 'string') return null
+    const trimmed = raw.trim()
+    if (!PRINTABLE_ASCII.test(trimmed)) return null
+    return map.emails.get(trimmed.toLowerCase()) ?? null
+  }
+  if (Object.hasOwn(payload, 'common_name')) {
+    const name = payload.common_name
+    if (typeof name !== 'string') return null
+    return map.serviceTokens.get(name) ?? null
+  }
+  return null
+}
