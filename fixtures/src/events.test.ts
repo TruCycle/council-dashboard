@@ -323,6 +323,15 @@ describe('computeExpectedTotals, hard cases', () => {
     expect(totals['council-a']?.['2026-11-30']?.C1).toBe(1)
   })
 
+  it('keeps apart two councils that use the same event id', () => {
+    const totals = computeExpectedTotals([
+      event('same', 'council-a', 'item.listed', 'i', '2026-12-01T10:00:00Z'),
+      event('same', 'council-b', 'item.listed', 'i', '2026-12-01T10:00:00Z'),
+    ])
+    expect(totals['council-a']?.['2026-11-30']?.C1).toBe(1)
+    expect(totals['council-b']?.['2026-11-30']?.C1).toBe(1)
+  })
+
   it('counts an event at the cut-off, and not after it', () => {
     const events = [
       event('1', 'council-a', 'item.listed', 'i', '2026-12-01T10:00:00Z'),
