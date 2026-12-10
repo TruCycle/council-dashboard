@@ -169,3 +169,24 @@ describe('Leaflet CSS (rule R-24)', () => {
     expect(map).not.toMatch(/leaflet\/dist\/leaflet\.css/)
   })
 })
+
+describe('KQ-03 gap 3: scale bar and north arrow', () => {
+  it('has a metric scale bar of Leaflet, with no link and no image', async () => {
+    const { container } = draw()
+    await vi.waitFor(() => expect(container.querySelector('path.tc-ward')).not.toBeNull())
+    const scale = container.querySelector('.leaflet-control-scale')
+    expect(scale).not.toBeNull()
+    // Metric only: one line, no feet or miles.
+    expect(container.querySelectorAll('.leaflet-control-scale-line').length).toBe(1)
+    expect(container.querySelectorAll('.leaflet-container a, .leaflet-container img').length).toBe(0)
+  })
+
+  it('has a north arrow, drawn in the page (no request), outside the map panes', async () => {
+    const { container } = draw()
+    const arrow = container.querySelector('[data-north-arrow]')
+    expect(arrow).not.toBeNull()
+    expect(arrow?.textContent).toContain('N')
+    expect(arrow?.closest('.leaflet-container')).toBeNull()
+    expect(arrow?.querySelector('img, image, use')).toBeNull()
+  })
+})

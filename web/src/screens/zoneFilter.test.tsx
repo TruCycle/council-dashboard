@@ -117,3 +117,12 @@ describe('S7 zone filter and "Area not known"', () => {
     expect(rowNames(screen.getByRole('table', { name: 'Wards in a table' }))).toEqual(['Area not known'])
   })
 })
+
+describe('KQ-03 gap 3: S7 export link', () => {
+  it('links to the S10 export with the zones table picked', async () => {
+    show(<S07Zones />)
+    await screen.findByRole('table', { name: 'Wards in a table' })
+    const link = screen.getByRole('link', { name: 'Export the zones as CSV' })
+    expect(link.getAttribute('href')).toBe('/exports?content=zones')
+  })
+})

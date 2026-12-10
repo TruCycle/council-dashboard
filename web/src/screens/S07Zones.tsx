@@ -5,7 +5,7 @@ import { useBoundary } from '../data/boundary'
 import { screenIsUnsafe } from '../data/guards'
 import type { Showcase } from '../data/source'
 import { classNames } from '../lib/classNames'
-import { CAPTION, Card, DataTable, LabelKey, LoadErrorCard, LoadingState, StateCell, type Column } from '../parts'
+import { CAPTION, Card, DataTable, LabelKey, LinkButton, LoadErrorCard, LoadingState, StateCell, type Column } from '../parts'
 import { MapKey, ZoneMap, type MapWard } from '../parts/ZoneMap'
 import { Picker } from './Picker'
 import { Screen } from './Screen'
@@ -159,7 +159,16 @@ function Body({ data }: { data: Showcase }) {
         )}
         <SelectedWard row={rows.find((r) => r.zoneCode !== null && r.zoneCode === selected)} />
       </div>
-      <Card title="Wards in a table" caption="The four measures of each ward. Select a ward with its name.">
+      <Card
+        title="Wards in a table"
+        caption="The four measures of each ward. Select a ward with its name."
+        action={
+          // The export of S10: made in the browser from the loaded files, hidden cells stay hidden.
+          <LinkButton to="/exports?content=zones" variant="secondary">
+            Export the zones as CSV
+          </LinkButton>
+        }
+      >
         <Picker label="Zone" options={zoneOptions(data.zones)} value={zone} onPick={setZone} className="mt-3" />
         <DataTable caption="Wards in a table" columns={columns} rows={shownRows} rowKey={(r) => r.key} className="mt-3" />
         <LabelKey className="mt-4" />
