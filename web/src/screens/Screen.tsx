@@ -1,0 +1,37 @@
+import type { ReactNode } from 'react'
+import type { Showcase } from '../data/source'
+import { useShowcase } from '../data/useShowcase'
+import { CouncilShell, LoadErrorCard, LoadingState, ScopeLine } from '../parts'
+
+interface ScreenProps {
+  readonly title: string
+  readonly lead: string
+  /** False for a screen with no scope line (for example S18). */
+  readonly scope?: boolean
+  readonly staff?: boolean
+  readonly children: (data: Showcase, retry: () => void) => ReactNode
+}
+
+/**
+ * The frame of a data screen. It loads the snapshot through source.ts and
+ * shows the shell in each state: loading (a skeleton), could not load, ready.
+ */
+export function Screen({ title, lead, scope = true, staff, children }: ScreenProps) {
+  const { state, retry } = useShowcase()
+  const manifest = state.status === 'ready' ? state.data.manifest : null
+  return (
+    <CouncilShell
+      title={title}
+      lead={lead}
+      staff={staff}
+      council={manifest?.council.name ?? ''}
+      // The banner says "Synthetic data" until a manifest says that it is not.
+      synthetic={manifest?.synthetic ?? true}
+      scope={scope && manifest ? <ScopeLine manifest={manifest} /> : undefined}
+    >
+      {state.status === 'loading' ? <LoadingState label={`Loading ${title}`} variant="page" /> : null}
+      {state.status === 'error' ? <LoadErrorCard onRetry={retry} /> : null}
+      {state.status === 'ready' ? children(state.data, retry) : null}
+    </CouncilShell>
+  )
+}
