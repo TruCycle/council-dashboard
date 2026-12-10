@@ -23,15 +23,19 @@
  * - Partners: the `b2c` and `b2b` handovers for each partner.
  * - Weeks: the same counts for the three weeks before.
  *
- * SUPPRESSION (the rules of the contract only)
- * - Tables (outcomes, flows): `protectTable`. Rows and columns are protected.
+ * SUPPRESSION (the rules of contract 1.2 only)
+ * - Tables (outcomes, flows): `protectTable`. Rows, columns and every total
+ *   are protected. The outcomes table gives the residual C4 + C5 of each row
+ *   (not captured, but a screen can work it out as "listed" minus the parts),
+ *   so the residual is protected like a cell (review finding S2).
  * - A list against a figure of another file (wards against C1, partners
- *   against the partner channels): `protectTable` on a table of one column.
- *   It hides a second cell where one cell is suppressed. The closing figure
- *   stays exact, because other files repeat it.
+ *   against the partner channels): `protectList` with `fixedTotal`. The total
+ *   stays exact, because other files repeat it, so the list hides more parts.
  * - The four-week figure for fly-tipping reports in council data: one week of
  *   the trend is suppressed. A second hidden week would spoil the trend, so
  *   here the closing figure is a `partial_total`.
+ * - Every published figure that another file repeats is checked against that
+ *   file here. A mismatch stops the build of the fixtures.
  */
 import {
   cell,
@@ -40,6 +44,7 @@ import {
   EXCHANGE_CHANNELS,
   findRecoverableCells,
   MATERIAL_TYPES,
+  protectList,
   protectTable,
   SNAPSHOT_FILES,
   snapshotId,
@@ -273,13 +278,22 @@ function rate(numerator: Cell, denominator: Cell): Rate {
   return { numerator, denominator, percent }
 }
 
+/** Stops the build when a figure that two files publish is not the same cell. */
+function sameCell(name: string, a: Cell, b: Cell): void {
+  if (JSON.stringify(a) !== JSON.stringify(b)) {
+    throw new Error(`${name}: ${JSON.stringify(a)} is not ${JSON.stringify(b)}`)
+  }
+}
+
 /**
  * The cells of a list whose total is a figure of another file. This is
- * `protectTable` on a table of one column: where one cell is suppressed, the
- * smallest other cell is hidden also.
+ * `protectList` of the contract with a fixed total: the total is published
+ * exactly elsewhere, so only parts are hidden. `total` is that published cell.
  */
-function protectList(rawCounts: readonly number[]): Cell[] {
-  return protectTable(rawCounts.map((n) => [n])).cells.map((row) => row[0] ?? cell.suppressed())
+function listAgainst(name: string, rawCounts: readonly number[], total: Cell): Cell[] {
+  const list = protectList(rawCounts, { fixedTotal: true })
+  sameCell(name, list.total, total)
+  return list.parts
 }
 
 /**
@@ -322,24 +336,33 @@ const overview: Overview = {
 }
 
 /**
- * The outcomes table that is published: C3, C6 and C8 for each category.
- * C4 and C5 are not captured, so they are not in the protected table.
+ * The outcomes table that is published: C3, C6 and C8 for each category. C4
+ * and C5 are not captured, but "listed" minus the parts is their sum, so that
+ * sum is the residual of each row and is protected like a cell (finding S2).
+ * The row totals are "listed". The totals row is the overview of the week.
  */
 const OUTCOME_COLUMNS = ['C3', 'C6', 'C8'] as const
-const outcomeTable = protectTable(byCategory.map((row) => OUTCOME_COLUMNS.map((id) => row.counts[id])))
+const outcomeTable = protectTable(
+  byCategory.map((row) => OUTCOME_COLUMNS.map((id) => row.counts[id])),
+  { residual: byCategory.map((row) => row.counts.C4 + row.counts.C5) },
+)
+sameCell('outcomes grand total', outcomeTable.grandTotal, countCells.C1)
+OUTCOME_COLUMNS.forEach((id, c) => sameCell(`outcomes column ${id}`, outcomeTable.columnTotals[c] ?? cell.noFigure(), countCells[id]))
 
-function outcomeRow(category: string, listed: number, cells: readonly Cell[]): OutcomeRow {
+function outcomeRow(category: string, listed: Cell, cells: readonly Cell[]): OutcomeRow {
   const at = (id: (typeof OUTCOME_COLUMNS)[number]): Cell => cells[OUTCOME_COLUMNS.indexOf(id)] ?? cell.suppressed()
   return {
     category,
-    listed: cellFromCount(listed),
+    listed,
     outcomes: { C3: at('C3'), C4: cell.notCaptured(), C5: cell.notCaptured(), C6: at('C6'), C8: at('C8') },
   }
 }
 
 const outcomes: Outcomes = {
-  rows: byCategory.map((row, i) => outcomeRow(row.category, row.counts.C1, outcomeTable.cells[i] ?? [])),
-  total: outcomeRow('All categories', counts.C1, outcomeTable.columnTotals),
+  rows: byCategory.map((row, i) =>
+    outcomeRow(row.category, outcomeTable.rowTotals[i] ?? cell.suppressed(), outcomeTable.cells[i] ?? []),
+  ),
+  total: outcomeRow('All categories', outcomeTable.grandTotal, outcomeTable.columnTotals),
 }
 
 const funnel: Funnel = {
@@ -372,9 +395,24 @@ const flows: Flows = {
 // Zones, fly-tipping
 // ---------------------------------------------------------------------------
 
+/**
+ * The figure of the council that each zone measure adds up to, as another
+ * file publishes it: C1, C3 + C8 (a reader adds two exact counts), the
+ * fly-tipping reports of the week, and the recycling-point channel of flows.
+ */
+const zoneTotals: Record<ZoneMeasure, Cell> = {
+  listed: countCells.C1,
+  handed_over: handedOverCell,
+  flytipping_reports: cellFromCount(thisWeek.flytipping_reports),
+  recycling_point_use: flows.by_channel.find((c) => c.channel === 'recycling_point')?.exchanges ?? cell.noFigure(),
+}
+
 /** For each measure: the cells of the 12 wards, then the cell of the unknown area. */
 const zoneCells = Object.fromEntries(
-  ZONE_MEASURES.map((measure) => [measure, protectList([...byWard.map((w) => w[measure]), unknownArea[measure]])]),
+  ZONE_MEASURES.map((measure) => [
+    measure,
+    listAgainst(`zones ${measure}`, [...byWard.map((w) => w[measure]), unknownArea[measure]], zoneTotals[measure]),
+  ]),
 ) as Record<ZoneMeasure, Cell[]>
 
 function zoneMeasures(index: number): Record<ZoneMeasure, Cell> {
@@ -481,8 +519,16 @@ const zoneRanks: RankRow[] = zones.zones
   })
   .map(({ label, measures, handover_rate }, i) => ({ rank: i + 1, label, measures, handover_rate }))
 
-/** Partner handovers against the b2c and b2b channels of `flows`. */
-const partnerCells = protectList(partnerHandovers)
+/**
+ * Partner handovers against the b2c and b2b channels of `flows`. A reader can
+ * add the two channels, so their sum is a fixed total (the worst case, also
+ * when a channel is hidden).
+ */
+const partnerCells = listAgainst(
+  'partners',
+  partnerHandovers,
+  cellFromCount(sum(byMaterial.map((m) => m.by_channel.b2c + m.by_channel.b2b))),
+)
 
 const leaderboard: Leaderboard = {
   council_position: { position: 7, of: 12, quartile: 3 },

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   ACCOUNT_BANDS,
+  auditLines,
   boundaryPath,
   cell,
   CELL_STATES,
@@ -88,91 +89,119 @@ function must<T>(item: T | undefined | null, what: string): T {
  * Every line of the showcase: each table row and column of each file, and each
  * line whose parts and total are in different files. It reads the published
  * snapshot only.
+ *
+ * Each cell has an id. A figure that two files publish (for example C1 in the
+ * overview and in the totals row of outcomes) has one id, so the audit of the
+ * contract links the files. A sum that no file publishes but a reader can
+ * work out (C3 + C8, b2c + b2b) is a total of state `no_figure` with an id.
  */
 function showcaseLines(s: ShowcaseSnapshot): Line[] {
   const lines: Line[] = []
-  const add = (name: string, parts: Cell[], total: Cell) => lines.push({ name, parts, total })
+  const add = (name: string, parts: [string, Cell][], total: [string, Cell]) =>
+    lines.push({ name, parts: parts.map(([, c]) => c), partIds: parts.map(([id]) => id), total: total[1], totalId: total[0] })
+  const none = cell.noFigure()
   const { counts, previous_week, rates } = s.overview
-  const handedOver = rates.overall_handover.numerator
-  const channel = (id: string) => must(s.flows.by_channel.find((c) => c.channel === id), id).exchanges
-  const thisWeekReports = must(s.flytipping.trend.at(-1), 'trend').reports
-  const stage = (id: string) => must(s.chain.stages.find((st) => st.id === id), id).cell
-  const comparison = (label: string) => must(s.councilData.comparisons.find((c) => c.label === label), label).trucycle
+  const count = (id: (typeof COUNT_IDS)[number]): [string, Cell] => [id, counts[id]]
+  const handedOver: [string, Cell] = ['handed', rates.overall_handover.numerator]
+  const channel = (id: string): [string, Cell] => [`channel ${id}`, must(s.flows.by_channel.find((c) => c.channel === id), id).exchanges]
+  const weeks = s.flows.frequency.length
+  const thisWeekReports: [string, Cell] = [`week ${weeks - 1} reports`, must(s.flytipping.trend.at(-1), 'trend').reports]
+  const stage = (id: string): [string, Cell] => [`chain ${id}`, must(s.chain.stages.find((st) => st.id === id), id).cell]
+  const comparison = (label: string): [string, Cell] => [
+    `comparison ${label}`,
+    must(s.councilData.comparisons.find((c) => c.label === label), label).trucycle,
+  ]
 
-  // Overview: each listed item has one outcome.
-  add('overview outcomes', OUTCOME_COUNT_IDS.map((id) => counts[id]), counts.C1)
+  // Overview: each listed item has one outcome. C4 and C5 are not captured.
+  add('overview outcomes', OUTCOME_COUNT_IDS.map(count), count('C1'))
   if (previous_week) {
-    add('overview previous week', OUTCOME_COUNT_IDS.map((id) => previous_week[id]), previous_week.C1)
+    const prev = (id: (typeof COUNT_IDS)[number]): [string, Cell] => [`previous ${id}`, previous_week[id]]
+    add('overview previous week', OUTCOME_COUNT_IDS.map(prev), prev('C1'))
+    add('previous week handed over', [prev('C3'), prev('C8')], [`week ${weeks - 2} handed`, must(s.flows.frequency.at(-2), 'week').exchanges])
   }
-  add('overview handed over = C3 + C8', [counts.C3, counts.C8], handedOver)
+  add('overview handed over = C3 + C8', [count('C3'), count('C8')], handedOver)
 
-  // Outcomes: rows against "listed", columns against the total row.
+  // Outcomes: rows against "listed", columns against the totals row. The
+  // totals row is the overview (same ids). C4 + C5 of a row is its residual.
   const { rows, total } = s.outcomes
-  for (const row of [...rows, total]) {
-    add(`outcomes row ${row.category}`, OUTCOME_COUNT_IDS.map((id) => row.outcomes[id]), row.listed)
-  }
-  add('outcomes column listed', rows.map((r) => r.listed), total.listed)
-  add('outcomes column listed, overview', rows.map((r) => r.listed), counts.C1)
+  const rowCell = (r: number, id: string, c: Cell): [string, Cell] => [`outcomes ${r} ${id}`, c]
+  rows.forEach((row, r) => {
+    add(`outcomes row ${row.category}`, OUTCOME_COUNT_IDS.map((id) => rowCell(r, id, row.outcomes[id])), rowCell(r, 'C1', row.listed))
+  })
+  add('outcomes row total', OUTCOME_COUNT_IDS.map((id): [string, Cell] => [id, total.outcomes[id]]), ['C1', total.listed])
+  add('outcomes column listed', rows.map((row, r) => rowCell(r, 'C1', row.listed)), ['C1', total.listed])
   for (const id of OUTCOME_COUNT_IDS) {
-    add(`outcomes column ${id}`, rows.map((r) => r.outcomes[id]), total.outcomes[id])
-    add(`outcomes column ${id}, overview`, rows.map((r) => r.outcomes[id]), counts[id])
+    add(`outcomes column ${id}`, rows.map((row, r) => rowCell(r, id, row.outcomes[id])), [id, total.outcomes[id]])
   }
 
   // Funnel: the stages repeat the overview.
-  for (const st of s.funnel.stages) add(`funnel ${st.count_id}`, [st.cell], counts[st.count_id])
+  for (const st of s.funnel.stages) add(`funnel ${st.count_id}`, [[`funnel ${st.count_id}`, st.cell]], count(st.count_id))
 
-  // Flows: rows against totals, columns against by_channel, channels against the counts.
-  for (const row of s.flows.by_material) {
-    add(`flows row ${row.material}`, EXCHANGE_CHANNELS.map((ch) => row.by_channel[ch]), row.total)
-  }
+  // Flows: rows against their totals, columns against by_channel, channels against the counts.
+  s.flows.by_material.forEach((row, r) => {
+    add(`flows row ${row.material}`, EXCHANGE_CHANNELS.map((ch) => [`flows ${r} ${ch}`, row.by_channel[ch]]), [`flows ${r} total`, row.total])
+  })
   for (const ch of EXCHANGE_CHANNELS) {
-    add(`flows column ${ch}`, s.flows.by_material.map((r) => r.by_channel[ch]), channel(ch))
+    add(`flows column ${ch}`, s.flows.by_material.map((row, r) => [`flows ${r} ${ch}`, row.by_channel[ch]]), channel(ch))
   }
-  add('flows material totals', s.flows.by_material.map((r) => r.total), handedOver)
-  add('flows channels, handed over', s.flows.by_channel.map((c) => c.exchanges), handedOver)
-  add('flows channels, frequency', s.flows.by_channel.map((c) => c.exchanges), must(s.flows.frequency.at(-1), 'frequency').exchanges)
-  add('flows p2p = C3', [channel('p2p')], counts.C3)
-  add('flows other channels = C8', [channel('b2c'), channel('b2b'), channel('recycling_point')], counts.C8)
+  add('flows material totals', s.flows.by_material.map((row, r) => [`flows ${r} total`, row.total]), handedOver)
+  add('flows channels, handed over', EXCHANGE_CHANNELS.map(channel), handedOver)
+  add('flows frequency, this week', [[`week ${weeks - 1} handed`, must(s.flows.frequency.at(-1), 'week').exchanges]], handedOver)
+  add('flows p2p = C3', [channel('p2p')], count('C3'))
+  add('flows other channels = C8', [channel('b2c'), channel('b2b'), channel('recycling_point')], count('C8'))
 
   // Zones: the wards and the unknown area of each measure against the count of the council.
-  const zoneTotals: Record<(typeof ZONE_MEASURES)[number], Cell> = {
-    listed: counts.C1,
+  const zoneTotals: Record<(typeof ZONE_MEASURES)[number], [string, Cell]> = {
+    listed: count('C1'),
     handed_over: handedOver,
     flytipping_reports: thisWeekReports,
     recycling_point_use: channel('recycling_point'),
   }
+  const ward = (i: number | 'unknown', m: string, c: Cell): [string, Cell] => [`zone ${i} ${m}`, c]
   for (const measure of ZONE_MEASURES) {
-    const parts = [...s.zones.zones.map((z) => z.measures[measure]), s.zones.unknown_area[measure]]
+    const parts = [
+      ...s.zones.zones.map((z, i) => ward(i, measure, z.measures[measure])),
+      ward('unknown', measure, s.zones.unknown_area[measure]),
+    ]
     add(`zones ${measure}`, parts, zoneTotals[measure])
   }
   add(
     'fly-tipping by ward',
-    [...s.flytipping.reports_by_zone.map((z) => z.reports), s.zones.unknown_area.flytipping_reports],
+    [
+      ...s.flytipping.reports_by_zone.map((z, i) => ward(i, 'flytipping_reports', z.reports)),
+      ward('unknown', 'flytipping_reports', s.zones.unknown_area.flytipping_reports),
+    ],
     thisWeekReports,
   )
 
-  // Leaderboard: the same wards, and the partners against the partner channels.
+  // Leaderboard: the same wards (same ids), and the partners against the partner channels.
   const board = s.leaderboard
-  add('leaderboard zones listed', [...board.zones.map((r) => r.measures.listed), s.zones.unknown_area.listed], counts.C1)
-  add('leaderboard zones handed over', [...board.zones.map((r) => r.measures.handed_over), s.zones.unknown_area.handed_over], handedOver)
-  add('leaderboard zones rate denominators', [...board.zones.map((r) => r.handover_rate.denominator), s.zones.unknown_area.listed], counts.C1)
-  add('leaderboard zones rate numerators', [...board.zones.map((r) => r.handover_rate.numerator), s.zones.unknown_area.handed_over], handedOver)
-  // A reader can add the two partner channels. The line total is that sum.
-  const partnerTotal = cellFromCount(amount(channel('b2c')) + amount(channel('b2b')))
-  add('leaderboard partners handed over', board.partners.map((r) => r.measures.handed_over), partnerTotal)
-  add('leaderboard partners rate numerators', board.partners.map((r) => r.handover_rate.numerator), partnerTotal)
+  const wardIndex = (label: string) => s.zones.zones.findIndex((z) => z.name === label)
+  for (const [name, pick] of [
+    ['listed', (r: (typeof board.zones)[number]) => r.measures.listed],
+    ['handed_over', (r: (typeof board.zones)[number]) => r.measures.handed_over],
+    ['listed', (r: (typeof board.zones)[number]) => r.handover_rate.denominator],
+    ['handed_over', (r: (typeof board.zones)[number]) => r.handover_rate.numerator],
+  ] as const) {
+    add(
+      `leaderboard zones ${name}`,
+      [...board.zones.map((r) => ward(wardIndex(r.label), name, pick(r))), ward('unknown', name, s.zones.unknown_area[name])],
+      zoneTotals[name],
+    )
+  }
+  // A reader can add the two partner channels. No file publishes the sum.
+  add('partner channels', [channel('b2c'), channel('b2b')], ['partner channels', none])
+  add('leaderboard partners handed over', board.partners.map((r, i) => [`partner ${i}`, r.measures.handed_over]), ['partner channels', none])
+  add('leaderboard partners rate numerators', board.partners.map((r, i) => [`partner ${i}`, r.handover_rate.numerator]), ['partner channels', none])
 
-  // Chain: the stages repeat a count. Each is a second total of the same parts.
-  add('chain offered', [counts.C1], stage('offered'))
-  add('chain offered, wards', [...s.zones.zones.map((z) => z.measures.listed), s.zones.unknown_area.listed], stage('offered'))
-  add('chain reused', [counts.C3, counts.C8], stage('reused_or_recycled'))
-  add('chain reused, wards', [...s.zones.zones.map((z) => z.measures.handed_over), s.zones.unknown_area.handed_over], stage('reused_or_recycled'))
+  // Chain: the stages repeat a count.
+  add('chain offered', [count('C1')], stage('offered'))
+  add('chain reused', [handedOver], stage('reused_or_recycled'))
   add('chain fly-tipping', [thisWeekReports], stage('flytipping_reports'))
-  add('chain fly-tipping, wards', [...s.zones.zones.map((z) => z.measures.flytipping_reports), s.zones.unknown_area.flytipping_reports], stage('flytipping_reports'))
 
   // Weeks: the four weeks of a series against the four-week figure in council data.
-  add('weeks handed over', s.flows.frequency.map((f) => f.exchanges), comparison('Items handed over (all routes)'))
-  add('weeks fly-tipping', s.flytipping.trend.map((t) => t.reports), comparison('Fly-tipping reports'))
+  add('weeks handed over', s.flows.frequency.map((f, i) => [`week ${i} handed`, f.exchanges]), comparison('Items handed over (all routes)'))
+  add('weeks fly-tipping', s.flytipping.trend.map((t, i) => [`week ${i} reports`, t.reports]), comparison('Fly-tipping reports'))
   return lines
 }
 
@@ -387,7 +416,11 @@ describe('showcase', () => {
     expect(showcase.flows.by_channel.map((c) => c.exchanges)).toEqual([value(97), value(34), value(12), value(23)])
     expect(showcase.flows.frequency.at(-1)).toEqual({ week_start: '2026-11-30', exchanges: value(166) })
     expect(showcase.flytipping.trend.at(-1)).toEqual({ week_start: '2026-11-30', reports: value(31) })
-    expect(showcase.zones.unknown_area.listed).toEqual(value(9))
+    // Contract 1.2: wards 10 and 12 (2 and 3 listed) are suppressed. In 1.1
+    // the unknown area (9) was shown, so a reader had 2 + 3 = 412 minus the
+    // rest = 5, and each hidden ward was below k. Now it is hidden also.
+    expect(showcase.zones.unknown_area.listed).toEqual({ state: 'suppressed' })
+    expect(showcase.zones.zones[11]?.measures.listed).toEqual({ state: 'suppressed' })
     // The selected ward of the zones screen.
     expect(showcase.zones.zones[2]?.measures).toEqual({
       listed: value(73),
@@ -406,7 +439,9 @@ describe('showcase', () => {
 
   it('lets no suppressed cell be found by subtraction, in one file or across files', () => {
     const lines = showcaseLines(showcase)
-    expect(lines.length).toBeGreaterThan(60)
+    expect(lines.length).toBeGreaterThan(50)
+    // The ids link the files: C1 is in the overview, the outcomes, the funnel, the zones and the chain.
+    expect(lines.filter((l) => l.totalId === 'C1' || l.partIds?.includes('C1')).length).toBeGreaterThan(4)
     expect(findRecoverableCells(lines)).toEqual([])
 
     // The published figures also add up: no line contradicts another.
@@ -427,20 +462,40 @@ describe('showcase', () => {
   })
 
   it('has a line check that finds a leak when one is made', () => {
-    // Publish one of the two hidden wards: the other is then found from C1.
-    const leaky: ShowcaseSnapshot = JSON.parse(JSON.stringify(showcase))
-    const ward = must(leaky.zones.zones[9], 'ward 10')
-    expect(ward.measures.listed.state).toBe('suppressed')
-    ward.measures.listed = cell.value(must(showcaseRaw.by_ward[9], 'ward 10').listed + SUPPRESSION_K)
-    const found = findRecoverableCells(showcaseLines(leaky))
-    expect(found).toContain('zones listed')
-    expect(found).toContain('chain offered, wards')
+    const copy = (): ShowcaseSnapshot => JSON.parse(JSON.stringify(showcase))
+    expect(findRecoverableCells(showcaseLines(showcase))).toEqual([])
 
-    // Publish an exact four-week figure next to one hidden week.
-    const leaky2: ShowcaseSnapshot = JSON.parse(JSON.stringify(showcase))
-    const row = must(leaky2.councilData.comparisons.find((c) => c.label === 'Fly-tipping reports'), 'row')
+    // 1. The 1.1 output: show the unknown area again. Wards 10 and 12 are then
+    // 2 + 3 = 5 together, so each is below k (a pair with a small sum).
+    const leaky = copy()
+    leaky.zones.unknown_area.listed = cell.value(showcaseRaw.unknown_area.listed)
+    let findings = auditLines(showcaseLines(leaky))
+    expect(findings.map((f) => [f.id, f.reason])).toEqual([
+      ['zone 9 listed', 'below_k'],
+      ['zone 11 listed', 'below_k'],
+    ])
+    expect(findRecoverableCells(showcaseLines(leaky))).toContain('zones listed')
+    expect(findRecoverableCells(showcaseLines(leaky))).toContain('leaderboard zones listed')
+
+    // 2. Show the complement in the outcomes: Mattresses C3 (4) is then pinned by the C3 column.
+    const leaky2 = copy()
+    const hidden = leaky2.outcomes.rows.filter((r) => r.outcomes.C3.state === 'suppressed')
+    expect(hidden.map((r) => r.category)).toEqual(['White goods', 'Mattresses'])
+    must(hidden[0], 'White goods').outcomes.C3 = cell.value(must(showcaseRaw.by_category[1], 'row').counts.C3)
+    findings = auditLines(showcaseLines(leaky2))
+    expect(findings.map((f) => [f.id, f.reason, f.lower])).toEqual([['outcomes 3 C3', 'pinned', 4]])
+
+    // 3. Show a hidden ward of one file in another file: the same id has two states.
+    const leaky3 = copy()
+    const lastWard = must(leaky3.leaderboard.zones.find((r) => r.label === councilA.zones[11]?.name), 'ward 12')
+    lastWard.measures.listed = cell.value(5)
+    expect(findRecoverableCells(showcaseLines(leaky3))).toContain('leaderboard zones listed')
+
+    // 4. Publish an exact four-week figure next to one hidden week.
+    const leaky4 = copy()
+    const row = must(leaky4.councilData.comparisons.find((c) => c.label === 'Fly-tipping reports'), 'row')
     row.trucycle = cell.value(98)
-    expect(findRecoverableCells(showcaseLines(leaky2))).toEqual(['weeks fly-tipping'])
+    expect(findRecoverableCells(showcaseLines(leaky4))).toEqual(['weeks fly-tipping'])
   })
 
   // -------------------------------------------------------------------------
