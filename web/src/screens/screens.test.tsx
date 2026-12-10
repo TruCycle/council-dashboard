@@ -3,11 +3,13 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type { Cell } from '@council/contracts'
 import { MemoryRouter } from 'react-router-dom'
 import type { ReactElement } from 'react'
-import { afterEach, beforeEach, describe, expect, it, type MockInstance } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { sharePercent } from '../data/outcomeParts'
 import { loadShowcase } from '../data/source'
-import { serveSnapshot } from '../test/serveSnapshot'
+import { filePath, serveSnapshot } from '../test/serveSnapshot'
+import { standin } from '../test/standin'
 import { AppRoutes } from '../App'
+import { COUNCIL_MENU, DATA_ISSUE_ROUTE, flatMenu } from '../parts'
 import { S01SignIn } from './S01SignIn'
 import { S02Overview } from './S02Overview'
 import { S03Outcomes } from './S03Outcomes'
@@ -355,6 +357,131 @@ describe('Routes', () => {
       expect(cls).toContain('py-3')
       expect(cls).toContain('-my-3')
       expect(cls).toContain('inline-block')
+    }
+  })
+})
+
+describe('A rejected file (review round 2, B2)', () => {
+  const BAD: [string, string, (d: Record<string, unknown>) => void][] = [
+    ['value 3 in C3', 'overview.json', (o) => ((o.counts as Record<string, unknown>).C3 = { state: 'value', value: 3 })],
+    ['value 0 with state value', 'overview.json', (o) => ((o.counts as Record<string, unknown>).C1 = { state: 'value', value: 0 })],
+    [
+      'partial total at least 2',
+      'outcomes.json',
+      (o) => ((o.total as { listed: unknown }).listed = { state: 'partial_total', at_least: 2 }),
+    ],
+    ['suppression_k 1 in the manifest', 'manifest.json', (o) => (o.suppression_k = 1)],
+  ]
+
+  it.each(BAD)('shows the error card and no figure: %s', async (_name, file, change) => {
+    const body = structuredClone(standin[file === 'manifest.json' ? 'manifest' : file === 'overview.json' ? 'overview' : 'outcomes']) as unknown as Record<string, unknown>
+    change(body)
+    fetchSpy.mockRestore()
+    fetchSpy = serveSnapshot(standin, { [filePath(standin, file as 'overview.json')]: { body } })
+    show(<S02Overview />)
+    expect(await screen.findByRole('heading', { level: 2, name: 'The data did not load' })).toBeTruthy()
+    expect(document.querySelector('[data-state]')).toBeNull()
+    expect(screen.getByRole('main').textContent).not.toMatch(/\d/)
+  })
+})
+
+describe('Load error card (review round 2, S7)', () => {
+  it('is an alert, and after "Try again" the focus is on the h1, not on the body', async () => {
+    fetchSpy.mockRestore()
+    fetchSpy = serveSnapshot(standin, { '/data/index.json': { status: 500, text: 'error' } })
+    show(<S03Outcomes />)
+    const alert = await screen.findByRole('alert')
+    expect(within(alert).getByRole('heading', { level: 2, name: 'The data did not load' })).toBeTruthy()
+
+    fetchSpy.mockRestore()
+    fetchSpy = serveSnapshot()
+    const button = within(alert).getByRole('button', { name: 'Try again' })
+    button.focus()
+    fireEvent.click(button)
+    const h1 = screen.getByRole('heading', { level: 1, name: 'Outcomes' })
+    await vi.waitFor(() => expect(document.activeElement).toBe(h1))
+    await screen.findByRole('heading', { level: 2, name: 'Outcome by item type' })
+    expect(document.activeElement).toBe(h1)
+    expect(document.activeElement).not.toBe(document.body)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('keeps the focus off the body when the second load fails also', async () => {
+    fetchSpy.mockRestore()
+    fetchSpy = serveSnapshot(standin, { '/data/index.json': { status: 500, text: 'error' } })
+    show(<S03Outcomes />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+    await screen.findByRole('alert')
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Outcomes' }))
+  })
+
+  it('is not an alert in the S18 sample of states', async () => {
+    show(<S18States />)
+    await screen.findByRole('heading', { level: 2, name: 'The data did not load' })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+})
+
+describe('Pages with no data (review round 2, M5)', () => {
+  const STATIC = [
+    ...flatMenu(COUNCIL_MENU)
+      .filter((e) => !['/', '/outcomes', '/outcomes/funnel', '/states'].includes(e.to))
+      .map((e) => e.to),
+    '/staff/operations',
+    '/staff/admin',
+    DATA_ISSUE_ROUTE,
+    '/privacy',
+    '/accessibility',
+    '/no-such-page',
+    '/sign-in',
+  ]
+
+  it.each(STATIC)('%s makes no data request', async (path) => {
+    show(<AppRoutes />, path)
+    await screen.findByRole('heading', { level: 1 })
+    // Give a load the time to start, if one were started.
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it('a placeholder still shows the shell, the banner and the menu', async () => {
+    show(<AppRoutes />, '/zones')
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Zones')
+    expect(screen.getByRole('navigation', { name: 'Main' })).toBeTruthy()
+    expect(screen.getAllByRole('status').some((s) => s.textContent?.includes('Synthetic data'))).toBe(true)
+    expect(screen.queryByText(/^Loading/)).toBeNull()
+  })
+})
+
+describe('Small-screen menu in the app (review round 2, M3 and M16)', () => {
+  function menuParts() {
+    const button = screen.getByRole('button', { name: 'Menu' })
+    const panel = document.getElementById(button.getAttribute('aria-controls') ?? '') as HTMLElement
+    return { button, panel }
+  }
+
+  it('closes after a click on the link of the current page', async () => {
+    show(<AppRoutes />, '/outcomes')
+    await screen.findByRole('heading', { level: 2, name: 'Outcome by item type' })
+    fireEvent.click(menuParts().button)
+    expect(menuParts().button.getAttribute('aria-expanded')).toBe('true')
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    fireEvent.click(within(nav).getByRole('link', { name: 'Outcomes' }))
+    expect(menuParts().button.getAttribute('aria-expanded')).toBe('false')
+    expect(menuParts().panel.classList.contains('hidden')).toBe(true)
+  })
+
+  it('closes after a click on any link of the menu panel', async () => {
+    show(<AppRoutes />, '/zones')
+    await screen.findByRole('heading', { level: 1, name: 'Zones' })
+    const names = within(menuParts().panel).getAllByRole('link').map((a) => a.textContent ?? '')
+    expect(names.length).toBeGreaterThan(10)
+    for (const name of names) {
+      fireEvent.click(menuParts().button)
+      expect(menuParts().button.getAttribute('aria-expanded'), name).toBe('true')
+      fireEvent.click(within(menuParts().panel).getByRole('link', { name }))
+      await vi.waitFor(() => expect(menuParts().button.getAttribute('aria-expanded'), name).toBe('false'))
+      expect(menuParts().panel.classList.contains('hidden'), name).toBe(true)
     }
   })
 })

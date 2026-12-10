@@ -70,7 +70,7 @@ function Body({ data, retry }: { data: Showcase; retry: () => void }) {
       </div>
 
       <div className="flex min-w-0 flex-col gap-4">
-        <LoadErrorCard onRetry={retry} reference={manifest.snapshot_id} />
+        <LoadErrorCard onRetry={retry} reference={manifest.snapshot_id} announce={false} />
         <Card tone="empty" title="No uploads yet" className="py-8">
           <p className="mb-3 mt-1.5">Upload your council&apos;s own totals to see them next to TruCycle counts.</p>
           <LinkButton to="/council-data" variant="primary">

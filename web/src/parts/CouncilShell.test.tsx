@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { Role } from '@council/contracts'
-import { MemoryRouter } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import { afterEach, describe, expect, it } from 'vitest'
 import { CouncilShell } from './CouncilShell'
 import { COUNCIL_MENU } from './menu'
@@ -142,5 +142,81 @@ describe('CouncilShell', () => {
   it('does not take the focus on the first page', () => {
     renderShell()
     expect(document.activeElement).toBe(document.body)
+  })
+
+  it('moves the focus to main when the skip link is used (M4)', () => {
+    renderShell()
+    const skip = screen.getByRole('link', { name: 'Skip to main content' })
+    skip.focus()
+    fireEvent.click(skip)
+    expect(document.activeElement).toBe(screen.getByRole('main'))
+  })
+})
+
+/** The shell stays on the page through each move, as it does in the app between pages of one route. */
+function renderLiveShell(path = '/outcomes') {
+  function Back() {
+    const navigate = useNavigate()
+    return (
+      <button type="button" onClick={() => navigate(-1)}>
+        Go back
+      </button>
+    )
+  }
+  return render(
+    <MemoryRouter initialEntries={['/', path]} initialIndex={1}>
+      <Routes>
+        <Route
+          path="*"
+          element={
+            <CouncilShell title="Screen" lead="Lead" council="Sample Borough Council">
+              <Link to="/zones">Open Zones</Link>
+              <Back />
+            </CouncilShell>
+          }
+        />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+describe('CouncilShell small-screen menu after a move (M3, M16)', () => {
+  function parts() {
+    const button = screen.getByRole('button', { name: 'Menu' })
+    const panel = document.getElementById(button.getAttribute('aria-controls') ?? '') as HTMLElement
+    return { button, panel }
+  }
+  function expectClosed(why: string) {
+    expect(parts().button.getAttribute('aria-expanded'), why).toBe('false')
+    expect(parts().panel.classList.contains('hidden'), why).toBe(true)
+  }
+
+  it('closes after a click on the link of the current page', () => {
+    renderLiveShell('/outcomes')
+    fireEvent.click(parts().button)
+    fireEvent.click(within(parts().panel).getByRole('link', { name: 'Outcomes' }))
+    expectClosed('current page')
+  })
+
+  it('closes after a click on each link of the menu panel', () => {
+    renderLiveShell('/outcomes')
+    const names = within(parts().panel).getAllByRole('link').map((a) => a.textContent ?? '')
+    expect(names).toContain('Report a data issue')
+    for (const name of names) {
+      fireEvent.click(parts().button)
+      expect(parts().button.getAttribute('aria-expanded'), name).toBe('true')
+      fireEvent.click(within(parts().panel).getByRole('link', { name }))
+      expectClosed(name)
+    }
+  })
+
+  it('closes after a move that does not start in the menu', () => {
+    renderLiveShell('/outcomes')
+    fireEvent.click(parts().button)
+    fireEvent.click(screen.getByRole('link', { name: 'Open Zones' }))
+    expectClosed('link in the page')
+    fireEvent.click(parts().button)
+    fireEvent.click(screen.getByRole('button', { name: 'Go back' }))
+    expectClosed('history back')
   })
 })

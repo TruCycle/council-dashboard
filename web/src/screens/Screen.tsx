@@ -1,5 +1,5 @@
 import type { Role } from '@council/contracts'
-import type { ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import type { Showcase } from '../data/source'
 import { useShowcase } from '../data/useShowcase'
 import { CouncilShell, LoadErrorCard, LoadingState, ScopeLine } from '../parts'
@@ -19,13 +19,20 @@ interface ScreenProps {
  * shows the shell in each state: loading (a skeleton), could not load, ready.
  */
 export function Screen({ title, lead, scope = true, role, children }: ScreenProps) {
-  const { state, retry } = useShowcase()
+  const { state, retry: load } = useShowcase()
+  // After "Try again" the button goes away. The shell then puts the focus on the h1.
+  const [focusRequest, setFocusRequest] = useState(0)
+  const retry = useCallback(() => {
+    load()
+    setFocusRequest((n) => n + 1)
+  }, [load])
   const manifest = state.status === 'ready' ? state.data.manifest : null
   return (
     <CouncilShell
       title={title}
       lead={lead}
       role={role}
+      focusRequest={focusRequest}
       council={manifest?.council.name ?? ''}
       // The banner says "Synthetic data" until a manifest says that it is not.
       synthetic={manifest?.synthetic ?? true}
