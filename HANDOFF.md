@@ -24,6 +24,20 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-10 10:30 (UK) — Claude Code (builder subagent) — silo K0
+
+**Linear:** DEP-331 (review round 4, SF-2: R-23 check)
+**Done:**
+- 4d20de9 `findFileProblems`: one function for all R-23 problems of a file.
+- 74a0b6c `scripts/r23-ast.mjs`: the R-23 check also reads the parsed code (TypeScript compiler API), as an allow-list. Globals by fixed path only; fetch only in web/src/data with a fixed `data/` address and init `credentials`, `cache`, `headers.accept`, `signal`; the one upload POST; `sendUpload` only in UploadForm.tsx; UploadForm only under `UPLOADS_ENABLED` from flags.ts; no request elements, form controls or request attributes; no member call by a computed name; no run-time CSS `url()`; item action verbs fail in control labels.
+- 61 bypass cases and 9 allowed cases in `scripts/checks.test.mjs`. They failed on the old check.
+- Merged `origin/main` (a81b925, CRLF fix a8540fe). `findFileProblems` splits on CRLF too. Two new tests: each bypass gives the same lines as a CRLF file with a Windows path; each real web file passes as CRLF with a Windows path. The Windows cases of `4620e09` (codex branch, not merged here) are in `scripts/lib.mjs` and `builder/`; the parsed check normalises `\` in paths.
+**State:** `npm run check` pass (1091 unit tests, 47 script tests). `npm run check:dist` pass. `npm run build:deploy` then `npm run check:deploy` pass. No real violation in web/src. Pushed `silo-k0/r4-r23-parsed`.
+**Open PRs:** none. The owner opens PRs.
+**Blockers:** none.
+**Next 3 actions:** 1. Independent review of the new check (security). 2. Merge into the K0 integration branch after review. 3. Optional: an ESLint rule for computed access on globals (editor feedback only).
+**Waiting on the owner:** none new.
+
 ## 2026-12-10 09:55 (UK) — Antigravity — silo K0
 
 **Linear:** DEP-345 (K0), DEP-331 (tracker)
@@ -76,17 +90,3 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Blockers:** none.
 **Next 3 actions:** 1. Independent review (security: uploads, R-23 exception). 2. Worker adopts `validateUpload` (BOM, row messages, value checks). 3. K0 merges with the S17 builder (App.tsx BUILT map, screens.test.tsx M5 list).
 **Waiting on the owner:** D-38 (live upload route in the pilot, who accredits officials). The flag stays off until then.
-
-## 2026-12-10 08:10 (UK) — Claude Code (cloud session) — silo KG
-
-**Linear:** DEP-337
-**Done:**
-- `bf58150` Data: boundary loader `web/src/data/boundary.ts` (same-origin GET, ward polygons only), shape checks for flows, zones, fly-tipping and chain in `assertSnapshot`, screen guard lines for S5, S6, S7, S8, S16 with shared figure ids, one R-23 allow-list entry.
-- `19b2092` ZoneMap part on Leaflet 1.9.4 and react-leaflet 5.0.0. No tiles, no markers, no tab stop. Leaflet CSS bundled as a token-only copy.
-- `6752791` Screens S5, S6, S7, S8, S16 and routes. Browser test `web/e2e/kg-map.e2e.mjs` (not in `npm run check`).
-- Shared files touched (small): `App.tsx` (routes, `BUILT_ROUTES`), KD stand-in flows (b2c 16, b2b 7, to agree with C8), KD tests (route list from `BUILT_ROUTES`; distinct Mondays in one source test).
-**State:** `npm run check` pass (838 unit tests, 23 script tests). `npm run check:dist` pass. Browser test 5 of 5 pass on the built preview.
-**Open PRs:** none. Branch `silo-kg/zones-flows` is not pushed (the task said: do not push).
-**Blockers:** none.
-**Next 3 actions:** 1. Independent review of the three commits. 2. K0 decides if `web/e2e/kg-map.e2e.mjs` moves to the KQ suite. 3. Push and open the PR when the owner says so.
-**Waiting on the owner:** none.

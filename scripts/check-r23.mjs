@@ -23,7 +23,9 @@
 // - `web/src/parts/UploadForm.tsx` may hold `<input type="file" ... />` on one
 //   line, with no other input type and no spread. No other form control.
 import { fileURLToPath } from 'node:url'
-import { listWebSources, readLines } from './lib.mjs'
+import { readFileSync } from 'node:fs'
+import { listWebSources } from './lib.mjs'
+import { findParsedProblems } from './r23-ast.mjs'
 
 const NETWORK = [
   // Any use of fetch, also an alias (`const load = fetch`, `window.fetch`).
@@ -52,10 +54,10 @@ const OUTSIDE = /(?:https?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}/i
 const NAMESPACE = /https?:\/\/www\.w3\.org\//i
 const RESIDENT_API = /trucycle\.co\.uk/i
 const ITEM_ACTION =
-  /\b(list|claim|collect|reserve|request|edit|remove|delete|withdraw|book)\s+(an?\s+|this\s+|the\s+|your\s+|a\s+new\s+)?(items?|listing)\b/i
+  /\b(list|relist|re-list|unlist|delist|claim|collect|reserve|request|edit|amend|change|update|remove|delete|withdraw|book|hide|unhide|archive|cancel|approve|reject|publish|unpublish|hand\s+over|give\s+away|transfer|assign|block|flag|restore|reopen|close|mark)\s+(an?\s+|this\s+|that\s+|the\s+|your\s+|their\s+|a\s+new\s+)?(items?|listings?|offers?|posts?)\b/i
 /** A word that names an item action on its own, as a button or link label. */
 const ACTION_WORD =
-  /\b(claim|collect|reserve|book|mark\s+as\s+(collected|handed\s+over|picked\s+up|reserved))\b(?!\w)/i
+  /\b(claim|collect|reserve|book|relist|unlist|unpublish|hand\s+over|give\s+away|mark\s+(?:as\s+)?(collected|handed\s+over|picked\s+up|reserved|given|gone|taken|done|complete|available|unavailable))\b(?!\w)/i
 /**
  * More action words. They are also names in code (`map.delete`, `Request`),
  * so they are checked only in text: string literals and JSX text.
@@ -344,6 +346,23 @@ export function isTestFile(file) {
 /** The extensions of the files that Vite can bundle or run. */
 export const WEB_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.mts', '.cts', '.css', '.html', '.vue', '.svelte']
 
+/**
+ * All the R-23 problems of one web file, given its text. Each problem starts
+ * with `<file>:<line>` or `<file>`.
+ */
+export function findFileProblems(file, text) {
+  const lines = text.split(/\r?\n/)
+  const problems = []
+  problems.push(...findUploadModuleProblems(file, lines))
+  problems.push(...findDataCallProblems(file, lines))
+  lines.forEach((line, i) => {
+    for (const reason of findR23Problems(file, line)) problems.push(`${file}:${i + 1} ${reason}`)
+  })
+  // The parsed rules (scripts/r23-ast.mjs): script files under web/src only.
+  for (const { line, reason } of findParsedProblems(file, text)) problems.push(`${file}:${line} ${reason}`)
+  return problems
+}
+
 /** Each dir is a web folder (it holds `src/`, `index.html`, `vite.config.ts`). */
 export function checkDirs(dirs) {
   const problems = []
@@ -356,12 +375,7 @@ export function checkDirs(dirs) {
       // Node config of Tailwind and PostCSS: not bundled, not run by the app.
       if (isTestFile(file) || /(^|[\\/])(tailwind|postcss)\.config\./.test(file)) continue
       files += 1
-      const lines = readLines(file)
-      problems.push(...findUploadModuleProblems(file, lines))
-      problems.push(...findDataCallProblems(file, lines))
-      lines.forEach((line, i) => {
-        for (const reason of findR23Problems(file, line)) problems.push(`${file}:${i + 1} ${reason}`)
-      })
+      problems.push(...findFileProblems(file, readFileSync(file, 'utf8')))
     }
   }
   return { problems, files }
