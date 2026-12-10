@@ -306,9 +306,12 @@ test('Keyboard pass on S2, S7 and S9', { skip }, async () => {
       '/templates/flytipping_clearance.csv',
       '/templates/reuse_shop_tonnage.csv',
     ])
+    assert.equal(await page.getByRole('columnheader', { name: 'Council-supplied, not verified by TruCycle' }).count(), 1)
     const bodyText = await page.locator('main').innerText()
-    assert.ok(bodyText.includes('Council-supplied, not verified by TruCycle'))
     assert.ok(bodyText.includes('Uploads are not open in the pilot yet'))
+    await page.locator('a[download]').first().focus()
+    const focusedHref = await page.evaluate(() => document.activeElement?.getAttribute('href') ?? '')
+    assert.equal(focusedHref, '/templates/bulky_waste_collections.csv')
     await page.close()
   }
 })
@@ -419,14 +422,31 @@ test('Rules R-24, R-25, R-26, R-27, S10 CSV export and officer 404 staff guard',
     ruleRecords.set('R-25', 'Pass')
   }
 
-  // R-26: S17 hides council position when < 5 councils and keeps accounts board off.
+  // R-26: S17 shows position and quartile only when >= 5 councils, hides when < 5, and keeps accounts board off.
   {
     const s17 = cases.screens.find((s) => s.id === 'S17')
     const { page } = await openScreen(s17)
     const text = await page.locator('main').innerText()
-    assert.ok(text.includes('Shown when 5 or more councils take part'))
+    assert.ok(text.includes('7 of 12 councils'))
+    assert.ok(text.includes('Quartile 3 of 4'))
     assert.equal(await page.getByRole('table', { name: 'Accounts' }).count(), 0)
     await page.close()
+
+    const smallPage = await browser.newPage({ viewport: { width: 1440, height: 1100 } })
+    await smallPage.route('**/leaderboard.json', async (route) => {
+      const response = await route.fetch()
+      const json = await response.json()
+      json.council_position = null
+      await route.fulfill({ response, json })
+    })
+    await smallPage.goto(`${ORIGIN}${s17.path}`)
+    await smallPage.getByRole('heading', { level: 1, name: s17.heading }).waitFor()
+    await smallPage.waitForFunction(() => !document.querySelector('[role="status"] .tc-shimmer-block'))
+    await smallPage.locator('main h2').first().waitFor()
+    const smallText = await smallPage.locator('main').innerText()
+    assert.ok(smallText.includes('Shown when 5 or more councils take part'))
+    assert.doesNotMatch(smallText, /\d+ of \d+ councils/)
+    await smallPage.close()
     ruleRecords.set('R-26', 'Pass')
   }
 
