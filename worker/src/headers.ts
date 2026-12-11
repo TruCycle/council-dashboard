@@ -24,6 +24,14 @@ export const CONTENT_SECURITY_POLICY = [
   "frame-ancestors 'none'",
 ].join('; ')
 
+/**
+ * Trusted Types in report-only mode (review 10). The browser reports each
+ * string that would reach an HTML or script sink (innerHTML, a script src,
+ * ...) in the console. There is no report endpoint, so nothing is sent. When
+ * the owner decides, this directive moves into the enforced policy.
+ */
+export const CONTENT_SECURITY_POLICY_REPORT_ONLY = "require-trusted-types-for 'script'"
+
 export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   'Cache-Control': 'private, no-store',
   'X-Robots-Tag': 'noindex, nofollow',
@@ -35,6 +43,7 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   'Cross-Origin-Resource-Policy': 'same-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
   'Content-Security-Policy': CONTENT_SECURITY_POLICY,
+  'Content-Security-Policy-Report-Only': CONTENT_SECURITY_POLICY_REPORT_ONLY,
 }
 
 const VARY_TOKEN = 'Cf-Access-Jwt-Assertion'

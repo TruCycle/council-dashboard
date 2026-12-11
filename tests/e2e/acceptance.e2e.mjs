@@ -9,6 +9,12 @@
 // - S7 Leaflet map privacy, ward names + values (KQ-01, R-28), suppression and zoom cap
 // - Rules R-23 to R-28, S10 in-browser CSV export and officer 404 staff guard
 // - Footer support pages (P1–P3): shell checks, no snapshot request, no form
+// - Every response carries the Worker security headers (worker/src/headers.ts),
+//   so each screen runs under the production CSP; any CSP violation, also of
+//   the report-only Trusted Types policy, fails (review 10)
+//
+// KQ_ENFORCE_TRUSTED_TYPES=1 also puts require-trusted-types-for 'script' in
+// the enforced policy: a local trial of Trusted Types enforcement.
 //
 // Usage:
 //   npm run build
@@ -20,13 +26,72 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { after, before, test } from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '..', '..')
 const web = join(root, 'web')
 const casesPath = join(here, 'acceptance-cases.json')
 const cases = JSON.parse(readFileSync(casesPath, 'utf8'))
+// The headers of the Worker, from its source (Node strips the types).
+const { SECURITY_HEADERS } = await import(pathToFileURL(join(root, 'worker', 'src', 'headers.ts')).href)
+const ENFORCE_TRUSTED_TYPES = process.env.KQ_ENFORCE_TRUSTED_TYPES === '1'
+
+/** The Worker security headers, lower case; with KQ_ENFORCE_TRUSTED_TYPES, Trusted Types are enforced too. */
+function workerHeaders() {
+  const headers = Object.fromEntries(Object.entries(SECURITY_HEADERS).map(([k, v]) => [k.toLowerCase(), v]))
+  if (ENFORCE_TRUSTED_TYPES) headers['content-security-policy'] += "; require-trusted-types-for 'script'"
+  return headers
+}
+
+/** Records each CSP violation of the page, enforced or report-only, in window.__kqCsp. */
+const CSP_RECORDER = `window.__kqCsp = [];
+document.addEventListener('securitypolicyviolation', (e) => {
+  window.__kqCsp.push((e.disposition || '') + ' ' + e.effectiveDirective + ' ' + (e.blockedURI || '') + ' ' + (e.sample || ''))
+});`
+
+/** Gives every response of the page the Worker headers, and records CSP violations. */
+async function withWorkerHeaders(page) {
+  await page.addInitScript(CSP_RECORDER)
+  await page.route('**/*', async (route) => {
+    let response
+    try {
+      response = await route.fetch()
+    } catch {
+      // The server is not up yet (waitForServer), or the page has closed.
+      await route.abort().catch(() => undefined)
+      return
+    }
+    await route.fulfill({ response, headers: { ...response.headers(), ...workerHeaders() } }).catch(() => undefined)
+  })
+  return page
+}
+
+/**
+ * Loads axe-core into the page by evaluation. A script tag would be an inline
+ * script, which the Worker CSP (script-src 'self') blocks.
+ */
+async function injectAxe(page) {
+  await page.evaluate(readFileSync(axePath, 'utf8'))
+}
+
+/**
+ * The report-only Trusted Types reports that Leaflet 1.9 makes today. They are
+ * why Trusted Types are not enforced yet: enforced, the first one throws when
+ * the bundle loads, and no screen renders (review 10, local trial).
+ * - leaflet-src.js `Browser.svg` probe: `div.innerHTML = '<svg/>'`
+ * - leaflet-src.js `Control.Scale`: `scale.innerHTML = text` ("1 km", "500 m")
+ */
+const KNOWN_LEAFLET_REPORTS = [
+  /^report require-trusted-types-for trusted-types-sink Element innerHTML\|<svg\/>$/,
+  /^report require-trusted-types-for trusted-types-sink Element innerHTML\|\d+ (?:m|km|ft|mi)$/,
+]
+
+/** The CSP violations that the page recorded, without the known Leaflet reports. */
+async function cspViolations(page) {
+  const all = await page.evaluate(() => window.__kqCsp ?? ['recorder missing'])
+  return all.map((v) => v.trim()).filter((v) => !KNOWN_LEAFLET_REPORTS.some((re) => re.test(v)))
+}
 
 const PORT = 4181
 const ORIGIN = `http://127.0.0.1:${PORT}`
@@ -121,6 +186,9 @@ before(async () => {
     stdio: 'ignore',
   })
   browser = await playwright.chromium.launch()
+  // Review 10: each page gets the Worker headers (CSP, report-only Trusted Types).
+  const newPage = browser.newPage.bind(browser)
+  browser.newPage = async (options) => withWorkerHeaders(await newPage(options))
   await waitForServer()
 })
 
@@ -161,6 +229,8 @@ async function openScreen(screenDef, viewport = { width: 1440, height: 1100 }) {
     await page.locator('main h2').first().waitFor()
   }
 
+  const violations = await cspViolations(page)
+  assert.deepEqual(violations, [], `${screenDef.id} CSP violations: ${violations.join('; ')}`)
   return { page, requests, failedResponses, consoleErrors, pageErrors }
 }
 
@@ -210,7 +280,7 @@ test('All 16 screens (1440px): single h1, clean telemetry, R-23 UI check, WCAG 2
     }
     screenRecords.get(s.id).desktop = 'Pass'
 
-    await page.addScriptTag({ path: axePath })
+    await injectAxe(page)
     const axeResults = await page.evaluate(async () => {
       return await globalThis.axe.run(document, {
         runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
@@ -515,7 +585,7 @@ test('Footer support pages: no snapshot request, no form, no sideways scroll, WC
       if (viewport.width === 390) record.mobile = 'Pass (0px overflow)'
 
       if (viewport.width === 1440) {
-        await page.addScriptTag({ path: axePath })
+        await injectAxe(page)
         const axeResults = await page.evaluate(async () => {
           return await globalThis.axe.run(document, {
             runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
@@ -537,7 +607,7 @@ test('Footer support pages: no snapshot request, no form, no sideways scroll, WC
 
 test('KQ-03 screen gaps: zone filter, S5 and S8 tiles, S7 scale and north arrow, S10 pickers, S11 table', { skip }, async () => {
   const runAxe = async (page, id) => {
-    await page.addScriptTag({ path: axePath })
+    await injectAxe(page)
     const results = await page.evaluate(async () =>
       globalThis.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } }),
     )

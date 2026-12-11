@@ -48,3 +48,25 @@ describe('security headers (review 10, step 2)', () => {
     expect(res.headers.get('referrer-policy')).toBe('no-referrer')
   })
 })
+
+describe('Trusted Types, report-only (review 10, step 3)', () => {
+  it("a separate Content-Security-Policy-Report-Only header asks for require-trusted-types-for 'script'", () => {
+    expect(SECURITY_HEADERS['Content-Security-Policy-Report-Only']).toBe("require-trusted-types-for 'script'")
+  })
+
+  it('the report-only policy names no report endpoint, so nothing is sent anywhere', () => {
+    expect(SECURITY_HEADERS['Content-Security-Policy-Report-Only']).not.toMatch(/report-uri|report-to/)
+    expect(Object.keys(SECURITY_HEADERS).map((h) => h.toLowerCase())).not.toContain('reporting-endpoints')
+    expect(Object.keys(SECURITY_HEADERS).map((h) => h.toLowerCase())).not.toContain('report-to')
+  })
+
+  it('the enforced CSP does not require Trusted Types yet', () => {
+    expect(CONTENT_SECURITY_POLICY).not.toContain('require-trusted-types-for')
+    expect(CONTENT_SECURITY_POLICY).not.toContain('trusted-types')
+  })
+
+  it('every response gets the report-only header', () => {
+    const res = finalize(new Request('https://dash.test/'), new Response('x', { headers: { 'Content-Security-Policy-Report-Only': "default-src *" } }))
+    expect(res.headers.get('content-security-policy-report-only')).toBe("require-trusted-types-for 'script'")
+  })
+})

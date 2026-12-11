@@ -10,6 +10,8 @@ Runs browser acceptance checks against the built app (`web/dist`) using Playwrig
 4. **Leaflet map (`S7`, `KQ-01`, `R-28`):** ward names and values rendered on every polygon matching the table, `"Suppressed"` hatched wards with no digits, zero tiles/markers/popups/outside requests, and bounded zoom.
 5. **Rules `R-24`, `R-25`, `R-26`, `R-27`, and staff `404` guard:** live `logo.svg` SHA-256 check, in-browser `S10` CSV export without network requests, `< 5` councils position hide rule, `S8` non-dispatch banner, and officer `404` on `/staff/operations` and `/staff/admin`.
 
+6. **Worker headers (review 10):** every response gets the headers of `worker/src/headers.ts` (CSP and the report-only Trusted Types policy). A CSP violation fails, except the two known Leaflet Trusted Types reports. `KQ_ENFORCE_TRUSTED_TYPES=1` enforces Trusted Types for a local trial; today no screen renders under it, because Leaflet sets `innerHTML` when it loads.
+
 ## Run locally or in CI
 
 ```sh
