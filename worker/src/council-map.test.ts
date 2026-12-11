@@ -402,3 +402,28 @@ describe('wrangler.toml and the example map', () => {
     expect([...used].sort()).toEqual(councils)
   })
 })
+
+describe('the L3 Access runbook draft describes email_map (review 8 m-6)', () => {
+  const runbook = readFileSync(new URL('../../doc/governance/l3-cloudflare-access-mfa-runbook-DRAFT.md', import.meta.url), 'utf8')
+
+  it('stays a draft', () => {
+    expect(runbook).toMatch(/^# .*DRAFT/m)
+    expect(runbook).toContain('NOT DEPLOYED')
+  })
+
+  it('names email_map as the default, with the COUNCIL_MAP secret, exact emails, fail closed and One-time PIN only', () => {
+    expect(runbook).toContain('CLAIM_SOURCE = "email_map"')
+    expect(runbook).toMatch(/email_map[^\n]*default/i)
+    expect(runbook).toContain('COUNCIL_MAP')
+    expect(runbook).toMatch(/exact (?:email )?address/i)
+    expect(runbook).toMatch(/fail(?:s)? closed/i)
+    expect(runbook).toMatch(/One-time PIN only/)
+    // token_claims is still described, as the other mode, not the default.
+    expect(runbook).toContain('token_claims')
+  })
+
+  it('does not tell the owner to allow a whole email domain', () => {
+    expect(runbook).not.toMatch(/@<council>\.gov\.uk/)
+  })
+})
+
