@@ -1282,3 +1282,66 @@ test('r23 (Review 9 SF-2): only the react-router-dom names that the app uses may
   // A local `history` or `navigation` is not the global.
   assert.deepEqual(parsedReasons(R9_FILE, 'export function f(d: { history: string[] }) {\n  const { history } = d\n  const navigation = history.length\n  return navigation\n}\n'), [])
 })
+
+// --- Review round 9, SF-3: Leaflet HTML string sinks -------------------------
+
+test('r23 (Review 9 SF-3): the reviewer Leaflet cases fail', () => {
+  const cases = [
+    ['j17', 'leaflet import not on the R-23 list: L'],
+    ['j17', 'react-leaflet import not on the R-23 list: Marker'],
+    ['j17', 'Leaflet HTML sink: divIcon'],
+    ['k04', 'react-leaflet import not on the R-23 list: TileLayer'],
+    ['k04', 'Leaflet HTML sink: attribution'],
+    ['k05', 'leaflet import not on the R-23 list: L'],
+    ['k05', 'Leaflet HTML sink: bindPopup'],
+  ]
+  for (const [id, reason] of cases) {
+    const reasons = parsedReasons(R9_FILE, R9[id])
+    assert.ok(reasons.includes(reason), `${id}\n  want: ${reason}\n  got: ${reasons.join(' | ')}`)
+  }
+})
+
+test('r23 (Review 9 SF-3): each Leaflet HTML sink fails, and bindTooltip takes only an element made in the page', () => {
+  const layerScreen = (body) =>
+    `import type { Layer } from 'leaflet'\nexport function onEach(layer: Layer, id: string) {\n  const label = document.createElement('span')\n  label.textContent = id\n  ${body}\n}\n`
+  for (const [body, reason] of [
+    ['layer.bindPopup(`<a href="/x">${id}</a>`)', 'Leaflet HTML sink: bindPopup'],
+    ['layer.bindTooltip(`<a href="/x">${id}</a>`)', 'Leaflet HTML sink: bindTooltip'],
+    ['layer.bindTooltip(id)', 'Leaflet HTML sink: bindTooltip'],
+    ['layer.bindTooltip(label.outerHTML)', 'Leaflet HTML sink: bindTooltip'],
+    ['const l2 = label; layer.bindTooltip(l2)', 'Leaflet HTML sink: bindTooltip'],
+    ['layer.setTooltipContent(id)', 'Leaflet HTML sink: setTooltipContent'],
+    ['layer.setPopupContent(id)', 'Leaflet HTML sink: setPopupContent'],
+    ['const t = layer.getTooltip(); t?.setContent(id)', 'Leaflet HTML sink: setContent'],
+    ["const o = layer as unknown as { popup: () => void }; o['popup']()", 'Leaflet HTML sink: popup'],
+    ['const o = layer as unknown as { tooltip: () => void }; o.tooltip()', 'Leaflet HTML sink: tooltip'],
+    ['const o = layer as unknown as { divIcon: () => void }; void o.divIcon', 'Leaflet HTML sink: divIcon'],
+    ['const o = layer as unknown as { attributionControl: { addAttribution: (s: string) => void } }; o.attributionControl.addAttribution(id)', 'Leaflet HTML sink: addAttribution'],
+    ['const o = layer as unknown as { attributionControl: { setPrefix: (s: string) => void } }; o.attributionControl.setPrefix(id)', 'Leaflet HTML sink: setPrefix'],
+    ['const opts = { attribution: id }; void opts', 'Leaflet HTML sink: attribution'],
+    ["const opts = { 'attribution': id }; void opts", 'Leaflet HTML sink: attribution'],
+    ['const { bindPopup: b } = layer; void b', 'Leaflet HTML sink: bindPopup'],
+    ['void L.divIcon', 'global L of Leaflet used'],
+  ]) {
+    const reasons = parsedReasons(R9_FILE, layerScreen(body))
+    assert.ok(reasons.includes(reason), `${body}\n  want: ${reason}\n  got: ${reasons.join(' | ')}`)
+  }
+  for (const [text, reason] of [
+    ["import { tileLayer } from 'leaflet'\nexport const t = tileLayer\n", 'leaflet import not on the R-23 list: tileLayer'],
+    ["import * as L from 'leaflet'\nexport const t = L\n", 'leaflet import not on the R-23 list: * as L'],
+    ["import { Popup, Tooltip } from 'react-leaflet'\nexport const t = [Popup, Tooltip]\n", 'react-leaflet import not on the R-23 list: Popup'],
+    ["export { divIcon } from 'leaflet'\n", 'leaflet import not on the R-23 list: divIcon'],
+    ["import { GeoJSON } from 'react-leaflet'\nexport const A = ({ d }: { d: never }) => <GeoJSON data={d} attribution=\"x\" />\n", 'Leaflet HTML sink: attribution'],
+  ]) {
+    assert.ok(parsedReasons(R9_FILE, text).includes(reason), `${text}\n  want: ${reason}\n  got: ${parsedReasons(R9_FILE, text).join(' | ')}`)
+  }
+  // The shape of parts/ZoneMap.tsx passes.
+  const zone =
+    "import { geoJSON, type Layer } from 'leaflet'\nimport { GeoJSON, MapContainer, ScaleControl, useMap } from 'react-leaflet'\nexport const all = [geoJSON, GeoJSON, MapContainer, ScaleControl, useMap]\nexport function onEach(layer: Layer, id: string) {\n  const label = document.createElement('span')\n  label.textContent = id\n  layer.bindTooltip(label, { permanent: true, direction: 'center', className: 'tc-ward-tooltip', opacity: 1, interactive: false })\n}\n"
+  assert.deepEqual(parsedReasons('web/src/parts/ZoneMap.tsx', zone), [])
+})
+
+test('r23 (Review 9 SF-3): a local name such as setContent from an array pattern passes', () => {
+  const text = "import { useState } from 'react'\nexport function Z() {\n  const [content, setContent] = useState('a')\n  return <p onClick={() => setContent('b')}>{content}</p>\n}\n"
+  assert.deepEqual(parsedReasons(R9_FILE, text), [])
+})

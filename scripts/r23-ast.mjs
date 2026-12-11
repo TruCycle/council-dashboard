@@ -94,6 +94,14 @@
 // - `navigation` and `history` are GLOBALS with no allowed path. `navigate`
 //   is a forbidden member name. From react-router-dom only ROUTER_NAMES may be
 //   imported (no `useNavigate`, no namespace or default import, no `export *`).
+//
+// Review 9 (SF-3): Leaflet HTML string sinks.
+// - From leaflet and react-leaflet only LEAFLET_NAMES and REACT_LEAFLET_NAMES
+//   (those of parts/ZoneMap.tsx) may be imported. The global `L` is refused.
+// - LEAFLET_SINKS (`divIcon`, `bindPopup`, `bindTooltip`, `setContent`,
+//   `attribution`, ...) fail as a member, a destructured key, an object key
+//   or a JSX attribute. Only `bindTooltip` of a `document.createElement` node
+//   with fixed options passes (isNodeTooltip).
 import { posix } from 'node:path'
 import ts from 'typescript'
 
@@ -358,6 +366,24 @@ const CREATE_TAGS = new Set(['a', 'span', 'div', 'p', 'strong', 'em'])
  * rule does not see the address. A new name is reviewed first, then added.
  */
 const ROUTER_NAMES = new Set(['BrowserRouter', 'Link', 'Route', 'Routes', 'useLocation', 'useSearchParams'])
+/**
+ * The names of leaflet and react-leaflet that app code may import (review 9
+ * SF-3): those of parts/ZoneMap.tsx. Leaflet puts a string into the page as
+ * HTML in `divIcon`, popups, tooltips, `attribution` and more, so the rest is
+ * refused. A new name is reviewed first, then added.
+ */
+const LEAFLET_NAMES = new Set(['geoJSON'])
+const REACT_LEAFLET_NAMES = new Set(['GeoJSON', 'MapContainer', 'ScaleControl', 'useMap'])
+/**
+ * Leaflet members that take an HTML string (review 9 SF-3). Each fails as a
+ * member, as `['name']`, as a destructured key and (`attribution`) as an
+ * object key or a JSX attribute. The one exception is the shape of
+ * parts/ZoneMap.tsx: `layer.bindTooltip(label, { ...fixed options })`, where
+ * `label` is a `const` made by `document.createElement` (a DOM node, not HTML).
+ */
+const LEAFLET_SINKS = new Set(['divIcon', 'bindPopup', 'bindTooltip', 'setContent', 'popup', 'tooltip', 'setTooltipContent', 'setPopupContent', 'addAttribution', 'setPrefix', 'attribution'])
+/** The options that bindTooltip may get: no `content`, no `pane`. */
+const TOOLTIP_OPTIONS = new Set(['permanent', 'direction', 'className', 'opacity', 'interactive', 'offset', 'sticky'])
 /** Package imports that app code may use. Everything else is a relative path. */
 const PACKAGES = new Set(['react', 'react-dom/client', 'react-router-dom', 'leaflet', 'react-leaflet', '@council/contracts', '@fontsource-variable/inter'])
 
@@ -1033,6 +1059,36 @@ function decode(text) {
 const CONTROL_ROLES = new Set(['button', 'link', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'tab', 'option', 'switch'])
 
 /**
+ * True for `x.bindTooltip(label)` or `x.bindTooltip(label, { ...options })`,
+ * a direct call, where `label` is a `const` declared once and made by
+ * `document.createElement` with a fixed tag of CREATE_TAGS, and the options
+ * are an object literal of TOOLTIP_OPTIONS keys only (review 9 SF-3).
+ */
+function isNodeTooltip(member, ctx) {
+  if (!ts.isPropertyAccessExpression(member)) return false
+  const o = outer(member)
+  const call = o.parent
+  if (!call || !ts.isCallExpression(call) || call.expression !== o) return false
+  const [label, options, ...rest] = call.arguments
+  if (!label || rest.length) return false
+  const id = strip(label)
+  if (!ts.isIdentifier(id)) return false
+  const decls = ctx.declared.get(id.text) ?? []
+  if (decls.length !== 1) return false
+  const init = constInitializer(id, ctx)
+  const made = init && strip(init)
+  if (!made || !ts.isCallExpression(made) || made.arguments.length !== 1) return false
+  const callee = strip(made.expression)
+  const tag = strip(made.arguments[0])
+  if (!ts.isPropertyAccessExpression(callee) || callee.name.text !== 'createElement' || !ts.isIdentifier(strip(callee.expression)) || strip(callee.expression).text !== 'document') return false
+  if (ctx.declared.has('document') || !ts.isStringLiteral(tag) || !CREATE_TAGS.has(tag.text)) return false
+  if (options === undefined) return true
+  const opts = strip(options)
+  if (!ts.isObjectLiteralExpression(opts)) return false
+  return opts.properties.every((p) => ts.isPropertyAssignment(p) && TOOLTIP_OPTIONS.has(keyName(p) ?? ''))
+}
+
+/**
  * The names that an import or export of a package takes, other than those of
  * `allowed`: `* as N` for a namespace, the local name for a default import,
  * `*` for `export *`. Type-only names are not counted: they are not in the bundle.
@@ -1107,6 +1163,12 @@ export function findParsedProblems(file, text, project) {
       }
       if (target === 'web/src/parts/UploadForm' && (ts.isExportDeclaration(node) || whole)) add(node, 'UploadForm exported again or imported as a whole')
       for (const n of names) if (ELEMENT_FACTORIES.has(n)) add(node, `element factory imported: ${n}`)
+      if (spec === 'leaflet' && !testHelper) {
+        for (const bad of packageImportProblems(node, LEAFLET_NAMES)) add(node, `leaflet import not on the R-23 list: ${bad}`)
+      }
+      if (spec === 'react-leaflet' && !testHelper) {
+        for (const bad of packageImportProblems(node, REACT_LEAFLET_NAMES)) add(node, `react-leaflet import not on the R-23 list: ${bad}`)
+      }
       if (spec === 'react-router-dom' && !testHelper) {
         for (const bad of packageImportProblems(node, ROUTER_NAMES)) add(node, `react-router-dom import not on the R-23 list: ${bad}`)
       }
@@ -1119,6 +1181,7 @@ export function findParsedProblems(file, text, project) {
       if (k !== undefined && ATTR_MEMBERS.has(k) && !testHelper) add(node, `attribute node used: ${k}`)
       // `const { createContextualFragment: c } = range` (review 8 SF-1).
       if (k !== undefined && REQUEST_NAMES.has(k) && !testHelper) add(node, `request API or hidden code: ${k}`)
+      if (k !== undefined && LEAFLET_SINKS.has(k) && ts.isObjectBindingPattern(node.parent) && !testHelper) add(node, `Leaflet HTML sink: ${k}`)
       // `const { assign } = Object` (review 6 SF-1).
       const decl = node.parent?.parent
       const from = decl && ts.isVariableDeclaration(decl) && decl.initializer ? strip(decl.initializer) : undefined
@@ -1132,6 +1195,8 @@ export function findParsedProblems(file, text, project) {
       if (!(ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e) || ts.isNumericLiteral(e))) add(node, 'computed property name')
     }
     if ((ts.isGetAccessorDeclaration(node) || ts.isSetAccessorDeclaration(node)) && !testHelper) add(node, 'getter or setter')
+    // Leaflet `attribution` option: an HTML string (review 9 SF-3).
+    if ((ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) && keyName(node) === 'attribution' && !testHelper) add(node, 'Leaflet HTML sink: attribution')
     if (ts.isTaggedTemplateExpression(node) && !testHelper) add(node, 'tagged template')
     if (ts.isExportSpecifier(node) && !node.parent.parent.moduleSpecifier) {
       const name = (node.propertyName ?? node.name).text
@@ -1186,6 +1251,9 @@ export function findParsedProblems(file, text, project) {
         const asObject = p && isMember(p) && p.expression === o
         const instanceOfRight = p && ts.isBinaryExpression(p) && p.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword && p.right === o
         if (!asObject && !instanceOfRight) add(node, 'global Object used as a value')
+      } else if (name === 'L' && !ctx.declared.has('L')) {
+        // The global of the Leaflet script build (review 9 SF-3).
+        add(node, 'global L of Leaflet used')
       } else if (name === 'open' && !ctx.declared.has('open')) {
         add(node, 'global open()')
       } else if (name === 'UploadForm' && path !== UPLOAD_FORM) {
@@ -1211,6 +1279,7 @@ export function findParsedProblems(file, text, project) {
       // Review 7 SF-1: a part of a link address. `href` has its own rule below.
       if (name !== undefined && name !== 'href' && LINK_PARTS.has(name) && !path2 && isAssigned(node)) add(node, `link address part set: ${name}`)
       if (name !== undefined && ATTR_MEMBERS.has(name)) add(node, `attribute node used: ${name}`)
+      if (name !== undefined && LEAFLET_SINKS.has(name) && !(name === 'bindTooltip' && isNodeTooltip(node, ctx))) add(node, `Leaflet HTML sink: ${name}`)
       if (name === 'href' && isAssigned(node)) {
         // Only a blob address made in the page (S10 Exports).
         const assign = outer(node).parent
@@ -1385,6 +1454,7 @@ export function findParsedProblems(file, text, project) {
         continue
       }
       const name = attrName(a).toLowerCase()
+      if (name === 'attribution') add(a, 'Leaflet HTML sink: attribution')
       if (name === 'to') {
         const v = literal(a)
         const value = valueOf(a) && strip(valueOf(a))
