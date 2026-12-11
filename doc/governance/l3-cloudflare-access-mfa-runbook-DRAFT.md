@@ -29,16 +29,22 @@
 
 1. **Create a Self-Hosted Access Application** in Cloudflare Zero Trust:
    - Domain: `council.trucycle.co.uk`
-   - Identity providers: Approved SSO / OTP email restricted strictly to accredited council emails (`@<council>.gov.uk`) and designated TruCycle staff.
+   - Identity providers: **One-time PIN only** (the default `email_map` mode trusts the `email` claim). Turn off "Accept all available identity providers". An identity provider that lets a user set an email that it did not verify must not be added. Allow only the exact address of each accredited council officer and of each designated TruCycle staff member. Do not allow a whole email domain.
    - **Mandatory MFA policy:** Require hardware key / TOTP / WebAuthn (`Require` rule: `Authentication Method` in `[hwk, totp, mfa]`). Deny sessions without MFA.
 2. **Per-council Access Groups:**
    - Create one Access Group per pilot council (for example `council-group-<council_id>`) and one staff group (`trucycle-council-staff`).
    - Enforce Access Group membership in application Allow policies so no unaccredited email can obtain a valid token.
-3. **Token claims (`council_id`, `council_role`) & L3 open item:**
-   - Configure Cloudflare Access custom claims matching `contracts/src/index.ts`:
+3. **Council and role of a token: `CLAIM_SOURCE`.** The Worker reads the council and role from ONE source. There is no fallback from one source to the other. A missing or other value of `CLAIM_SOURCE` gives 500 for every request.
+   - **`CLAIM_SOURCE = "email_map"` (the default; `worker/wrangler.toml` sets it).** A One-time PIN token holds the identity (`email`) only, with no council claim. The Worker reads the council and role from the `COUNCIL_MAP` secret (`worker/src/council-map.ts`):
+     - The owner sets `COUNCIL_MAP` with `wrangler secret put COUNCIL_MAP`, through stdin or the prompt. It is never in git, a command-line argument, chat or a ticket. Only `worker/COUNCIL_MAP.example.json` (example addresses only) is in git.
+     - Each entry is `{ "email", "council", "role" }` or `{ "service_token", "council", "role" }`. The email is the exact address, in lower case, printable ASCII. No domain pattern and no `*`. The role is `officer` or `staff`. The council must be in `ALLOWED_COUNCILS`.
+     - The Worker trims ASCII white space from the `email` claim, lower-cases it, and looks up the exact address. A token with no `email` uses its service token `common_name`, exactly. A council or role claim in the token is ignored. An address that is not in the map gives 403.
+     - The map fails closed: one bad entry (bad JSON, an extra or missing key, a repeated key or address, an upper-case or non-ASCII email, a council not in `ALLOWED_COUNCILS`, more than 500 entries, more than 256 KiB) makes the whole map invalid, and every request gets 500.
+     - Order of changes: to remove a council, change `COUNCIL_MAP` first, then `ALLOWED_COUNCILS`. To add a council, change `ALLOWED_COUNCILS` first, then `COUNCIL_MAP`.
+   - **`CLAIM_SOURCE = "token_claims"` (not the default; for a future identity provider only).** The Worker reads the custom claims of `contracts/src/index.ts` and ignores `COUNCIL_MAP`. A One-time PIN token has no such claim, so every sign-in gets 403.
      - `COUNCIL_CLAIM = 'council_id'` (`^[a-z0-9][a-z0-9-]{0,62}$`, present in `ALLOWED_COUNCILS`)
      - `ROLE_CLAIM = 'council_role'` (`'officer'` or `'staff'`)
-   - **Open L3 verification item (`worker/src/claims.ts:3-8`):** `councilFromClaims()` currently reads `council_id` and `council_role` strictly at the **top level** of the JWT payload (and rejects nested custom claims in `iso-02-claim.test.ts`). Before production cutover, verify the exact top-level claim placement emitted by Cloudflare Access (or update `claims.ts` with tests if Access nests them).
+     - **Open L3 verification item (`worker/src/claims.ts`):** `councilFromClaims()` reads `council_id` and `council_role` only at the **top level** of the JWT payload (nested custom claims are refused in `iso-02-claim.test.ts`). Before this mode is used, verify with a real token where the identity provider puts the claims (or update `claims.ts` with tests if it nests them).
    - **Service tokens (`common_name`):** For automated smoke checks ONLY; service tokens are read-only. When uploads are enabled, the upload handler rejects service tokens (`hasPersonIdentity` in `worker/src/upload.ts`).
 
 ---
@@ -47,7 +53,7 @@
 
 Confirm the active Cloudflare Zero Trust & Workers plan covers:
 - **Seats:** Total accredited officers across pilot councils + TruCycle staff fits comfortably within Access seat allowance.
-- **Claim / Header size:** Custom claims (`council_id`, `council_role`) are included inside `Cf-Access-Jwt-Assertion` and verified via `ACCESS_TEAM_DOMAIN` JWKS (`worker/src/jwt.ts`).
+- **Claim / Header size:** In `email_map` mode the token holds the `email` (or the service token `common_name`) and no custom claim. In `token_claims` mode it also holds `council_id` and `council_role`. The Worker verifies `Cf-Access-Jwt-Assertion` with the `ACCESS_TEAM_DOMAIN` JWKS (`worker/src/jwt.ts`).
 - **Session duration:** Recommended `8h`–`12h` maximum Access session duration (`Session Duration` policy setting) matching council working day without long-lived cookies.
 - **No cookie fallback:** `worker/src/index.ts` reads `Cf-Access-Jwt-Assertion` exclusively; browsers without Access edge termination receive `401`.
 
@@ -60,7 +66,7 @@ Use synthetic fixtures on the approved staging hostname before repeating release
 | Check ID | Scope / Request | Pass Criteria |
 |---|---|---|
 | `ISO-01` | Path traversal & encoding probes (`/data/../council-b/index.json`, encoded slashes, backslashes, null bytes) | HTTP `404` before storage; never reaches another council (`iso-01-path.test.ts`) |
-| `ISO-02` | Unauthenticated `GET /data/index.json`, cookie-only session, forged `aud`/`iss`/`exp`/`nbf`, or invalid `council_id` claim | HTTP `401` (missing/bad JWT) or `403` (disallowed `council_id`); zero cookie fallback (`iso-02-claim.test.ts`) |
+| `ISO-02` | Unauthenticated `GET /data/index.json`, cookie-only session, forged `aud`/`iss`/`exp`/`nbf`, or invalid `council_id` claim | HTTP `401` (missing/bad JWT) or `403` (email not in `COUNCIL_MAP` in `email_map` mode, or disallowed `council_id` in `token_claims` mode); zero cookie fallback (`iso-02-claim.test.ts`) |
 | `ISO-03` | With uploads off, confirm `/upload/*` follows ordinary app routing. Use an empty request body for the method check. | `POST` returns `405` with `Allow: GET, HEAD` at the Worker. The upload handler reads no body and the upload store is untouched. See the flag-off expectations below. |
 | `ISO-04` | Canary & role sweep: `council-a` token across 50+ crafted paths + officer token requesting `/data/<snap>/operations.json` | Zero leakage of other councils' canaries; `operations.json` returns `404` for officers and `200` for `staff` (`iso-04-canary.test.ts`) |
 | `ISO-05` | Response cache & security headers across app, data, upload, and error paths | `Cache-Control: private, no-store`, strict CSP, `X-Frame-Options: DENY`, no CORS, no Cache API (`iso-05-cache.test.ts`) |

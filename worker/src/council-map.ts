@@ -36,6 +36,8 @@ const MAP_ROLES: readonly Role[] = ['officer', 'staff']
 const EMAIL_KEY = /^[!#-)+-?^-~]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/
 /** A service token common_name: printable ASCII, no space. */
 const SERVICE_TOKEN_KEY = /^[!-~]+$/
+/** ASCII white space at the start or the end (space, tab, CR, LF, VT, FF). */
+const ASCII_SPACE_AROUND = /^[ \t\n\v\f\r]+|[ \t\n\v\f\r]+$/g
 /** Printable ASCII, no space. */
 const PRINTABLE_ASCII = /^[!-~]+$/
 
@@ -168,8 +170,8 @@ export function parseCouncilMap(text: unknown, allowed: ReadonlySet<string>): Co
 /**
  * The tenant of a verified token in email_map mode, or null (403).
  * Every council or role claim of the token is ignored.
- * - A token with an `email` claim is looked up by that email only: trimmed,
- *   printable ASCII, then lower case. A non-ASCII email never matches (no
+ * - A token with an `email` claim is looked up by that email only: ASCII
+ *   white space trimmed, printable ASCII, then lower case. A non-ASCII email never matches (no
  *   look-alike that lower cases to an ASCII address).
  * - A token with no `email` claim and a string `common_name` (a service token)
  *   is looked up by that exact name in the service token key space.
@@ -179,7 +181,10 @@ export function tenantFromCouncilMap(payload: JwtPayload, map: CouncilMap): Tena
   if (Object.hasOwn(payload, 'email')) {
     const raw = payload.email
     if (typeof raw !== 'string') return null
-    const trimmed = raw.trim()
+    // ASCII white space only: String.prototype.trim also removes Unicode
+    // space (U+00A0, U+FEFF, U+2028, U+3000), and a claim with one must not
+    // match (review 8 m-1).
+    const trimmed = raw.replace(ASCII_SPACE_AROUND, '')
     if (!PRINTABLE_ASCII.test(trimmed)) return null
     return map.emails.get(trimmed.toLowerCase()) ?? null
   }

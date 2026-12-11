@@ -1,6 +1,7 @@
 import { definitionAnchor, METRIC_DICTIONARY, type MetricEntry } from '@council/contracts'
 import { useEffect, useId, useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
+import { AppLink } from '../parts/AppLink'
 import { Badge, Card, CouncilShell, DataTable, definitionPath, SourceBadge, TEXT_LINK, type Column } from '../parts'
 import { Picker } from './Picker'
 
@@ -62,9 +63,9 @@ const SUMMARY_COLUMNS: Column<MetricEntry>[] = [
     key: 'measure',
     header: 'Measure',
     render: (e) => (
-      <Link to={definitionPath(e.id)} className={`${TEXT_LINK} -my-3 inline-flex min-h-11 items-center`}>
+      <AppLink to={definitionPath(e.id)} className={`${TEXT_LINK} -my-3 inline-flex min-h-11 items-center`}>
         {e.label}
-      </Link>
+      </AppLink>
     ),
   },
   { key: 'group', header: 'Group', render: (e) => e.group },

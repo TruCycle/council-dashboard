@@ -69,10 +69,78 @@
 //   variable, and not as a key of an Object.assign copy.
 // - ATTR_MEMBERS (`attributes`, `getAttributeNode`, `getNamedItem`, ...)
 //   reach an Attr node, whose `value` sets the attribute. They are not used.
+//
+// Review 8 (SF-1): markup from an HTML parser, and SVG animation of an address.
+// - REQUEST_NAMES also holds the parsers and markup sinks (`DOMParser`,
+//   `parseFromString`, `setHTMLUnsafe`, `parseHTMLUnsafe`, `setHTML`,
+//   `createHTMLDocument`, `Range`, `execCommand`, ...) and `pushState` and
+//   `replaceState`. A request name fails as a destructured key too.
+// - ANIMATION_TAGS (`animate`, `set`, `animateMotion`, `animateTransform`,
+//   ...) fail as elements. `attributeName` is a request attribute.
+// - `setAttributeNS` is checked by the local name too: `x:href` is `href`.
+//
+// Review 9 (SF-1): an address that the URL parser turns into `//host`.
+// - The fixed text of a link, route or data address has no C0 control
+//   character, space, DEL or backslash (the parser drops tab, LF and CR), and
+//   no `?` (a route may have a query). This holds for the text as parsed and
+//   as written; a JSX attribute string has no `&` (an entity). No fixed text
+//   holds `//`. `import.meta.env.BASE_URL` counts as `/`.
+// - The fixed start, before the first part known only at run time, is `/` and
+//   one more character that is not `/`, or `#`. So `/${x}/host` and
+//   `${BASE_URL}/host` fail. In a link or a route, no text right after a
+//   run-time part starts with `/`.
+//
+// Review 9 (SF-2): navigation in code.
+// - `navigation` and `history` are GLOBALS with no allowed path. `navigate`
+//   is a forbidden member name. From react-router-dom only ROUTER_NAMES may be
+//   imported (no `useNavigate`, no namespace or default import, no `export *`).
+//
+// Review 9 (SF-3): Leaflet HTML string sinks.
+// - From leaflet and react-leaflet only LEAFLET_NAMES and REACT_LEAFLET_NAMES
+//   (those of parts/ZoneMap.tsx) may be imported. The global `L` is refused.
+// - LEAFLET_SINKS (`divIcon`, `bindPopup`, `bindTooltip`, `setContent`,
+//   `attribution`, ...) fail as a member, a destructured key, an object key
+//   or a JSX attribute. Only `bindTooltip` of a `document.createElement` node
+//   with fixed options passes (isNodeTooltip).
+//
+// Review 10 SF-1: a write or a call by a key that no rule can read.
+// - `o[k] = v` (and `+=`, `??=`, `++`, a destructuring or loop target) needs a
+//   number literal key. A string key goes through `o.name`, where the name rules see it.
+// - A computed member (`o[k]`, key not a literal) is passed as an argument only
+//   to a function of the app (isAppFunction). No call gives a `this` argument
+//   (THIS_ARG_INDEX: `forEach(fn, obj)`, `Array.from(xs, fn, obj)`, Leaflet
+//   `on(type, fn, obj)`), so `[html].forEach(layer[k], layer)` fails.
+// Review 10 SF-2: `parentNode`, `parentElement`, `location`, `write` and
+//   `writeln` are forbidden members, also as destructured keys (all of
+//   FORBIDDEN_MEMBERS are). The global `location.*` paths stay allowed.
+// Review 10 SF-3: `openPopup`, `openTooltip`, `zoomControl`, `zoomInText` and
+//   `zoomOutText` are Leaflet sinks. A member `options` fails (Leaflet keeps
+//   HTML options there); a write into it and Object.assign onto it fail too.
+//   keyName reads a computed literal key (`{ ['attribution']: x }`).
+// Review 10 SF-3, SF-4: a spread of props fails on every component (`<Link
+//   {...p}>` hides `to`), not only on an element.
+// Review 10 SF-5: `link.href = url` passes only in S10Exports.tsx, for
+//   `URL.createObjectURL(new Blob([...], { type: 'text/csv…' }))`, with
+//   `link.download` set in the same function (isCsvDownload).
+//
+// Review 11 F-1: a route value from a variable.
+// - `Link` of react-router-dom is imported only by parts/AppLink.tsx, which
+//   does not export it again. AppLink throws a render error unless `to` is a
+//   same-origin path.
+// - The `to` (or `…To`, like `definitionTo`) of a component, and the `to` key
+//   of an object, is a route value (isRouteValue): a fixed same-origin path
+//   (also a `const` of the file, or a template whose fixed start is `/x`), a
+//   call of a route helper (ROUTE_HELPERS) imported from web/src/parts, a
+//   route constant (ROUTE_CONSTANTS) imported from web/src/parts, a choice
+//   (`c ? a : b`) of two route values, or, in a link part only, the forward
+//   of its own prop (ROUTE_FORWARDS). A name or a member from props, the
+//   environment (`import.meta.env.*`) or the data fails, and so does an object.
+// - A route helper returns only fixed same-origin paths. A route constant is one.
 import { posix } from 'node:path'
 import ts from 'typescript'
 
-const GLOBALS = new Set(['window', 'document', 'navigator', 'location', 'globalThis', 'self', 'top', 'parent', 'frames', 'opener'])
+// Review 9 SF-2: `navigation` (the Navigation API) and `history` navigate in code. No path of them is allowed.
+const GLOBALS = new Set(['window', 'document', 'navigator', 'location', 'globalThis', 'self', 'top', 'parent', 'frames', 'opener', 'navigation', 'history'])
 /** Names that are the global object itself. `window.document` is `document`. */
 const GLOBAL_OBJECTS = new Set(['window', 'globalThis', 'self'])
 
@@ -171,6 +239,24 @@ const REQUEST_NAMES = new Set([
   'HTMLElement',
   'Node',
   'EventTarget',
+  // Review 8 SF-1: HTML parsers and other ways to put markup in the page.
+  'DOMParser',
+  'parseFromString',
+  'setHTMLUnsafe',
+  'parseHTMLUnsafe',
+  'setHTML',
+  'createHTMLDocument',
+  'createDocument',
+  'implementation',
+  'Range',
+  'createRange',
+  'execCommand',
+  'XSLTProcessor',
+  'importNode',
+  'adoptNode',
+  // A change of the address in code, like location.assign.
+  'pushState',
+  'replaceState',
 ])
 /** Property names that make a request or put markup in the page when set. */
 const REQUEST_PROPERTIES = new Set(['src', 'srcset', 'action', 'formAction', 'method', 'ping', 'poster', 'srcdoc', 'location', 'innerHTML', 'outerHTML', 'background'])
@@ -196,6 +282,8 @@ const REQUEST_ATTRIBUTES = new Set([
   'manifest',
   'dangerouslysetinnerhtml',
   'form',
+  // Review 8 SF-1: the attribute that an SVG animation changes.
+  'attributename',
 ])
 /**
  * The parts of a link address (review 7 SF-1). Setting one on a link
@@ -221,6 +309,12 @@ const ATTR_MEMBERS = new Set([
   'removeAttributeNode',
   'ownerElement',
 ])
+/**
+ * SVG animation elements (review 8 SF-1). `<animate attributeName="href">`
+ * or `<set attributeName="href">` changes the address of a link after the
+ * render. The app uses none of them, so each fails, whatever it animates.
+ */
+const ANIMATION_TAGS = new Set(['animate', 'set', 'animatemotion', 'animatetransform', 'animatecolor', 'mpath', 'discard'])
 /** Elements that are form controls. */
 const FORM_TAGS = new Set(['form', 'input', 'textarea', 'select', 'option', 'optgroup', 'datalist', 'fieldset', 'output', 'keygen'])
 /** Elements that make a request by themselves. */
@@ -285,6 +379,16 @@ const FORBIDDEN_MEMBERS = new Set([
   '__defineSetter__',
   '__lookupGetter__',
   '__lookupSetter__',
+  // Review 9 SF-2: `navigation.navigate(url)` and any other navigate method.
+  'navigate',
+  // Review 10 SF-2: a node reaches its document by `parentNode`, and a
+  // document reaches its Location or writes markup. The allowed global
+  // `location.*` paths are checked as global paths, not as members.
+  'parentNode',
+  'parentElement',
+  'location',
+  'write',
+  'writeln',
 ])
 /** Functions that make React (or Leaflet `DomUtil`) elements. Only `document.createElement` is called, directly, with a fixed tag. */
 const ELEMENT_FACTORIES = new Set(['createElement', 'createElementNS', 'cloneElement', 'createFactory', 'jsx', 'jsxs', 'jsxDEV', 'DomUtil'])
@@ -298,6 +402,101 @@ const CSS_ABSOLUTE = /(?:\burl|\bimage-set|\bimage|\bcross-fade|\bsrc)\s*\(\s*['
 const KEY_ARITHMETIC = new Set([ts.SyntaxKind.MinusToken, ts.SyntaxKind.AsteriskToken, ts.SyntaxKind.SlashToken, ts.SyntaxKind.PercentToken])
 /** Tags that `document.createElement` may make. */
 const CREATE_TAGS = new Set(['a', 'span', 'div', 'p', 'strong', 'em'])
+/**
+ * The names of react-router-dom that app code may import (review 9 SF-2).
+ * `useNavigate`, `redirect` and the rest navigate in code, where the `to`
+ * rule does not see the address. A new name is reviewed first, then added.
+ */
+const ROUTER_NAMES = new Set(['BrowserRouter', 'Link', 'Route', 'Routes', 'useLocation', 'useSearchParams'])
+/**
+ * The names of leaflet and react-leaflet that app code may import (review 9
+ * SF-3): those of parts/ZoneMap.tsx. Leaflet puts a string into the page as
+ * HTML in `divIcon`, popups, tooltips, `attribution` and more, so the rest is
+ * refused. A new name is reviewed first, then added.
+ */
+const LEAFLET_NAMES = new Set(['geoJSON'])
+const REACT_LEAFLET_NAMES = new Set(['GeoJSON', 'MapContainer', 'ScaleControl', 'useMap'])
+/**
+ * Leaflet members that take an HTML string (review 9 SF-3). Each fails as a
+ * member, as `['name']`, as a destructured key and (`attribution`) as an
+ * object key or a JSX attribute. The one exception is the shape of
+ * parts/ZoneMap.tsx: `layer.bindTooltip(label, { ...fixed options })`, where
+ * `label` is a `const` made by `document.createElement` (a DOM node, not HTML).
+ */
+const LEAFLET_SINKS = new Set([
+  'divIcon',
+  'bindPopup',
+  'bindTooltip',
+  'setContent',
+  'popup',
+  'tooltip',
+  'setTooltipContent',
+  'setPopupContent',
+  'addAttribution',
+  'setPrefix',
+  'attribution',
+  // Review 10 SF-3: `map.openPopup(html, latlng)`, `map.openTooltip(html)`,
+  // and the zoom control, whose button text is HTML.
+  'openPopup',
+  'openTooltip',
+  'zoomControl',
+  'zoomInText',
+  'zoomOutText',
+])
+/** Leaflet option keys that hold HTML. Each fails as an object key or a JSX attribute too (review 10 SF-3). */
+const LEAFLET_HTML_KEYS = new Set(['attribution', 'zoomInText', 'zoomOutText'])
+/**
+ * Methods that call a function with a `this` that the caller gives (review 10
+ * SF-1): the index of that argument. `[html].forEach(layer[k], layer)` calls
+ * `layer.bindPopup(html)`. Leaflet `on(type, fn, context)` does the same. No
+ * code gives that argument. `addEventListener` may have an options literal.
+ */
+const THIS_ARG_INDEX = new Map([
+  ['forEach', 1],
+  ['map', 1],
+  ['filter', 1],
+  ['some', 1],
+  ['every', 1],
+  ['find', 1],
+  ['findIndex', 1],
+  ['findLast', 1],
+  ['findLastIndex', 1],
+  ['flatMap', 1],
+  ['eachLayer', 1],
+  ['whenReady', 1],
+  ['from', 2],
+  ['fromAsync', 2],
+  ['on', 2],
+  ['once', 2],
+  ['off', 2],
+  ['addEventListener', 2],
+  ['removeEventListener', 2],
+  ['addOneTimeEventListener', 2],
+])
+/** The keys of an addEventListener options literal. */
+const LISTENER_OPTIONS = new Set(['capture', 'once', 'passive', 'signal'])
+/** The one file that may set a link address in code: a CSV file saved from a blob (review 10 SF-5). */
+const CSV_EXPORT_FILE = 'web/src/screens/S10Exports.tsx'
+
+// Review 11 F-1: route values.
+const APP_LINK = 'web/src/parts/AppLink.tsx'
+const PARTS_FOLDER = 'web/src/parts'
+/** Functions of web/src/parts that build a route from fixed text and an id. */
+const ROUTE_HELPERS = new Set(['definitionPath'])
+const ROUTE_HELPER_FILE = 'web/src/parts/DefinitionLink.tsx'
+/** Exported route constants of web/src/parts. */
+const ROUTE_CONSTANTS = new Set(['DATA_ISSUE_ROUTE'])
+/** In each link part, the prop (or prop member) that it passes on as a route. Its callers are checked. */
+const ROUTE_FORWARDS = new Map([
+  [APP_LINK, ['to']],
+  ['web/src/parts/LinkButton.tsx', ['to']],
+  ['web/src/parts/StatTile.tsx', ['definitionTo']],
+  // MenuLink: `entry` is an entry of COUNCIL_MENU or STAFF_MENU, whose `to` keys are checked in menu.ts.
+  ['web/src/parts/CouncilShell.tsx', ['entry.to']],
+])
+const ROUTE_VALUE = 'route that is not a fixed path, a route helper or a route constant'
+/** The options that bindTooltip may get: no `content`, no `pane`. */
+const TOOLTIP_OPTIONS = new Set(['permanent', 'direction', 'className', 'opacity', 'interactive', 'offset', 'sticky'])
 /** Package imports that app code may use. Everything else is a relative path. */
 const PACKAGES = new Set(['react', 'react-dom/client', 'react-router-dom', 'leaflet', 'react-leaflet', '@council/contracts', '@fontsource-variable/inter'])
 
@@ -674,20 +873,107 @@ function isAssigned(node) {
   return false
 }
 
-/** True when the address is a fixed same-origin path: `/x`, `#x` or `${BASE_URL}x`, with no query. */
-function isLocalAddress(node, ctx, { hash = false, prefix = '' } = {}) {
-  const n = strip(node)
-  const good = (text) => !/[?\\]/.test(text) && !/^\/\//.test(text) && (text.startsWith(`/${prefix}`) || (hash && text.startsWith('#')))
-  if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) return good(n.text) && !n.text.includes('#', hash ? 1 : 0)
-  if (ts.isTemplateExpression(n)) {
-    const parts = [n.head.text, ...n.templateSpans.map((s) => s.literal.text)]
-    if (parts.some((p) => /[?\\]/.test(p) || p.includes('//'))) return false
-    if (n.head.text === '') {
-      return isBaseUrl(n.templateSpans[0].expression, ctx) && n.templateSpans[0].literal.text.startsWith(prefix)
-    }
-    return good(n.head.text) && (n.head.text.length > 1 || hash)
+/**
+ * A character that the check refuses in the fixed text of an address (review
+ * 9 SF-1): a C0 control character or a space (the URL parser drops tab, LF
+ * and CR, so `/\t/host` is `//host`), DEL, a backslash (read as `/`) and,
+ * except in a route (`to`), `?`.
+ */
+function hasBadAddressChar(text, { query = false } = {}) {
+  for (const ch of text) {
+    const c = ch.codePointAt(0)
+    if (c <= 0x20 || c === 0x7f || ch === '\\' || (ch === '?' && !query)) return true
   }
   return false
+}
+
+/**
+ * The pieces of an address, in order: `{ text }` for fixed text and
+ * `{ expr }` for a part known only at run time. A part that folds to a string
+ * is text. `import.meta.env.BASE_URL` is text `/` (its value in this app).
+ * Adjacent texts are joined. Undefined for a node that is not a string, a
+ * template or (with `plus`) a chain of `+`.
+ */
+function addressPieces(node, ctx, { plus = false } = {}) {
+  const n = strip(node)
+  const raw = []
+  const add = (e) => {
+    const x = strip(e)
+    if (isBaseUrl(x, ctx)) return raw.push({ text: '/' })
+    const v = fold(x, ctx)
+    if (v !== undefined) return raw.push({ text: v, raws: literalRaws(x) })
+    if (plus && ts.isBinaryExpression(x) && x.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+      add(x.left)
+      add(x.right)
+      return undefined
+    }
+    if (ts.isTemplateExpression(x)) {
+      raw.push({ text: x.head.text ?? '', raws: [x.head.rawText ?? ''] })
+      for (const s of x.templateSpans) {
+        add(s.expression)
+        raw.push({ text: s.literal.text ?? '', raws: [s.literal.rawText ?? ''] })
+      }
+      return undefined
+    }
+    return raw.push({ expr: x })
+  }
+  if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateExpression(n)) add(n)
+  else if (plus && ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.PlusToken) add(n)
+  else return undefined
+  const pieces = []
+  for (const p of raw) {
+    const last = pieces[pieces.length - 1]
+    if (p.text !== undefined && last && last.text !== undefined) {
+      last.text += p.text
+      last.raws.push(...(p.raws ?? []))
+    } else pieces.push(p.text !== undefined ? { text: p.text, raws: [...(p.raws ?? [])] } : p)
+  }
+  return pieces
+}
+
+/**
+ * The source forms of a folded literal: a JSX attribute string as written
+ * (React decodes its entities, so piecesAreLocal refuses any `&` in it), a
+ * template part as written.
+ */
+function literalRaws(node) {
+  const n = strip(node)
+  if (ts.isStringLiteral(n) && n.parent && ts.isJsxAttribute(n.parent)) return [n.text]
+  if (ts.isNoSubstitutionTemplateLiteral(n)) return [n.rawText ?? '']
+  return []
+}
+
+/**
+ * True when the pieces of an address make a fixed same-origin path (review 9
+ * SF-1). Each fixed text has no bad character (hasBadAddressChar) and no
+ * `//`, also as written in the source. A JSX attribute string has no `&`:
+ * React decodes an entity (`&#9;`, `&Tab;`), so none is allowed. The fixed start, before the
+ * first part known only at run time, is `/` and one more character that is
+ * not `/` (`/${x}/host` and `${BASE_URL}/host` fail), or `#` when `hash`.
+ * With `strict` (a link or a route), no text right after a run-time part
+ * starts with `/`.
+ */
+function piecesAreLocal(pieces, { hash = false, prefix = '', strict = false, query = false } = {}) {
+  if (!pieces || pieces.length === 0) return false
+  for (const [i, p] of pieces.entries()) {
+    if (p.text === undefined) continue
+    for (const t of [p.text, ...p.raws]) {
+      if (hasBadAddressChar(t, { query }) || t.includes('//')) return false
+    }
+    if (p.raws.some((t) => t.includes('&'))) return false
+    if (strict && i > 0 && p.text.startsWith('/')) return false
+  }
+  const start = pieces[0].text ?? ''
+  if (hash && start.startsWith('#')) return true
+  return start.startsWith(`/${prefix}`) && /^\/[^/]/.test(start)
+}
+
+/** True when the address is a fixed same-origin path: `/x`, `#x` or `${BASE_URL}x`, with no query. */
+function isLocalAddress(node, ctx, { hash = false, prefix = '', strict = false } = {}) {
+  const n = strip(node)
+  if (!(ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateExpression(n))) return false
+  if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) && n.text.includes('#', hash ? 1 : 0)) return false
+  return piecesAreLocal(addressPieces(n, ctx), { hash, prefix, strict })
 }
 
 /** `import.meta.env.BASE_URL`, or a constant set to it. */
@@ -726,9 +1012,104 @@ function isDataAddress(node, ctx) {
   return false
 }
 
+/** True when a route is fixed: a relative route, or a same-origin path whose fixed start is `/x` or `#` (review 9 SF-1). */
+function isFixedRoute(node, ctx) {
+  const n = strip(node)
+  const v = fold(n, ctx)
+  if (v !== undefined && /^\.{0,2}\/?[\w-]*$/.test(v)) return true
+  const pieces = addressPieces(n, ctx, { plus: true }) ?? (v !== undefined ? [{ text: v, raws: literalRaws(n) }] : undefined)
+  return !!pieces && piecesAreLocal(pieces, { hash: true, strict: true, query: true })
+}
+
+/** True when the module is in web/src/parts. */
+function isPartsModule(module) {
+  return module === PARTS_FOLDER || module.startsWith(`${PARTS_FOLDER}/`)
+}
+
+/** True when every declaration of the name is a parameter of a function (or a part of one). */
+function isParameterName(id, ctx) {
+  const decls = ctx.declared.get(id.text) ?? []
+  if (decls.length === 0) return false
+  return decls.every((d) => {
+    let x = d
+    while (x && ts.isBindingElement(x)) x = x.parent?.parent
+    return !!x && ts.isParameter(x)
+  })
+}
+
+/** `definitionPath(id)`: a route helper imported from web/src/parts, or the helper in its own file. */
+function isRouteHelperCall(call, ctx) {
+  const callee = strip(call.expression)
+  if (!ts.isIdentifier(callee)) return false
+  const decls = ctx.declared.get(callee.text) ?? []
+  if (decls.length !== 1) return false
+  const link = ctx.imports.get(callee.text)
+  if (link) return ROUTE_HELPERS.has(link.name) && isPartsModule(link.module) && ts.isImportSpecifier(decls[0])
+  return ctx.path === ROUTE_HELPER_FILE && ROUTE_HELPERS.has(callee.text) && ts.isFunctionDeclaration(decls[0])
+}
+
+/** A route constant imported from web/src/parts by its own name. */
+function isRouteConstant(id, ctx) {
+  const decls = ctx.declared.get(id.text) ?? []
+  const link = ctx.imports.get(id.text)
+  return decls.length === 1 && ts.isImportSpecifier(decls[0]) && !!link && ROUTE_CONSTANTS.has(link.name) && isPartsModule(link.module)
+}
+
+/** In a link part, its own route prop passed on (ROUTE_FORWARDS). */
+function isRouteForward(node, ctx) {
+  const allowed = ROUTE_FORWARDS.get(ctx.path) ?? []
+  let root = node
+  let text = ''
+  if (ts.isIdentifier(node)) text = node.text
+  else if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(strip(node.expression))) {
+    root = strip(node.expression)
+    text = `${root.text}.${node.name.text}`
+  } else return false
+  return allowed.includes(text) && isParameterName(root, ctx)
+}
+
+/**
+ * True when the expression is a route value (review 11 F-1): a fixed
+ * same-origin path, a route helper call, a route constant, a choice of two
+ * route values, a `const` of the file set to one, or the forward of the prop
+ * of a link part. Never an object, a prop, the environment or the data.
+ */
+function isRouteValue(node, ctx, depth = 0) {
+  const n = strip(node)
+  if (!n || depth > 10) return false
+  if (isFixedRoute(n, ctx)) return true
+  if (ts.isConditionalExpression(n)) return isRouteValue(n.whenTrue, ctx, depth + 1) && isRouteValue(n.whenFalse, ctx, depth + 1)
+  if (ts.isCallExpression(n)) return isRouteHelperCall(n, ctx)
+  if (ts.isPropertyAccessExpression(n)) return isRouteForward(n, ctx)
+  if (ts.isIdentifier(n)) {
+    if (isRouteConstant(n, ctx) || isRouteForward(n, ctx)) return true
+    const init = constInitializer(n, ctx)
+    return !!init && isRouteValue(init, ctx, depth + 1)
+  }
+  return false
+}
+
+/** True when every return of a route helper is a fixed same-origin path. */
+function returnsFixedRoutes(fn, ctx) {
+  if (!fn.body) return false
+  if (!ts.isBlock(fn.body)) return isFixedRoute(fn.body, ctx)
+  const returns = []
+  const visit = (x) => {
+    if (ts.isReturnStatement(x)) returns.push(x)
+    if (!ts.isFunctionLike(x)) ts.forEachChild(x, visit)
+  }
+  ts.forEachChild(fn.body, visit)
+  return returns.length > 0 && returns.every((r) => r.expression && isFixedRoute(r.expression, ctx))
+}
+
 function keyName(prop) {
   if (!prop.name) return undefined
   if (ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name) || ts.isNoSubstitutionTemplateLiteral(prop.name)) return prop.name.text
+  // Review 10 SF-3: `{ ['attribution']: html }` is the key `attribution`.
+  if (ts.isComputedPropertyName(prop.name)) {
+    const e = strip(prop.name.expression)
+    if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e) || ts.isNumericLiteral(e)) return e.text
+  }
   return undefined
 }
 
@@ -743,7 +1124,7 @@ function isObjectAssign(node, ctx) {
 /** A key that an object copy (`Object.assign`) may not set: the same names as the property, attribute and setAttribute rules. */
 function isCopyKeyBlocked(key) {
   const lower = key.toLowerCase()
-  return REQUEST_PROPERTIES.has(key) || REQUEST_NAMES.has(key) || REQUEST_ATTRIBUTES.has(lower) || LINK_PARTS.has(key) || lower === 'type' || lower.startsWith('on')
+  return REQUEST_PROPERTIES.has(key) || REQUEST_NAMES.has(key) || REQUEST_ATTRIBUTES.has(lower) || LINK_PARTS.has(key) || LEAFLET_SINKS.has(key) || lower === 'type' || lower.startsWith('on')
 }
 
 /** The problems of the init object of a GET in the data module. */
@@ -872,9 +1253,34 @@ function hasBuiltLabel(element, ctx) {
   return false
 }
 
+/**
+ * Letters of other scripts that look like Latin letters (review 9 m-1):
+ * Cyrillic and Greek. `Сlaim` with a Cyrillic `С` reads as "Claim".
+ */
+const LOOK_ALIKES = new Map(
+  Object.entries({
+    А: 'A', В: 'B', С: 'C', Е: 'E', Н: 'H', І: 'I', Ӏ: 'I', Ј: 'J', К: 'K', М: 'M', О: 'O', Р: 'P', Ѕ: 'S', Т: 'T', Х: 'X', У: 'Y', Ү: 'Y',
+    а: 'a', с: 'c', ԁ: 'd', е: 'e', һ: 'h', і: 'i', ј: 'j', ӏ: 'l', о: 'o', р: 'p', ԛ: 'q', ѕ: 's', у: 'y', ԝ: 'w', х: 'x', к: 'k', в: 'b', м: 'm', т: 't', ү: 'y',
+    Α: 'A', Β: 'B', Ε: 'E', Ζ: 'Z', Η: 'H', Ι: 'I', Κ: 'K', Μ: 'M', Ν: 'N', Ο: 'O', Ρ: 'P', Τ: 'T', Υ: 'Y', Χ: 'X', Ϲ: 'C', Ϳ: 'J',
+    α: 'a', ε: 'e', ι: 'i', κ: 'k', ν: 'v', ο: 'o', ρ: 'p', τ: 't', υ: 'u', χ: 'x', ϲ: 'c', ϳ: 'j',
+    ı: 'i', ȷ: 'j',
+  }),
+)
+
+/**
+ * Text as a reader sees it, for the word checks (review 9 m-1): NFKC
+ * (fullwidth and styled letters become plain letters), then Cyrillic and
+ * Greek look-alikes become Latin letters.
+ */
+export function foldLookAlikes(text) {
+  let out = ''
+  for (const ch of text.normalize('NFKC')) out += LOOK_ALIKES.get(ch) ?? ch
+  return out
+}
+
 /** Decodes HTML entities and JS escapes in JSX text. */
 function decode(text) {
-  return text
+  return foldLookAlikes(text)
     .replace(/&#x([0-9a-f]+);?/gi, (_, hex) => String.fromCodePoint(Number.parseInt(hex, 16)))
     .replace(/&#(\d+);?/g, (_, dec) => String.fromCodePoint(Number(dec)))
     .replace(/&(amp|nbsp|shy);/gi, (_, n) => ({ amp: '&', nbsp: ' ', shy: '' })[n.toLowerCase()])
@@ -883,6 +1289,165 @@ function decode(text) {
 }
 
 const CONTROL_ROLES = new Set(['button', 'link', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'tab', 'option', 'switch'])
+
+/**
+ * True for `x.bindTooltip(label)` or `x.bindTooltip(label, { ...options })`,
+ * a direct call, where `label` is a `const` declared once and made by
+ * `document.createElement` with a fixed tag of CREATE_TAGS, and the options
+ * are an object literal of TOOLTIP_OPTIONS keys only (review 9 SF-3).
+ */
+function isNodeTooltip(member, ctx) {
+  if (!ts.isPropertyAccessExpression(member)) return false
+  const o = outer(member)
+  const call = o.parent
+  if (!call || !ts.isCallExpression(call) || call.expression !== o) return false
+  const [label, options, ...rest] = call.arguments
+  if (!label || rest.length) return false
+  const id = strip(label)
+  if (!ts.isIdentifier(id)) return false
+  const decls = ctx.declared.get(id.text) ?? []
+  if (decls.length !== 1) return false
+  const init = constInitializer(id, ctx)
+  const made = init && strip(init)
+  if (!made || !ts.isCallExpression(made) || made.arguments.length !== 1) return false
+  const callee = strip(made.expression)
+  const tag = strip(made.arguments[0])
+  if (!ts.isPropertyAccessExpression(callee) || callee.name.text !== 'createElement' || !ts.isIdentifier(strip(callee.expression)) || strip(callee.expression).text !== 'document') return false
+  if (ctx.declared.has('document') || !ts.isStringLiteral(tag) || !CREATE_TAGS.has(tag.text)) return false
+  if (options === undefined) return true
+  const opts = strip(options)
+  if (!ts.isObjectLiteralExpression(opts)) return false
+  return opts.properties.every((p) => ts.isPropertyAssignment(p) && TOOLTIP_OPTIONS.has(keyName(p) ?? ''))
+}
+
+/**
+ * True when `callee` is a function of the app (review 10 SF-1): a name whose
+ * every declaration in the file is a function (a declaration, an arrow or a
+ * function expression), or a name imported from a relative module. These
+ * functions are checked too, and none can give another `this`.
+ */
+function isAppFunction(callee, ctx) {
+  const c = strip(callee)
+  if (!ts.isIdentifier(c)) return false
+  const decls = ctx.declared.get(c.text) ?? []
+  return (
+    decls.length > 0 &&
+    decls.every((d) => {
+      if (ts.isFunctionDeclaration(d)) return true
+      if (ts.isVariableDeclaration(d) && d.initializer) {
+        const i = strip(d.initializer)
+        return ts.isArrowFunction(i) || ts.isFunctionExpression(i)
+      }
+      if (ts.isImportSpecifier(d) || ts.isImportClause(d)) {
+        const decl = ts.isImportSpecifier(d) ? d.parent.parent.parent : d.parent
+        return !d.isTypeOnly && ts.isStringLiteral(decl.moduleSpecifier) && decl.moduleSpecifier.text.startsWith('.')
+      }
+      return false
+    })
+  )
+}
+
+/** True when the key of `o[k]` is a string or number literal. */
+function hasLiteralKey(access) {
+  const k = strip(access.argumentExpression)
+  return ts.isStringLiteral(k) || ts.isNoSubstitutionTemplateLiteral(k) || ts.isNumericLiteral(k)
+}
+
+/** True when a member chain (`z.options.a`, `z['options']`) holds the member `name`. */
+function chainHas(node, name, ctx) {
+  for (let n = strip(node); isMember(n); n = strip(n.expression)) if (memberName(n, ctx) === name) return true
+  return false
+}
+
+/** The `this` argument that a call gives (THIS_ARG_INDEX), or undefined. */
+function thisArgument(call, ctx) {
+  const callee = strip(call.expression)
+  const name = isMember(callee) ? memberName(callee, ctx) : undefined
+  const index = name === undefined ? undefined : THIS_ARG_INDEX.get(name)
+  const arg = index === undefined ? undefined : call.arguments[index]
+  if (!arg) return undefined
+  if (name === 'addEventListener' || name === 'removeEventListener') {
+    // The DOM options: a boolean, or an object literal of the listener options.
+    const a = strip(arg)
+    if (a.kind === ts.SyntaxKind.TrueKeyword || a.kind === ts.SyntaxKind.FalseKeyword) return undefined
+    if (ts.isObjectLiteralExpression(a) && a.properties.every((p) => (ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) && LISTENER_OPTIONS.has(keyName(p) ?? ''))) return undefined
+  }
+  return arg
+}
+
+/**
+ * True for the one link address that code may set (review 10 SF-5): in
+ * S10Exports.tsx, `link.href = url`, where `link` is a `const` made by
+ * `document.createElement('a')`, `url` is a `const` made by
+ * `URL.createObjectURL(new Blob([...], { type: 'text/csv…' }))`, and the same
+ * function sets `link.download`. A blob of another type (an HTML page) fails.
+ */
+function isCsvDownload(node, path, ctx) {
+  if (path !== CSV_EXPORT_FILE || !ts.isPropertyAccessExpression(node)) return false
+  const o = outer(node)
+  const assign = o.parent
+  if (!assign || !ts.isBinaryExpression(assign) || assign.left !== o || assign.operatorToken.kind !== ts.SyntaxKind.EqualsToken) return false
+  const link = strip(node.expression)
+  const value = strip(assign.right)
+  if (!ts.isIdentifier(link) || !ts.isIdentifier(value)) return false
+  const isGlobalName = (e, text) => ts.isIdentifier(e) && e.text === text && !ctx.declared.has(text)
+  // link: const link = document.createElement('a')
+  const made = constInitializer(link, ctx) && strip(constInitializer(link, ctx))
+  if (!made || !ts.isCallExpression(made) || made.arguments.length !== 1 || !ts.isPropertyAccessExpression(made.expression)) return false
+  if (made.expression.name.text !== 'createElement' || !isGlobalName(strip(made.expression.expression), 'document')) return false
+  const tag = strip(made.arguments[0])
+  if (!ts.isStringLiteral(tag) || tag.text !== 'a') return false
+  // url: const url = URL.createObjectURL(new Blob([...], { type: 'text/csv' }))
+  const init = constInitializer(value, ctx) && strip(constInitializer(value, ctx))
+  if (!init || !ts.isCallExpression(init) || init.arguments.length !== 1 || !ts.isPropertyAccessExpression(init.expression)) return false
+  if (init.expression.name.text !== 'createObjectURL' || !isGlobalName(strip(init.expression.expression), 'URL')) return false
+  const blob = strip(init.arguments[0])
+  if (!ts.isNewExpression(blob) || !isGlobalName(strip(blob.expression), 'Blob') || blob.arguments?.length !== 2) return false
+  const opts = strip(blob.arguments[1])
+  if (!ts.isObjectLiteralExpression(opts) || opts.properties.length !== 1) return false
+  const type = opts.properties[0]
+  if (!ts.isPropertyAssignment(type) || keyName(type) !== 'type' || !ts.isStringLiteral(strip(type.initializer))) return false
+  if (!/^text\/csv(?:;|$)/i.test(strip(type.initializer).text)) return false
+  // The same function sets link.download.
+  let fn = node.parent
+  while (fn && !ts.isFunctionLike(fn)) fn = fn.parent
+  if (!fn?.body) return false
+  let download = false
+  const visit = (x) => {
+    if (ts.isBinaryExpression(x) && x.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+      const left = strip(x.left)
+      if (ts.isPropertyAccessExpression(left) && left.name.text === 'download' && ts.isIdentifier(strip(left.expression)) && strip(left.expression).text === link.text) download = true
+    }
+    if (!download) ts.forEachChild(x, visit)
+  }
+  visit(fn.body)
+  return download
+}
+
+/**
+ * The names that an import or export of a package takes, other than those of
+ * `allowed`: `* as N` for a namespace, the local name for a default import,
+ * `*` for `export *`. Type-only names are not counted: they are not in the bundle.
+ */
+function packageImportProblems(node, allowed) {
+  const bad = []
+  if (ts.isImportDeclaration(node)) {
+    const clause = node.importClause
+    if (!clause || clause.isTypeOnly) return bad
+    if (clause.name) bad.push(clause.name.text)
+    const named = clause.namedBindings
+    if (named && ts.isNamespaceImport(named)) bad.push(`* as ${named.name.text}`)
+    if (named && ts.isNamedImports(named)) {
+      for (const e of named.elements) if (!e.isTypeOnly && !allowed.has((e.propertyName ?? e.name).text)) bad.push((e.propertyName ?? e.name).text)
+    }
+  } else if (ts.isExportDeclaration(node) && !node.isTypeOnly) {
+    const named = node.exportClause
+    if (!named) bad.push('*')
+    else if (ts.isNamespaceExport(named)) bad.push(`* as ${named.name.text}`)
+    else for (const e of named.elements) if (!e.isTypeOnly && !allowed.has((e.propertyName ?? e.name).text)) bad.push((e.propertyName ?? e.name).text)
+  }
+  return bad
+}
 
 /**
  * The R-23 problems of one parsed script file. Each is `{ line, reason }`.
@@ -897,7 +1462,7 @@ export function findParsedProblems(file, text, project) {
   const testHelper = path.startsWith('web/src/test/')
   const dataModule = path.startsWith('web/src/data/')
   const isUploadModule = path === UPLOAD_MODULE
-  const ctx = { declared: declaredNames(sf), imports: importLinks(sf, path), project, flagImported: false }
+  const ctx = { declared: declaredNames(sf), imports: importLinks(sf, path), project, flagImported: false, path }
   const problems = []
   const add = (node, reason) => problems.push({ line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, reason })
 
@@ -934,6 +1499,20 @@ export function findParsedProblems(file, text, project) {
       }
       if (target === 'web/src/parts/UploadForm' && (ts.isExportDeclaration(node) || whole)) add(node, 'UploadForm exported again or imported as a whole')
       for (const n of names) if (ELEMENT_FACTORIES.has(n)) add(node, `element factory imported: ${n}`)
+      if (spec === 'leaflet' && !testHelper) {
+        for (const bad of packageImportProblems(node, LEAFLET_NAMES)) add(node, `leaflet import not on the R-23 list: ${bad}`)
+      }
+      if (spec === 'react-leaflet' && !testHelper) {
+        for (const bad of packageImportProblems(node, REACT_LEAFLET_NAMES)) add(node, `react-leaflet import not on the R-23 list: ${bad}`)
+      }
+      if (spec === 'react-router-dom' && !testHelper) {
+        for (const bad of packageImportProblems(node, ROUTER_NAMES)) add(node, `react-router-dom import not on the R-23 list: ${bad}`)
+        // Review 11 F-1: only parts/AppLink.tsx links to a route, and it checks the route.
+        if (!(ts.isImportDeclaration(node) ? clause?.isTypeOnly : node.isTypeOnly)) {
+          const values = named && (ts.isNamedImports(named) || ts.isNamedExports(named)) ? named.elements.filter((e) => !e.isTypeOnly).map((e) => (e.propertyName ?? e.name).text) : []
+          if (values.includes('Link') && (path !== APP_LINK || ts.isExportDeclaration(node))) add(node, path === APP_LINK ? 'Link exported again' : 'Link imported outside parts/AppLink.tsx')
+        }
+      }
     }
     // A factory taken from an object: `const { createElement: h } = React`.
     if (ts.isBindingElement(node)) {
@@ -941,6 +1520,11 @@ export function findParsedProblems(file, text, project) {
       const k = ts.isIdentifier(key) || ts.isStringLiteral(key) ? key.text : undefined
       if (k !== undefined && ELEMENT_FACTORIES.has(k)) add(node, `element factory imported: ${k}`)
       if (k !== undefined && ATTR_MEMBERS.has(k) && !testHelper) add(node, `attribute node used: ${k}`)
+      // `const { createContextualFragment: c } = range` (review 8 SF-1).
+      if (k !== undefined && REQUEST_NAMES.has(k) && !testHelper) add(node, `request API or hidden code: ${k}`)
+      if (k !== undefined && LEAFLET_SINKS.has(k) && ts.isObjectBindingPattern(node.parent) && !testHelper) add(node, `Leaflet HTML sink: ${k}`)
+      // `const { location: where } = doc` (review 10 SF-2).
+      if (k !== undefined && FORBIDDEN_MEMBERS.has(k) && ts.isObjectBindingPattern(node.parent) && !testHelper) add(node, `member not allowed: ${k}`)
       // `const { assign } = Object` (review 6 SF-1).
       const decl = node.parent?.parent
       const from = decl && ts.isVariableDeclaration(decl) && decl.initializer ? strip(decl.initializer) : undefined
@@ -954,7 +1538,23 @@ export function findParsedProblems(file, text, project) {
       if (!(ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e) || ts.isNumericLiteral(e))) add(node, 'computed property name')
     }
     if ((ts.isGetAccessorDeclaration(node) || ts.isSetAccessorDeclaration(node)) && !testHelper) add(node, 'getter or setter')
+    // Leaflet `attribution` option: an HTML string (review 9 SF-3).
+    // Review 10 SF-3: also a computed literal key, and the zoom control texts.
+    if ((ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) && LEAFLET_HTML_KEYS.has(keyName(node) ?? '') && !testHelper) add(node, `Leaflet HTML sink: ${keyName(node)}`)
     if (ts.isTaggedTemplateExpression(node) && !testHelper) add(node, 'tagged template')
+    // Review 11 F-1: AppLink does not give `Link` to another file.
+    if (path === APP_LINK && ts.isExportSpecifier(node) && !node.parent.parent.moduleSpecifier && (node.propertyName ?? node.name).text === 'Link') add(node, 'Link exported again')
+    if (path === APP_LINK && ts.isExportAssignment(node) && ts.isIdentifier(strip(node.expression)) && strip(node.expression).text === 'Link') add(node, 'Link exported again')
+    // Review 11 F-1: a route helper returns fixed paths; a route constant is one; a `to` key holds a route value.
+    if (!testHelper && (ts.isFunctionDeclaration(node) || ts.isVariableDeclaration(node)) && node.name && ts.isIdentifier(node.name)) {
+      const fn = ts.isFunctionDeclaration(node) ? node : node.initializer && strip(node.initializer)
+      if (ROUTE_HELPERS.has(node.name.text) && fn && (ts.isFunctionDeclaration(fn) || ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) && !returnsFixedRoutes(fn, ctx)) {
+        add(node, 'route helper that does not return a fixed path')
+      }
+      if (ROUTE_CONSTANTS.has(node.name.text) && ts.isVariableDeclaration(node) && !(node.initializer && isFixedRoute(node.initializer, ctx))) add(node, 'route constant that is not a fixed path')
+    }
+    if (!testHelper && !inType(node) && ts.isPropertyAssignment(node) && keyName(node) === 'to' && ts.isObjectLiteralExpression(node.parent) && !isRouteValue(node.initializer, ctx)) add(node, ROUTE_VALUE)
+    if (!testHelper && !inType(node) && ts.isShorthandPropertyAssignment(node) && node.name.text === 'to' && !isRouteValue(node.name, ctx)) add(node, ROUTE_VALUE)
     if (ts.isExportSpecifier(node) && !node.parent.parent.moduleSpecifier) {
       const name = (node.propertyName ?? node.name).text
       if ((name === 'sendUpload' && !isUploadModule) || (name === 'UploadForm' && path !== UPLOAD_FORM)) add(node, `${name} exported again`)
@@ -1008,6 +1608,9 @@ export function findParsedProblems(file, text, project) {
         const asObject = p && isMember(p) && p.expression === o
         const instanceOfRight = p && ts.isBinaryExpression(p) && p.operatorToken.kind === ts.SyntaxKind.InstanceOfKeyword && p.right === o
         if (!asObject && !instanceOfRight) add(node, 'global Object used as a value')
+      } else if (name === 'L' && !ctx.declared.has('L')) {
+        // The global of the Leaflet script build (review 9 SF-3).
+        add(node, 'global L of Leaflet used')
       } else if (name === 'open' && !ctx.declared.has('open')) {
         add(node, 'global open()')
       } else if (name === 'UploadForm' && path !== UPLOAD_FORM) {
@@ -1033,21 +1636,24 @@ export function findParsedProblems(file, text, project) {
       // Review 7 SF-1: a part of a link address. `href` has its own rule below.
       if (name !== undefined && name !== 'href' && LINK_PARTS.has(name) && !path2 && isAssigned(node)) add(node, `link address part set: ${name}`)
       if (name !== undefined && ATTR_MEMBERS.has(name)) add(node, `attribute node used: ${name}`)
-      if (name === 'href' && isAssigned(node)) {
-        // Only a blob address made in the page (S10 Exports).
-        const assign = outer(node).parent
-        const value = ts.isBinaryExpression(assign) ? strip(assign.right) : undefined
-        const d = value && ts.isIdentifier(value) ? (ctx.declared.get(value.text) ?? []) : []
-        const init = d.length === 1 && ts.isVariableDeclaration(d[0]) ? d[0].initializer && strip(d[0].initializer) : undefined
-        const blob =
-          init &&
-          ts.isCallExpression(init) &&
-          ts.isPropertyAccessExpression(init.expression) &&
-          init.expression.name.text === 'createObjectURL' &&
-          ts.isIdentifier(init.expression.expression) &&
-          init.expression.expression.text === 'URL'
-        if (!blob) add(node, 'link address set in code')
+      if (name !== undefined && LEAFLET_SINKS.has(name) && !(name === 'bindTooltip' && isNodeTooltip(node, ctx))) add(node, `Leaflet HTML sink: ${name}`)
+      // Only the CSV blob download of S10 Exports (review 10 SF-5).
+      if (name === 'href' && isAssigned(node) && !isCsvDownload(node, path, ctx)) add(node, 'link address set in code')
+      // Review 10 SF-1: `a[k] = v` with any key but a number literal. A
+      // computed write hides the name from every rule above.
+      if (ts.isElementAccessExpression(node) && isAssigned(node) && !ts.isNumericLiteral(strip(node.argumentExpression))) add(node, 'member set by a key that is not a number')
+      // Review 10 SF-1: `[html].forEach(layer[k], layer)`. A computed member
+      // goes only into a function of the app, which cannot give it a `this`.
+      if (ts.isElementAccessExpression(node) && !hasLiteralKey(node)) {
+        const p = o.parent && ts.isSpreadElement(o.parent) ? o.parent : o
+        const call = p.parent
+        if (call && (ts.isCallExpression(call) || ts.isNewExpression(call)) && call.arguments?.includes(p) && !isAppFunction(call.expression, ctx)) {
+          add(node, 'computed member passed to code outside the app')
+        }
       }
+      // Review 10 SF-3: Leaflet keeps HTML in `options` (zoomInText, attribution, ...).
+      if (name === 'options' && !isAssigned(node)) add(node, 'Leaflet options used')
+      if (isAssigned(node) && chainHas(node, 'options', ctx)) add(node, 'Leaflet options set')
       if (ts.isElementAccessExpression(node) && isBuilt(node.argumentExpression) && name !== undefined) add(node, 'computed access by a built name')
       if (ts.isElementAccessExpression(node) && !path2) {
         const why = keyProblem(node.argumentExpression, ctx)
@@ -1086,7 +1692,10 @@ export function findParsedProblems(file, text, project) {
       if (name === 'setAttribute' || name === 'setAttributeNS' || name === 'toggleAttribute' || name === 'setAttributeNode') {
         const arg = node.arguments[name === 'setAttributeNS' ? 1 : 0]
         const attr = arg && (ts.isStringLiteral(strip(arg)) || ts.isNoSubstitutionTemplateLiteral(strip(arg))) ? strip(arg).text.toLowerCase() : undefined
-        if (!attr || REQUEST_ATTRIBUTES.has(attr) || attr === 'type' || attr.startsWith('on')) add(node, `attribute set in code: ${attr ?? '(not a fixed name)'}`)
+        // With a namespace, the prefix is free: `x:href` in the xlink namespace is `xlink:href` (review 8 SF-1).
+        const local = attr?.includes(':') ? attr.slice(attr.lastIndexOf(':') + 1) : attr
+        const blocked = (a) => REQUEST_ATTRIBUTES.has(a) || a === 'type' || a.startsWith('on')
+        if (!attr || blocked(attr) || blocked(local)) add(node, `attribute set in code: ${attr ?? '(not a fixed name)'}`)
       }
       if (isObjectAssign(callee, ctx) && !testHelper) {
         // Review 6 SF-1: `Object.assign(el, { ping: u })` sets `el.ping`. Each
@@ -1097,6 +1706,8 @@ export function findParsedProblems(file, text, project) {
         const [target, ...sources] = node.arguments
         const fresh = !!target && !ts.isSpreadElement(target) && ts.isObjectLiteralExpression(strip(target))
         if (!target || ts.isSpreadElement(target)) add(node, 'property copy from an object that is not a literal')
+        // Review 10 SF-3: `Object.assign(control.options, { zoomInText })`.
+        if (target && !ts.isSpreadElement(target) && chainHas(target, 'options', ctx)) add(node, 'Leaflet options set')
         for (const s of sources) {
           const src = ts.isSpreadElement(s) ? undefined : strip(s)
           if (!src || !ts.isObjectLiteralExpression(src)) {
@@ -1114,6 +1725,8 @@ export function findParsedProblems(file, text, project) {
           }
         }
       }
+      // Review 10 SF-1: no call gives a function another `this` (forEach(fn, obj), on(type, fn, obj)).
+      if (thisArgument(node, ctx) && !testHelper) add(node, 'function called with a this argument')
       if ((name === 'assign' || name === 'replace' || name === 'reload') && isMember(callee)) {
         const target = strip(callee.expression)
         if ((ts.isIdentifier(target) && target.text === 'location') || (isMember(target) && memberName(target, ctx) === 'location')) add(node, 'navigation in code')
@@ -1121,14 +1734,14 @@ export function findParsedProblems(file, text, project) {
     }
 
     // --- Strings -------------------------------------------------------------
-    if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node) || ts.isBinaryExpression(node)) && !testHelper) {
+    if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node) || ts.isBinaryExpression(node) || (ts.isCallExpression(node) && isBuilt(node))) && !testHelper) {
       const parentBuilt = node.parent && (isBuilt(node.parent) || ts.isTemplateSpan(node.parent))
       if (!parentBuilt && !ts.isImportDeclaration(node.parent) && !ts.isExportDeclaration(node.parent) && !ts.isLiteralTypeNode(node.parent)) {
         const value = fold(node, ctx)
         if (value !== undefined) {
           if (isBuilt(node)) {
             const v = value.trim()
-            if (REQUEST_NAMES.has(v) || REQUEST_PROPERTIES.has(v) || REQUEST_ATTRIBUTES.has(v.toLowerCase()) || FORM_TAGS.has(v.toLowerCase()) || REQUEST_TAGS.has(v.toLowerCase()) || GLOBALS.has(v) || v === 'fetch' || v === 'POST') {
+            if (REQUEST_NAMES.has(v) || REQUEST_PROPERTIES.has(v) || REQUEST_ATTRIBUTES.has(v.toLowerCase()) || FORM_TAGS.has(v.toLowerCase()) || REQUEST_TAGS.has(v.toLowerCase()) || ANIMATION_TAGS.has(v.toLowerCase()) || GLOBALS.has(v) || v === 'fetch' || v === 'POST') {
               add(node, `name built from strings: ${v}`)
             }
             if (OUTSIDE.test(value)) add(node, 'outside address built from strings')
@@ -1201,20 +1814,25 @@ export function findParsedProblems(file, text, project) {
     for (const a of attrs) {
       if (ts.isJsxSpreadAttribute(a)) {
         if (intrinsic && path !== BUTTON_PART) add(a, 'spread of props on an element')
+        // Review 10 SF-3, SF-4: `<Link {...p}>` hides `to`; `<GeoJSON {...o}>` hides `attribution`.
+        if (!intrinsic) add(a, 'spread of props on a component')
         continue
       }
       const name = attrName(a).toLowerCase()
+      for (const key of LEAFLET_HTML_KEYS) if (name === key.toLowerCase()) add(a, `Leaflet HTML sink: ${key}`)
+      // Review 11 F-1: the route of a component is a route value, never a prop, the environment or the data.
+      if (!intrinsic && (name === 'to' || /[a-z]To$/.test(attrName(a))) && !(valueOf(a) && isRouteValue(valueOf(a), ctx))) add(a, ROUTE_VALUE)
       if (name === 'to') {
         const v = literal(a)
-        if (v !== undefined && !(v.startsWith('/') && !v.startsWith('//')) && !v.startsWith('#') && !/^\.{0,2}\/?[\w-]*$/.test(v)) add(a, 'route to an address that is not a fixed path')
-        // A route built at run time starts with a fixed `/` (not `//`) or `#`.
         const value = valueOf(a) && strip(valueOf(a))
-        if (v === undefined && value && isBuilt(value)) {
-          const head = literalText(value)
-          const first = ts.isTemplateExpression(value) ? value.head.text : ts.isBinaryExpression(value) ? fold(leftmost(value), ctx) : undefined
-          if (first === undefined || !((first.startsWith('/') && !first.startsWith('//')) || first.startsWith('#')) || head.includes('//') || head.includes('\\')) {
-            add(a, 'route to an address that is not a fixed path')
-          }
+        // A relative route (`definitions`, `../x`) or a fixed same-origin path (review 9 SF-1: no control character, no `//` after `${…}`).
+        const relative = v !== undefined && /^\.{0,2}\/?[\w-]*$/.test(v)
+        if (v !== undefined && !relative && !piecesAreLocal(addressPieces(value, ctx, { plus: true }) ?? [{ text: v, raws: [] }], { hash: true, strict: true, query: true })) {
+          add(a, 'route to an address that is not a fixed path')
+        }
+        // A route built at run time starts with a fixed `/x` or `#`.
+        if (v === undefined && value && isBuilt(value) && !piecesAreLocal(addressPieces(value, ctx, { plus: true }), { hash: true, strict: true, query: true })) {
+          add(a, 'route to an address that is not a fixed path')
         }
       }
       if (!intrinsic) continue
@@ -1227,7 +1845,7 @@ export function findParsedProblems(file, text, project) {
       if (name.startsWith('on') && literal(a) !== undefined) add(a, 'event handler in a string')
       if (name === 'href' && tag === 'a') {
         const value = valueOf(a)
-        if (!value || !isLocalAddress(value, ctx, { hash: true })) add(a, 'link to an address that is not a fixed same-origin path')
+        if (!value || !isLocalAddress(value, ctx, { hash: true, strict: true })) add(a, 'link to an address that is not a fixed same-origin path')
         continue
       }
       if (name === 'src' && tag === 'img') continue
@@ -1243,6 +1861,7 @@ export function findParsedProblems(file, text, project) {
       if (!isTheFileInput || ctx.fileInputs > 1) add(el, `form control: ${lower}`)
     }
     if (lower === 'button' && !byName.has('type')) add(el, 'button with no type="button"')
+    if (ANIMATION_TAGS.has(lower)) add(el, `SVG animation element: ${lower}`)
     if (REQUEST_TAGS.has(lower)) {
       if (lower === 'img') {
         // Only a local asset, imported by name: <img src={logoSrc} />.
@@ -1304,11 +1923,4 @@ export function findParsedProblems(file, text, project) {
     seen.add(k)
     return true
   })
-}
-
-/** The first operand of a chain of `+`. */
-function leftmost(node) {
-  let n = strip(node)
-  while (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.PlusToken) n = strip(n.left)
-  return n
 }

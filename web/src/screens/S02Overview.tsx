@@ -1,7 +1,7 @@
 import { cell } from '@council/contracts'
 import type { Cell, ZoneMeasure } from '@council/contracts'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { AppLink } from '../parts/AppLink'
 import { screenIsUnsafe, unsafeLineNames, unsafeZoneColumns, type GuardedZoneColumn } from '../data/guards'
 import { outcomeParts, sharePercent } from '../data/outcomeParts'
 import type { Showcase } from '../data/source'
@@ -43,9 +43,9 @@ function zoneColumns(unsafe: Set<GuardedZoneColumn>): Column<ZoneLine>[] {
   // A column that could give away a suppressed figure shows no figure at all.
   const figure = (measure: GuardedZoneColumn, label: string) => (r: ZoneLine) =>
     unsafe.has(measure) ? (
-      <Link to="/zones" className={`${TEXT_LINK} -my-3 inline-block py-3 font-medium`}>
+      <AppLink to="/zones" className={`${TEXT_LINK} -my-3 inline-block py-3 font-medium`}>
         Open Zones<span className="sr-only">: {label} in {r.name}</span>
-      </Link>
+      </AppLink>
     ) : (
       <StateCell cell={r.measures[measure]} />
     )
@@ -101,9 +101,9 @@ function Body({ data, retry }: { data: Showcase; retry: () => void }) {
         />
         <div className="grid md:col-span-2 xl:col-span-1">
           <StatTile label="Fly-tipping reports" cell={reports} tone="dark" caption="Reported by residents in the TruCycle app this week.">
-            <Link to="/fly-tipping" className={`${LINK_ROW} !-mb-3 !mt-0 !text-tc-brand-surface`}>
+            <AppLink to="/fly-tipping" className={`${LINK_ROW} !-mb-3 !mt-0 !text-tc-brand-surface`}>
               Open fly-tipping
-            </Link>
+            </AppLink>
           </StatTile>
         </div>
       </div>
@@ -116,9 +116,9 @@ function Body({ data, retry }: { data: Showcase; retry: () => void }) {
         }
         caption="Each item has one outcome. The bar shows the published outcomes only."
         action={
-          <Link to="/outcomes" className={LINK_ROW}>
+          <AppLink to="/outcomes" className={LINK_ROW}>
             Open outcomes
-          </Link>
+          </AppLink>
         }
       >
         <OutcomeBar segments={parts} total={listed} className="mt-4" />
@@ -156,9 +156,9 @@ function Body({ data, retry }: { data: Showcase; retry: () => void }) {
             />
             <DefinitionLinks ids={['listed', 'handed_over']} className="mt-3" />
             <p className={`${CAPTION} mt-3`}>
-              <Link to="/zones" className={`${TEXT_LINK} -my-3 inline-block py-3`}>
+              <AppLink to="/zones" className={`${TEXT_LINK} -my-3 inline-block py-3`}>
                 Open Zones for all wards
-              </Link>
+              </AppLink>
             </p>
           </Card>
           <Card title="What the labels mean">

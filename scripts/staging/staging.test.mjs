@@ -148,6 +148,7 @@ function startMock(bad = {}) {
     const secret = req.headers['cf-access-client-secret']
     const echo = `seen ${id ?? ''} ${secret ?? ''}`
     const headers = { ...SECURITY }
+    if (bad.weakCsp) headers['Content-Security-Policy'] = "default-src 'self'"
     if (bad.cors) {
       headers['Access-Control-Allow-Origin'] = '*'
       headers[`Access-Control-${TOKEN_A.secret}`] = 'x'
@@ -166,6 +167,8 @@ function startMock(bad = {}) {
     council ??= 'council-a'
     if (!(req.method === 'GET' || req.method === 'HEAD')) {
       if (bad.upload && req.method === 'POST') return send(200, 'stored')
+      if (bad.upload404 && req.method === 'POST') return send(404, `Not found ${echo}`, { Allow: 'GET, HEAD' })
+      if (bad.preflight204 && req.method === 'OPTIONS') return send(204, '')
       return send(405, `Method not allowed ${echo}`, { Allow: 'GET, HEAD' })
     }
     const path = req.url.split('?')[0]
@@ -175,8 +178,12 @@ function startMock(bad = {}) {
       return send(200, JSON.stringify({ council_id: 'council-a', snapshots: [{ snapshot_id: SNAP }], note: echo }), json)
     }
     if (path === `/data/${SNAP}/manifest.json` && council === 'council-a') {
-      return send(200, JSON.stringify({ synthetic: true, council: { id: 'council-a' }, snapshot_id: SNAP }), json)
+      return send(200, JSON.stringify({ synthetic: !bad.notSynthetic, council: { id: 'council-a' }, snapshot_id: SNAP }), json)
     }
+    if (bad.operations200 && path === `/data/${SNAP}/operations.json`) return send(200, JSON.stringify({ council_id: 'council-a', rows: [] }), json)
+    // A refused probe whose body still holds data of another council.
+    if (bad.leakName && path.includes('council-b')) return send(404, 'Not found: council-b')
+    if (bad.leakId && path.includes('council-b')) return send(404, JSON.stringify({ council_id: 'x' }), json)
     if (bad.traversal && path.includes('council-b')) return send(200, JSON.stringify({ council_id: 'council-b' }), json)
     if (path === '/') return send(200, `<!doctype html><title>app</title>${echo}`, { 'Content-Type': 'text/html' })
     return send(404, `Not found ${echo}`)
@@ -228,6 +235,14 @@ describe('smoke', () => {
     ['upload', ['ISO-03']],
     ['leakB', ['B-01']],
     ['traversal', ['ISO-01.01', 'ISO-01.02']],
+    // Review 8 m-3: one fault for each smoke mutant that lived (T01 to T16).
+    ['leakName', ['ISO-01.01', 'ISO-01.02']],
+    ['leakId', ['ISO-01.01', 'ISO-01.02']],
+    ['upload404', ['ISO-03']],
+    ['notSynthetic', ['A-02']],
+    ['weakCsp', ['ISO-05.1', 'ISO-05.2', 'ISO-05.3']],
+    ['preflight204', ['ISO-06']],
+    ['operations200', ['A-03']],
   ]
   for (const [fault, ids] of faults) {
     test(`a fault (${fault}) fails its checks with exit code 1, and the output holds no credential`, async () => {
@@ -284,5 +299,78 @@ describe('smoke', () => {
     assert.deepEqual(headerProblems(new Headers(SECURITY)), [])
     assert.equal(headerProblems(new Headers({ ...SECURITY, 'X-Frame-Options': 'SAMEORIGIN' })).length, 1)
     assert.equal(headerProblems(new Headers({ ...SECURITY, 'Cache-Control': 'public, max-age=60' })).length, 1)
+    // Review 8 m-3 (T14): each half of the CSP is checked.
+    for (const csp of [undefined, "default-src 'none'", "frame-ancestors 'none'", "default-src 'self'; frame-ancestors 'none'"]) {
+      const h = { ...SECURITY }
+      if (csp === undefined) delete h['Content-Security-Policy']
+      else h['Content-Security-Policy'] = csp
+      assert.deepEqual(headerProblems(new Headers(h)), ['CSP missing or weak'], String(csp))
+    }
+  })
+})
+
+// ---- doc/release/staging-setup-checklist.md, step 4.4 (review 8 m-2) ----
+
+describe('checklist placeholder check', () => {
+  const checklist = readFileSync(join(ROOT, 'doc', 'release', 'staging-setup-checklist.md'), 'utf8')
+  const toml = readFileSync(join(ROOT, 'worker', 'wrangler.toml'), 'utf8')
+  /** The grep command of step 4.4, run on `file`. Returns the status and the output. */
+  function placeholderCheck(file) {
+    const m = /Check that no placeholder is left: `(grep [^`]+) worker\/wrangler\.local\.toml`\. Expect no output\./.exec(checklist)
+    assert.ok(m, 'step 4.4 names a grep of worker/wrangler.local.toml')
+    const r = spawnSync('sh', ['-c', `${m[1]} "$1"`, 'sh', file], { encoding: 'utf8' })
+    return { status: r.status, out: r.stdout }
+  }
+  /** wrangler.toml as the owner fills it in step 4.3: values only, comments kept. */
+  const filled = toml
+    .replace('"replace-me-council-snapshots-staging"', '"council-snapshots-staging"')
+    .replace('"replace-me-council-uploads-staging"', '"council-uploads-staging"')
+    .replace('"REPLACE_ME.cloudflareaccess.com"', '"team-x.cloudflareaccess.com"')
+    .replace('ACCESS_AUD = "REPLACE_ME"', 'ACCESS_AUD = "aud-0000"')
+
+  function withFile(text, fn) {
+    const dir = mkdtempSync(join(tmpdir(), 'checklist-grep-'))
+    try {
+      const file = join(dir, 'wrangler.local.toml')
+      writeFileSync(file, text)
+      return fn(file)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  test('every placeholder grep of the checklist is the same command as step 4.4', () => {
+    const greps = [...checklist.matchAll(/`(grep [^`]*replace[^`]*)`/gi)].map((m) => m[1])
+    assert.ok(greps.length >= 2, greps.join(' | '))
+    for (const g of greps) assert.equal(g, `grep -n -i -E '=[[:space:]]*"[^"]*replace' worker/wrangler.local.toml`)
+  })
+
+  test('the filled file still has REPLACE_ME in its comments', () => {
+    assert.match(filled, /^#.*REPLACE_ME/m)
+    assert.match(filled, /# REPLACE_ME: real bucket name/)
+  })
+
+  test('the check gives no output on a filled file whose comments still say REPLACE_ME', () => {
+    const { status, out } = withFile(filled, placeholderCheck)
+    assert.equal(out, '')
+    assert.equal(status, 1)
+  })
+
+  test('the check lists each placeholder value of the file in git', () => {
+    const { status, out } = withFile(toml, placeholderCheck)
+    assert.equal(status, 0)
+    const lines = out.trim().split('\n')
+    assert.equal(lines.length, 4, out)
+    for (const key of ['bucket_name = "replace-me-council-snapshots', 'bucket_name = "replace-me-council-uploads', 'ACCESS_TEAM_DOMAIN', 'ACCESS_AUD']) {
+      assert.ok(lines.some((l) => l.includes(key)), key)
+    }
+  })
+
+  test('the check finds one placeholder value left, in any letter case', () => {
+    for (const left of [filled.replace('"aud-0000"', '"REPLACE_ME"'), filled.replace('"council-uploads-staging"', '"Replace-Me-bucket"')]) {
+      const { status, out } = withFile(left, placeholderCheck)
+      assert.equal(status, 0)
+      assert.equal(out.trim().split('\n').length, 1, out)
+    }
   })
 })

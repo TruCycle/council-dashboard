@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { AppLink } from './AppLink'
 import type { Cell } from '@council/contracts'
 import { classNames } from '../lib/classNames'
 import { CAPTION, CARD_TONES, TEXT_LINK } from './Card'
@@ -28,9 +28,9 @@ export function StatTile({ label, cell, caption, tone = 'plain', definitionTo, c
           {label}
         </h2>
         {definitionTo ? (
-          <Link to={definitionTo} className={classNames(TEXT_LINK, '-my-3 inline-flex min-h-11 items-center')}>
+          <AppLink to={definitionTo} className={classNames(TEXT_LINK, '-my-3 inline-flex min-h-11 items-center')}>
             Definition<span className="sr-only"> of {label}</span>
-          </Link>
+          </AppLink>
         ) : null}
       </div>
       <p className="mt-2.5 text-[30px] leading-9 font-semibold tracking-[-0.02em]">

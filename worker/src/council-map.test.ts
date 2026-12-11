@@ -143,6 +143,14 @@ describe('parseCouncilMap', () => {
     expect(map!.emails.get('x.one@example.com')).toEqual({ council: 'council-b', role: 'staff' })
   })
 
+  it('accepts a map text of exactly 256 KiB and refuses one character more (review 8 m-4, E20)', () => {
+    const limit = 256 * 1024
+    const padded = (n: number) => GOOD + ' '.repeat(n - GOOD.length)
+    expect(padded(limit)).toHaveLength(limit)
+    expect(parseCouncilMap(padded(limit), ALLOWED)).not.toBeNull()
+    expect(parseCouncilMap(padded(limit + 1), ALLOWED)).toBeNull()
+  })
+
   it('refuses a map with a council that is no longer in ALLOWED_COUNCILS', () => {
     expect(parseCouncilMap(GOOD, new Set(['council-a', 'council-c']))).toBeNull()
   })
@@ -218,6 +226,36 @@ describe('tenantFromCouncilMap reads own claims only (m-4)', () => {
 
   it('an own email is read', () => {
     expect(tenantFromCouncilMap({ email: EMAIL_A_OFFICER }, map)).toEqual({ council: 'council-a', role: 'officer' })
+  })
+})
+
+describe('tenantFromCouncilMap trims ASCII white space only (review 8 m-1)', () => {
+  const map = parseCouncilMap(GOOD, ALLOWED)!
+  const unicodeSpaces: [string, string][] = [
+    ['U+00A0 no-break space', '\u00a0'],
+    ['U+FEFF byte order mark', '\ufeff'],
+    ['U+2028 line separator', '\u2028'],
+    ['U+3000 ideographic space', '\u3000'],
+  ]
+  for (const [name, space] of unicodeSpaces) {
+    it(`an email with ${name} after it does not match`, () => {
+      expect(tenantFromCouncilMap({ email: `${EMAIL_A_OFFICER}${space}` }, map)).toBeNull()
+    })
+    it(`an email with ${name} before it does not match`, () => {
+      expect(tenantFromCouncilMap({ email: `${space}${EMAIL_A_OFFICER}` }, map)).toBeNull()
+    })
+    it(`an email with ${name} inside ASCII spaces does not match`, () => {
+      expect(tenantFromCouncilMap({ email: ` ${space} ${EMAIL_A_OFFICER} ` }, map)).toBeNull()
+    })
+  }
+  it('an email with ASCII space, tab and new line around it matches', () => {
+    expect(tenantFromCouncilMap({ email: ` \t${EMAIL_A_OFFICER}\r\n ` }, map)).toEqual({ council: 'council-a', role: 'officer' })
+  })
+  it('a Worker request with a U+00A0 after the email is 403 and reads nothing', async () => {
+    const h = emailMapHarness()
+    const res = await h.call(req('/data/index.json', { token: await emailToken(`${EMAIL_A_OFFICER}\u00a0`) }))
+    expect(res.status).toBe(403)
+    expect(h.env.SNAPSHOTS.gets).toEqual([])
   })
 })
 
@@ -344,7 +382,7 @@ describe('wrangler.toml and the example map', () => {
     expect(map).not.toBeNull()
     for (const email of map!.emails.keys()) expect(email).toMatch(/@example\.(com|org)$/)
     const tenants = [...map!.emails.values()]
-    for (const council of ['council-a', 'council-b', 'council-c']) {
+    for (const council of ['council-a', 'council-b']) {
       expect(tenants).toContainEqual({ council, role: 'officer' })
       expect(tenants).toContainEqual({ council, role: 'staff' })
     }
@@ -353,4 +391,47 @@ describe('wrangler.toml and the example map', () => {
     // Every address in the file is an example address.
     for (const m of text.matchAll(/[^\s"]+@[^\s"]+/g)) expect(m[0]).toMatch(/@example\.(com|org)$/)
   })
+
+  it('the example map is valid for the ALLOWED_COUNCILS of the staging checklist, and uses no other council (review 8 m-5)', () => {
+    const text = readFileSync(new URL('../COUNCIL_MAP.example.json', import.meta.url), 'utf8')
+    const checklist = readFileSync(new URL('../../doc/release/staging-setup-checklist.md', import.meta.url), 'utf8')
+    const councils = /`ALLOWED_COUNCILS = "([^"]+)"`/.exec(checklist)![1]!.split(',')
+    expect(councils).toEqual(['council-a', 'council-b'])
+    expect(parseCouncilMap(text, new Set(councils))).not.toBeNull()
+    const used = new Set((JSON.parse(text) as { council: string }[]).map((e) => e.council))
+    expect([...used].sort()).toEqual(councils)
+  })
+
+  it('wrangler.toml has the same ALLOWED_COUNCILS as step 4.3.5 of the staging checklist (review 9)', () => {
+    const checklist = readFileSync(new URL('../../doc/release/staging-setup-checklist.md', import.meta.url), 'utf8')
+    const fromChecklist = /`ALLOWED_COUNCILS = "([^"]+)"`/.exec(checklist)![1]!
+    const fromToml = /^ALLOWED_COUNCILS = "([^"]+)"$/m.exec(toml)![1]!
+    expect(fromToml).toBe(fromChecklist)
+    expect(fromToml).toBe('council-a,council-b')
+  })
 })
+
+describe('the L3 Access runbook draft describes email_map (review 8 m-6)', () => {
+  const runbook = readFileSync(new URL('../../doc/governance/l3-cloudflare-access-mfa-runbook-DRAFT.md', import.meta.url), 'utf8')
+
+  it('stays a draft', () => {
+    expect(runbook).toMatch(/^# .*DRAFT/m)
+    expect(runbook).toContain('NOT DEPLOYED')
+  })
+
+  it('names email_map as the default, with the COUNCIL_MAP secret, exact emails, fail closed and One-time PIN only', () => {
+    expect(runbook).toContain('CLAIM_SOURCE = "email_map"')
+    expect(runbook).toMatch(/email_map[^\n]*default/i)
+    expect(runbook).toContain('COUNCIL_MAP')
+    expect(runbook).toMatch(/exact (?:email )?address/i)
+    expect(runbook).toMatch(/fail(?:s)? closed/i)
+    expect(runbook).toMatch(/One-time PIN only/)
+    // token_claims is still described, as the other mode, not the default.
+    expect(runbook).toContain('token_claims')
+  })
+
+  it('does not tell the owner to allow a whole email domain', () => {
+    expect(runbook).not.toMatch(/@<council>\.gov\.uk/)
+  })
+})
+

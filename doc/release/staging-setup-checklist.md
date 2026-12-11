@@ -94,7 +94,7 @@ Do not add the Worker route before this step is done. If the route exists withou
    5. `ALLOWED_COUNCILS = "council-a,council-b"`. Every council in `COUNCIL_MAP` must be in this list, or the whole map is invalid and every request gets 500. If you change the councils later: to remove a council, change `COUNCIL_MAP` first, then `ALLOWED_COUNCILS`. To add a council, change `ALLOWED_COUNCILS` first, then `COUNCIL_MAP`.
    6. `CLAIM_SOURCE = "email_map"`. `worker/wrangler.toml` already has it. Do not change it.
    7. `UPLOADS_ENABLED = "false"`. Do not change it.
-4. Check that no placeholder is left: `grep -n -i "replace" worker/wrangler.local.toml`. Expect no output.
+4. Check that no placeholder is left: `grep -n -i -E '=[[:space:]]*"[^"]*replace' worker/wrangler.local.toml`. Expect no output. The check reads the quoted values only. The comments of the file still say `REPLACE_ME`, and that is correct.
 5. Write the map as the file `worker/COUNCIL_MAP.json` only. Git ignores that name (check in step 4.2). Do not use another name or folder. Use the format of `worker/COUNCIL_MAP.example.json` (example addresses only):
 
    ```json
@@ -214,7 +214,7 @@ First find who answered:
 |---|---|---|---|---|
 | 403 page | Edge | Email not in the `staging-people` policy, or a service token not in `staging-smoke`. | Zero Trust → Logs → Access. | Add the exact email or token to the policy. |
 | Redirect to sign-in for a service token | Edge | Wrong Client ID or secret, or the token expired. | The smoke row EDGE-03 passes but A-01 fails. | Copy the values again. Renew the token. |
-| 500 | Worker | `REPLACE_ME` left in `ACCESS_TEAM_DOMAIN` or `ACCESS_AUD`, or a value that is not a host name or AUD form. | `grep -n -i replace worker/wrangler.local.toml`. | Set the value. Deploy again. |
+| 500 | Worker | `REPLACE_ME` left in `ACCESS_TEAM_DOMAIN` or `ACCESS_AUD`, or a value that is not a host name or AUD form. | `grep -n -i -E '=[[:space:]]*"[^"]*replace' worker/wrangler.local.toml` (as step 4.4). | Set the value. Deploy again. |
 | 500 | Worker | `ALLOWED_COUNCILS` empty or bad, or a bucket binding missing. | Read the `[vars]` and `[[r2_buckets]]` blocks. | Fix and deploy again. |
 | Deploy fails | wrangler | `bucket_name` still `replace-me-…`, or the bucket does not exist. | wrangler error text. | Use the bucket names from step 1. |
 | 500 for every request | Worker | `COUNCIL_MAP` missing, or not valid: not JSON, not an array, empty, more than 500 entries, an extra or missing key, a key two times in one entry, an email or service token two times, a domain pattern, an upper-case or non-ASCII email, a council not in `ALLOWED_COUNCILS`, a role other than `officer` or `staff`. The whole map is refused (fail closed). The Worker checks the configuration first, so the 500 comes before the method and token checks, also for `/`. | `npx wrangler@4 secret list --config worker/wrangler.local.toml` shows that the name exists (not the value). Check `worker/COUNCIL_MAP.json` against the rules in step 4.5. | Make the map again from the rules in step 4.5. Put it again (step 4.6). |

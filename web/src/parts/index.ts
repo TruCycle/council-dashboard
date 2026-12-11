@@ -1,5 +1,6 @@
 // The shared parts of the council dashboard. Every screen silo imports from
 // this file. Ask integration (K0) before you change a part.
+export { AppLink, isAppRoute } from './AppLink'
 export { Badge, badgeClasses, type BadgeTone } from './Badge'
 export { Banner, READ_ONLY_TEXT } from './Banner'
 export { Brand } from './Brand'

@@ -559,8 +559,8 @@ export function assertSnapshot(snapshotId: string, files: Record<CouncilFile, un
 
   // The checks above cover what the screens of silos KD, KE, KF, KG and KH read. Each screen
   // silo adds the checks of its own file here.
-  const showcase: Partial<Record<keyof Showcase, unknown>> = {}
-  for (const file of COUNCIL_FILES) showcase[SNAPSHOT_KEYS[file]] = files[file]
+  // R-23 refuses `o[k] = v` (review 10 SF-1), so the object is built from entries.
+  const showcase: Partial<Record<keyof Showcase, unknown>> = Object.fromEntries(COUNCIL_FILES.map((file) => [SNAPSHOT_KEYS[file], files[file]]))
   return showcase as Showcase
 }
 
