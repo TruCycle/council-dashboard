@@ -4,6 +4,10 @@
  * Enforced Content-Security-Policy. `style-src-attr 'unsafe-inline'` is needed
  * because the web app sets bar widths with React `style` attributes. It allows
  * style attributes only, not <style> elements or inline scripts.
+ *
+ * Review 10: `object-src 'none'` is explicit (not only through default-src),
+ * and `form-action 'none'`: the app has no form (R-23 refuses one; the upload
+ * is a fetch POST, which form-action does not govern).
  */
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'none'",
@@ -14,8 +18,9 @@ export const CONTENT_SECURITY_POLICY = [
   "font-src 'self'",
   "connect-src 'self'",
   "manifest-src 'self'",
+  "object-src 'none'",
   "base-uri 'none'",
-  "form-action 'self'",
+  "form-action 'none'",
   "frame-ancestors 'none'",
 ].join('; ')
 
