@@ -143,6 +143,14 @@ describe('parseCouncilMap', () => {
     expect(map!.emails.get('x.one@example.com')).toEqual({ council: 'council-b', role: 'staff' })
   })
 
+  it('accepts a map text of exactly 256 KiB and refuses one character more (review 8 m-4, E20)', () => {
+    const limit = 256 * 1024
+    const padded = (n: number) => GOOD + ' '.repeat(n - GOOD.length)
+    expect(padded(limit)).toHaveLength(limit)
+    expect(parseCouncilMap(padded(limit), ALLOWED)).not.toBeNull()
+    expect(parseCouncilMap(padded(limit + 1), ALLOWED)).toBeNull()
+  })
+
   it('refuses a map with a council that is no longer in ALLOWED_COUNCILS', () => {
     expect(parseCouncilMap(GOOD, new Set(['council-a', 'council-c']))).toBeNull()
   })
