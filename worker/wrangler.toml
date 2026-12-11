@@ -5,6 +5,9 @@
 name = "council-dashboard-staging"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
+# redirect: "error" in the key-set fetch needs this flag before 2026-12-22.
+# Without it the fetch throws and every signed-in request is 503.
+compatibility_flags = ["fetch_redirect_error"]
 workers_dev = false
 preview_urls = false
 
