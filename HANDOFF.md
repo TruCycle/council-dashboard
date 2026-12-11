@@ -24,6 +24,16 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-11 00:37 (UK) — Codex — silo K0
+
+**Linear:** [DEP-345](https://linear.app/macaddy/issue/DEP-345)
+**Done:** Development dependency hardening on `silo-k0/test-dependency-hardening`, based on integration `53221d0`. Codex owns `package.json`, `package-lock.json`, `worker/tsconfig.json` and this handoff entry for this change. Vitest 4.1.12 picks up the patched `@vitest/mocker` and removes `tinypool` from the dependency tree. `vite-node` stays at the existing 3.2.4 as an explicit development dependency for the snapshot, builder and staging scripts. The Worker test typecheck now loads the Node types Vitest 3 previously supplied.
+**State:** The full npm audit went from two critical and one moderate dependency entries to zero. Production audit reports zero. Typecheck, lint, 231 Worker isolation tests, 89 script tests, source and built palette checks, R-23, showcase and deploy builds, bundle checks, and all 7 local browser acceptance checks passed. The browser suite covered desktop and mobile for 16 showcase screens and 3 support pages. With two workers, the Windows unit run passed 1,652 of 1,653 tests. `fixtures/src/events.test.ts` hit the 5-second timeout in the all-council, all-week case. The file passed all 31 tests on a one-worker rerun.
+**Open PRs:** None for this branch. GitHub shows CD#3 merged.
+**Blockers:** Round 8 review and exact-head CI on integration `53221d0` remain separate from this patch. D-25 still gates authenticated staging verification.
+**Next 3 actions:** 1. Run CI on the exact patch head and check the fixture timing. 2. Independently review the dependency change. 3. Integrate after the round-eight gate and named owner approval.
+**Waiting on the owner:** The integration draft PR and named merge approval after review and CI. D-25 staging setup and the outstanding pilot and governance decisions remain open.
+
 ## 2026-12-10 23:19 (UK) — Claude Code builder — silo K0
 
 **Linear:** DEP-331

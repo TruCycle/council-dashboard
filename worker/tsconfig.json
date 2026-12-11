@@ -2,7 +2,9 @@
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "types": []
+    // Worker tests use node:fs to read checked-in configuration. Vitest 4
+    // no longer loads the Node declarations implicitly.
+    "types": ["node"]
   },
   "include": ["src"]
 }
