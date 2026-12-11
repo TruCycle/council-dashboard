@@ -148,6 +148,7 @@ function startMock(bad = {}) {
     const secret = req.headers['cf-access-client-secret']
     const echo = `seen ${id ?? ''} ${secret ?? ''}`
     const headers = { ...SECURITY }
+    if (bad.weakCsp) headers['Content-Security-Policy'] = "default-src 'self'"
     if (bad.cors) {
       headers['Access-Control-Allow-Origin'] = '*'
       headers[`Access-Control-${TOKEN_A.secret}`] = 'x'
@@ -166,6 +167,8 @@ function startMock(bad = {}) {
     council ??= 'council-a'
     if (!(req.method === 'GET' || req.method === 'HEAD')) {
       if (bad.upload && req.method === 'POST') return send(200, 'stored')
+      if (bad.upload404 && req.method === 'POST') return send(404, `Not found ${echo}`, { Allow: 'GET, HEAD' })
+      if (bad.preflight204 && req.method === 'OPTIONS') return send(204, '')
       return send(405, `Method not allowed ${echo}`, { Allow: 'GET, HEAD' })
     }
     const path = req.url.split('?')[0]
@@ -175,8 +178,12 @@ function startMock(bad = {}) {
       return send(200, JSON.stringify({ council_id: 'council-a', snapshots: [{ snapshot_id: SNAP }], note: echo }), json)
     }
     if (path === `/data/${SNAP}/manifest.json` && council === 'council-a') {
-      return send(200, JSON.stringify({ synthetic: true, council: { id: 'council-a' }, snapshot_id: SNAP }), json)
+      return send(200, JSON.stringify({ synthetic: !bad.notSynthetic, council: { id: 'council-a' }, snapshot_id: SNAP }), json)
     }
+    if (bad.operations200 && path === `/data/${SNAP}/operations.json`) return send(200, JSON.stringify({ council_id: 'council-a', rows: [] }), json)
+    // A refused probe whose body still holds data of another council.
+    if (bad.leakName && path.includes('council-b')) return send(404, 'Not found: council-b')
+    if (bad.leakId && path.includes('council-b')) return send(404, JSON.stringify({ council_id: 'x' }), json)
     if (bad.traversal && path.includes('council-b')) return send(200, JSON.stringify({ council_id: 'council-b' }), json)
     if (path === '/') return send(200, `<!doctype html><title>app</title>${echo}`, { 'Content-Type': 'text/html' })
     return send(404, `Not found ${echo}`)
@@ -228,6 +235,14 @@ describe('smoke', () => {
     ['upload', ['ISO-03']],
     ['leakB', ['B-01']],
     ['traversal', ['ISO-01.01', 'ISO-01.02']],
+    // Review 8 m-3: one fault for each smoke mutant that lived (T01 to T16).
+    ['leakName', ['ISO-01.01', 'ISO-01.02']],
+    ['leakId', ['ISO-01.01', 'ISO-01.02']],
+    ['upload404', ['ISO-03']],
+    ['notSynthetic', ['A-02']],
+    ['weakCsp', ['ISO-05.1', 'ISO-05.2', 'ISO-05.3']],
+    ['preflight204', ['ISO-06']],
+    ['operations200', ['A-03']],
   ]
   for (const [fault, ids] of faults) {
     test(`a fault (${fault}) fails its checks with exit code 1, and the output holds no credential`, async () => {
@@ -284,5 +299,12 @@ describe('smoke', () => {
     assert.deepEqual(headerProblems(new Headers(SECURITY)), [])
     assert.equal(headerProblems(new Headers({ ...SECURITY, 'X-Frame-Options': 'SAMEORIGIN' })).length, 1)
     assert.equal(headerProblems(new Headers({ ...SECURITY, 'Cache-Control': 'public, max-age=60' })).length, 1)
+    // Review 8 m-3 (T14): each half of the CSP is checked.
+    for (const csp of [undefined, "default-src 'none'", "frame-ancestors 'none'", "default-src 'self'; frame-ancestors 'none'"]) {
+      const h = { ...SECURITY }
+      if (csp === undefined) delete h['Content-Security-Policy']
+      else h['Content-Security-Policy'] = csp
+      assert.deepEqual(headerProblems(new Headers(h)), ['CSP missing or weak'], String(csp))
+    }
   })
 })
