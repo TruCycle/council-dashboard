@@ -122,6 +122,20 @@
 // Review 10 SF-5: `link.href = url` passes only in S10Exports.tsx, for
 //   `URL.createObjectURL(new Blob([...], { type: 'text/csv…' }))`, with
 //   `link.download` set in the same function (isCsvDownload).
+//
+// Review 11 F-1: a route value from a variable.
+// - `Link` of react-router-dom is imported only by parts/AppLink.tsx, which
+//   does not export it again. AppLink throws a render error unless `to` is a
+//   same-origin path.
+// - The `to` (or `…To`, like `definitionTo`) of a component, and the `to` key
+//   of an object, is a route value (isRouteValue): a fixed same-origin path
+//   (also a `const` of the file, or a template whose fixed start is `/x`), a
+//   call of a route helper (ROUTE_HELPERS) imported from web/src/parts, a
+//   route constant (ROUTE_CONSTANTS) imported from web/src/parts, a choice
+//   (`c ? a : b`) of two route values, or, in a link part only, the forward
+//   of its own prop (ROUTE_FORWARDS). A name or a member from props, the
+//   environment (`import.meta.env.*`) or the data fails, and so does an object.
+// - A route helper returns only fixed same-origin paths. A route constant is one.
 import { posix } from 'node:path'
 import ts from 'typescript'
 
@@ -463,6 +477,24 @@ const THIS_ARG_INDEX = new Map([
 const LISTENER_OPTIONS = new Set(['capture', 'once', 'passive', 'signal'])
 /** The one file that may set a link address in code: a CSV file saved from a blob (review 10 SF-5). */
 const CSV_EXPORT_FILE = 'web/src/screens/S10Exports.tsx'
+
+// Review 11 F-1: route values.
+const APP_LINK = 'web/src/parts/AppLink.tsx'
+const PARTS_FOLDER = 'web/src/parts'
+/** Functions of web/src/parts that build a route from fixed text and an id. */
+const ROUTE_HELPERS = new Set(['definitionPath'])
+const ROUTE_HELPER_FILE = 'web/src/parts/DefinitionLink.tsx'
+/** Exported route constants of web/src/parts. */
+const ROUTE_CONSTANTS = new Set(['DATA_ISSUE_ROUTE'])
+/** In each link part, the prop (or prop member) that it passes on as a route. Its callers are checked. */
+const ROUTE_FORWARDS = new Map([
+  [APP_LINK, ['to']],
+  ['web/src/parts/LinkButton.tsx', ['to']],
+  ['web/src/parts/StatTile.tsx', ['definitionTo']],
+  // MenuLink: `entry` is an entry of COUNCIL_MENU or STAFF_MENU, whose `to` keys are checked in menu.ts.
+  ['web/src/parts/CouncilShell.tsx', ['entry.to']],
+])
+const ROUTE_VALUE = 'route that is not a fixed path, a route helper or a route constant'
 /** The options that bindTooltip may get: no `content`, no `pane`. */
 const TOOLTIP_OPTIONS = new Set(['permanent', 'direction', 'className', 'opacity', 'interactive', 'offset', 'sticky'])
 /** Package imports that app code may use. Everything else is a relative path. */
@@ -980,6 +1012,97 @@ function isDataAddress(node, ctx) {
   return false
 }
 
+/** True when a route is fixed: a relative route, or a same-origin path whose fixed start is `/x` or `#` (review 9 SF-1). */
+function isFixedRoute(node, ctx) {
+  const n = strip(node)
+  const v = fold(n, ctx)
+  if (v !== undefined && /^\.{0,2}\/?[\w-]*$/.test(v)) return true
+  const pieces = addressPieces(n, ctx, { plus: true }) ?? (v !== undefined ? [{ text: v, raws: literalRaws(n) }] : undefined)
+  return !!pieces && piecesAreLocal(pieces, { hash: true, strict: true, query: true })
+}
+
+/** True when the module is in web/src/parts. */
+function isPartsModule(module) {
+  return module === PARTS_FOLDER || module.startsWith(`${PARTS_FOLDER}/`)
+}
+
+/** True when every declaration of the name is a parameter of a function (or a part of one). */
+function isParameterName(id, ctx) {
+  const decls = ctx.declared.get(id.text) ?? []
+  if (decls.length === 0) return false
+  return decls.every((d) => {
+    let x = d
+    while (x && ts.isBindingElement(x)) x = x.parent?.parent
+    return !!x && ts.isParameter(x)
+  })
+}
+
+/** `definitionPath(id)`: a route helper imported from web/src/parts, or the helper in its own file. */
+function isRouteHelperCall(call, ctx) {
+  const callee = strip(call.expression)
+  if (!ts.isIdentifier(callee)) return false
+  const decls = ctx.declared.get(callee.text) ?? []
+  if (decls.length !== 1) return false
+  const link = ctx.imports.get(callee.text)
+  if (link) return ROUTE_HELPERS.has(link.name) && isPartsModule(link.module) && ts.isImportSpecifier(decls[0])
+  return ctx.path === ROUTE_HELPER_FILE && ROUTE_HELPERS.has(callee.text) && ts.isFunctionDeclaration(decls[0])
+}
+
+/** A route constant imported from web/src/parts by its own name. */
+function isRouteConstant(id, ctx) {
+  const decls = ctx.declared.get(id.text) ?? []
+  const link = ctx.imports.get(id.text)
+  return decls.length === 1 && ts.isImportSpecifier(decls[0]) && !!link && ROUTE_CONSTANTS.has(link.name) && isPartsModule(link.module)
+}
+
+/** In a link part, its own route prop passed on (ROUTE_FORWARDS). */
+function isRouteForward(node, ctx) {
+  const allowed = ROUTE_FORWARDS.get(ctx.path) ?? []
+  let root = node
+  let text = ''
+  if (ts.isIdentifier(node)) text = node.text
+  else if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(strip(node.expression))) {
+    root = strip(node.expression)
+    text = `${root.text}.${node.name.text}`
+  } else return false
+  return allowed.includes(text) && isParameterName(root, ctx)
+}
+
+/**
+ * True when the expression is a route value (review 11 F-1): a fixed
+ * same-origin path, a route helper call, a route constant, a choice of two
+ * route values, a `const` of the file set to one, or the forward of the prop
+ * of a link part. Never an object, a prop, the environment or the data.
+ */
+function isRouteValue(node, ctx, depth = 0) {
+  const n = strip(node)
+  if (!n || depth > 10) return false
+  if (ts.isObjectLiteralExpression(n) || ts.isArrayLiteralExpression(n)) return false
+  if (isFixedRoute(n, ctx)) return true
+  if (ts.isConditionalExpression(n)) return isRouteValue(n.whenTrue, ctx, depth + 1) && isRouteValue(n.whenFalse, ctx, depth + 1)
+  if (ts.isCallExpression(n)) return isRouteHelperCall(n, ctx)
+  if (ts.isPropertyAccessExpression(n)) return isRouteForward(n, ctx)
+  if (ts.isIdentifier(n)) {
+    if (isRouteConstant(n, ctx) || isRouteForward(n, ctx)) return true
+    const init = constInitializer(n, ctx)
+    return !!init && isRouteValue(init, ctx, depth + 1)
+  }
+  return false
+}
+
+/** True when every return of a route helper is a fixed same-origin path. */
+function returnsFixedRoutes(fn, ctx) {
+  if (!fn.body) return false
+  if (!ts.isBlock(fn.body)) return isFixedRoute(fn.body, ctx)
+  const returns = []
+  const visit = (x) => {
+    if (ts.isReturnStatement(x)) returns.push(x)
+    if (!ts.isFunctionLike(x)) ts.forEachChild(x, visit)
+  }
+  ts.forEachChild(fn.body, visit)
+  return returns.length > 0 && returns.every((r) => r.expression && isFixedRoute(r.expression, ctx))
+}
+
 function keyName(prop) {
   if (!prop.name) return undefined
   if (ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name) || ts.isNoSubstitutionTemplateLiteral(prop.name)) return prop.name.text
@@ -1340,7 +1463,7 @@ export function findParsedProblems(file, text, project) {
   const testHelper = path.startsWith('web/src/test/')
   const dataModule = path.startsWith('web/src/data/')
   const isUploadModule = path === UPLOAD_MODULE
-  const ctx = { declared: declaredNames(sf), imports: importLinks(sf, path), project, flagImported: false }
+  const ctx = { declared: declaredNames(sf), imports: importLinks(sf, path), project, flagImported: false, path }
   const problems = []
   const add = (node, reason) => problems.push({ line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, reason })
 
@@ -1385,6 +1508,11 @@ export function findParsedProblems(file, text, project) {
       }
       if (spec === 'react-router-dom' && !testHelper) {
         for (const bad of packageImportProblems(node, ROUTER_NAMES)) add(node, `react-router-dom import not on the R-23 list: ${bad}`)
+        // Review 11 F-1: only parts/AppLink.tsx links to a route, and it checks the route.
+        if (!(ts.isImportDeclaration(node) ? clause?.isTypeOnly : node.isTypeOnly)) {
+          const values = named && (ts.isNamedImports(named) || ts.isNamedExports(named)) ? named.elements.filter((e) => !e.isTypeOnly).map((e) => (e.propertyName ?? e.name).text) : []
+          if (values.includes('Link') && (path !== APP_LINK || ts.isExportDeclaration(node))) add(node, path === APP_LINK ? 'Link exported again' : 'Link imported outside parts/AppLink.tsx')
+        }
       }
     }
     // A factory taken from an object: `const { createElement: h } = React`.
@@ -1415,6 +1543,19 @@ export function findParsedProblems(file, text, project) {
     // Review 10 SF-3: also a computed literal key, and the zoom control texts.
     if ((ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) && LEAFLET_HTML_KEYS.has(keyName(node) ?? '') && !testHelper) add(node, `Leaflet HTML sink: ${keyName(node)}`)
     if (ts.isTaggedTemplateExpression(node) && !testHelper) add(node, 'tagged template')
+    // Review 11 F-1: AppLink does not give `Link` to another file.
+    if (path === APP_LINK && ts.isExportSpecifier(node) && !node.parent.parent.moduleSpecifier && (node.propertyName ?? node.name).text === 'Link') add(node, 'Link exported again')
+    if (path === APP_LINK && ts.isExportAssignment(node) && ts.isIdentifier(strip(node.expression)) && strip(node.expression).text === 'Link') add(node, 'Link exported again')
+    // Review 11 F-1: a route helper returns fixed paths; a route constant is one; a `to` key holds a route value.
+    if (!testHelper && (ts.isFunctionDeclaration(node) || ts.isVariableDeclaration(node)) && node.name && ts.isIdentifier(node.name)) {
+      const fn = ts.isFunctionDeclaration(node) ? node : node.initializer && strip(node.initializer)
+      if (ROUTE_HELPERS.has(node.name.text) && fn && (ts.isFunctionDeclaration(fn) || ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) && !returnsFixedRoutes(fn, ctx)) {
+        add(node, 'route helper that does not return a fixed path')
+      }
+      if (ROUTE_CONSTANTS.has(node.name.text) && ts.isVariableDeclaration(node) && !(node.initializer && isFixedRoute(node.initializer, ctx))) add(node, 'route constant that is not a fixed path')
+    }
+    if (!testHelper && !inType(node) && ts.isPropertyAssignment(node) && keyName(node) === 'to' && ts.isObjectLiteralExpression(node.parent) && !isRouteValue(node.initializer, ctx)) add(node, ROUTE_VALUE)
+    if (!testHelper && !inType(node) && ts.isShorthandPropertyAssignment(node) && node.name.text === 'to' && !isRouteValue(node.name, ctx)) add(node, ROUTE_VALUE)
     if (ts.isExportSpecifier(node) && !node.parent.parent.moduleSpecifier) {
       const name = (node.propertyName ?? node.name).text
       if ((name === 'sendUpload' && !isUploadModule) || (name === 'UploadForm' && path !== UPLOAD_FORM)) add(node, `${name} exported again`)
@@ -1680,6 +1821,8 @@ export function findParsedProblems(file, text, project) {
       }
       const name = attrName(a).toLowerCase()
       for (const key of LEAFLET_HTML_KEYS) if (name === key.toLowerCase()) add(a, `Leaflet HTML sink: ${key}`)
+      // Review 11 F-1: the route of a component is a route value, never a prop, the environment or the data.
+      if (!intrinsic && (name === 'to' || /[a-z]To$/.test(attrName(a))) && !(valueOf(a) && isRouteValue(valueOf(a), ctx))) add(a, ROUTE_VALUE)
       if (name === 'to') {
         const v = literal(a)
         const value = valueOf(a) && strip(valueOf(a))

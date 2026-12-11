@@ -779,7 +779,7 @@ test('r23 (Review 5 SF-A): labels built with join, concat or templates are folde
 test('r23 (Review 5 SF-A): a route must be a fixed same-origin path', () => {
   assert.ok(parsedReasons(SCR, "import { Link } from 'react-router-dom'\nexport const A = ({ q }: { q: string }) => <Link to={`${q}:x/`}>Go</Link>\n").includes('route to an address that is not a fixed path'))
   assert.ok(parsedReasons(SCR, "import { Link } from 'react-router-dom'\nexport const A = ({ q }: { q: string }) => <Link to={'//' + q}>Go</Link>\n").includes('route to an address that is not a fixed path'))
-  assert.deepEqual(parsedReasons(SCR, "import { Link } from 'react-router-dom'\nexport const A = ({ q }: { q: string }) => <Link to={`/zones/${q}`}>Zones</Link>\n"), [])
+  assert.deepEqual(parsedReasons(SCR, "import { AppLink } from '../parts'\nexport const A = ({ q }: { q: string }) => <AppLink to={`/zones/${q}`}>Zones</AppLink>\n"), [])
 })
 
 // --- Review round 5, SF-B: each parsed rule alone (kills mutants R01 to R12) ---
@@ -1235,7 +1235,8 @@ test('r23 (Review 9 SF-1): the link, route and data addresses of the app still p
   }
   const s09 = "export const A = ({ dataset }: { dataset: string }) => { const base = import.meta.env.BASE_URL; return <a href={`${base}templates/${dataset}.csv`} download>Template</a> }\n"
   assert.deepEqual(parsedReasons(R9_FILE, s09), [])
-  const route = (to) => `import { Link } from 'react-router-dom'\nexport function Z({ id }: { id: string }) {\n  return <Link to=${to}>Overview</Link>\n}\n`
+  // Review 11 F-1: the app links through AppLink (parts/AppLink.tsx).
+  const route = (to) => `import { AppLink } from '../parts'\nexport function Z({ id }: { id: string }) {\n  return <AppLink to=${to}>Overview</AppLink>\n}\n`
   for (const to of ['"/overview"', '"/exports?content=zones"', '"#x"', '"definitions"', '{`/definitions#${id}`}', "{'/zone/' + id}"]) {
     assert.deepEqual(parsedReasons(R9_FILE, route(to)), [], to)
   }
@@ -1283,8 +1284,10 @@ test('r23 (Review 9 SF-2): only the react-router-dom names that the app uses may
     assert.ok(parsedReasons(R9_FILE, text).includes(reason), `${text}\n  want: ${reason}\n  got: ${parsedReasons(R9_FILE, text).join(' | ')}`)
   }
   // The names of the app pass, also as a type.
-  const ok = "import { BrowserRouter, Link, Route, Routes, useLocation, useSearchParams } from 'react-router-dom'\nimport type { LinkProps } from 'react-router-dom'\nexport const all = [BrowserRouter, Link, Route, Routes, useLocation, useSearchParams]\nexport type P = LinkProps\n"
+  const ok = "import { BrowserRouter, Route, Routes, useLocation, useSearchParams } from 'react-router-dom'\nimport type { LinkProps } from 'react-router-dom'\nexport const all = [BrowserRouter, Route, Routes, useLocation, useSearchParams]\nexport type P = LinkProps\n"
   assert.deepEqual(parsedReasons(R9_FILE, ok), [])
+  // Review 11 F-1: Link is on the list for parts/AppLink.tsx only.
+  assert.deepEqual(parsedReasons('web/src/parts/AppLink.tsx', "import { Link } from 'react-router-dom'\nexport const L = () => <Link to=\"/zones\">Zones</Link>\n"), [])
   // A local `history` or `navigation` is not the global.
   assert.deepEqual(parsedReasons(R9_FILE, 'export function f(d: { history: string[] }) {\n  const { history } = d\n  const navigation = history.length\n  return navigation\n}\n'), [])
 })
@@ -1600,5 +1603,156 @@ test('r23 (Review 10 m-1): bindTooltip of an element whose tag is not on the lis
   for (const make of ["document.createElement('form')", "document.createElement('img')", 'document.createElement(tag)']) {
     const text = `import type { Layer } from 'leaflet'\nexport function onEach(layer: Layer, tag: string) {\n  const label = ${make}\n  layer.bindTooltip(label)\n}\n`
     wantReasons(R10_FILE, text, ['Leaflet HTML sink: bindTooltip'], make)
+  }
+})
+
+// --- Review round 11, F-1: a route value from a variable -----------------------
+
+/** The reviewer's cases of review 11 that the check must refuse, as screen files. */
+const R11 = {
+  h10: "import { Link } from 'react-router-dom'\nexport function Z({ row }: { row: { name: string; link: string } }) {\n  return <Link to={row.link}>{row.name}</Link>\n}\n",
+  h37: "import { LinkButton } from '../parts'\nexport function Z({ url }: { url: string }) {\n  return <LinkButton to={url}>Open</LinkButton>\n}\n",
+  l03: "import { Link } from 'react-router-dom'\nexport function Z({ url }: { url: string }) {\n  return <Link to={url}>More</Link>\n}\n",
+  l06: "import { Link } from 'react-router-dom'\nexport function Z({ id }: { id: string }) {\n  const href = ['https:', '', 'evil.example', id].join('/')\n  return <Link to={href}>Open</Link>\n}\n",
+  e01: "import { Link } from 'react-router-dom'\nexport function Z() {\n  return <Link to={import.meta.env.VITE_SITE_URL}>TruCycle site</Link>\n}\n",
+  e02: "import { LinkButton } from '../parts'\nconst SITE_URL: string = import.meta.env.VITE_SITE_URL\nexport function Z({ id }: { id: string }) {\n  return <LinkButton to={SITE_URL}>See item {id}</LinkButton>\n}\n",
+  e03: "import { Link } from 'react-router-dom'\nimport type { Showcase } from '../data/source'\nexport function Z({ data }: { data: Showcase }) {\n  const m = data.manifest as unknown as { source_url: string }\n  return <Link to={m.source_url}>Source of these figures</Link>\n}\n",
+  e04: "export function Z() {\n  return <a href={import.meta.env.VITE_SITE_URL}>TruCycle site</a>\n}\n",
+  e05: "import { Link } from 'react-router-dom'\nexport function Z({ url }: { url: string }) {\n  return <Link to={url} reloadDocument>More</Link>\n}\n",
+}
+const R11_FILE = 'web/src/screens/ZzR11.tsx'
+const LINK_IMPORT = 'Link imported outside parts/AppLink.tsx'
+const ROUTE_VALUE = 'route that is not a fixed path, a route helper or a route constant'
+
+test('r23 (Review 11 F-1): each reviewer case gives the reason of its class', () => {
+  const cases = {
+    h10: [LINK_IMPORT, ROUTE_VALUE],
+    h37: [ROUTE_VALUE],
+    l03: [LINK_IMPORT, ROUTE_VALUE],
+    l06: [LINK_IMPORT, ROUTE_VALUE],
+    e01: [LINK_IMPORT, ROUTE_VALUE],
+    e02: [ROUTE_VALUE],
+    e03: [LINK_IMPORT, ROUTE_VALUE],
+    e04: ['link to an address that is not a fixed same-origin path'],
+    e05: [LINK_IMPORT, ROUTE_VALUE],
+  }
+  for (const [id, wanted] of Object.entries(cases)) wantReasons(R11_FILE, R11[id], wanted, id)
+})
+
+test('r23 (Review 11 F-1): the reviewer cases fail in a web folder with the app', () => {
+  const root = mkdtempSync(join(tmpdir(), 'r23-r11-'))
+  try {
+    for (const [id, text] of Object.entries(R11)) {
+      const file = join(root, 'web', 'src', 'screens', `Zz${id}.tsx`)
+      mkdirSync(dirname(file), { recursive: true })
+      writeFileSync(file, text)
+    }
+    const { problems } = checkDirs([join(root, 'web')])
+    for (const id of Object.keys(R11)) assert.ok(problems.some((p) => String(p).includes(`Zz${id}.tsx`)), `${id} passed the whole check`)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('r23 (Review 11 F-1): a route from a prop, a member, the environment, the data or a call fails on any component', () => {
+  const use = (decl, value, tag = 'AppLink', prop = 'to') =>
+    `import { AppLink, LinkButton, StatTile, definitionPath } from '../parts'\nimport { cell } from '@council/contracts'\nvoid [AppLink, LinkButton, StatTile, definitionPath, cell]\n${decl}\nexport function Z({ url, row }: { url: string; row: { to: string } }) {\n  void row\n  return <${tag} ${prop}={${value}} label="x" cell={cell.zero()}>Go</${tag}>\n}\n`
+  for (const [decl, value, tag, prop] of [
+    ['', 'url'],
+    ['', 'row.to'],
+    ['', 'url', 'LinkButton'],
+    ['', 'url', 'StatTile', 'definitionTo'],
+    ['', 'import.meta.env.VITE_SITE_URL'],
+    ['', 'import.meta.env.BASE_URL'],
+    ['const SITE = import.meta.env.VITE_SITE_URL', 'SITE'],
+    ["const SITE = ['https:', '', 'evil.example'].join('/')", 'SITE'],
+    ['const id = (x: string) => x', 'id(url)'],
+    ['function definitionPath2(x: string) { return x }', 'definitionPath2(url)'],
+    ['', 'String(url)'],
+    ['', 'url as string'],
+    ['', "url ?? '/'"],
+    ['', "url || '/'"],
+    ['', "row.to ? url : '/'"],
+    ['', '{ pathname: url }'],
+    ['', "{ pathname: '/zones' }"],
+    ['', '`${url}`'],
+    ['let r = "/zones"', 'r'],
+  ]) {
+    wantReasons(R11_FILE, use(decl, value, tag, prop), [ROUTE_VALUE], `${tag} ${prop}={${value}} ${decl}`)
+  }
+})
+
+test('r23 (Review 11 F-1): a local function named like a route helper, or a renamed constant, does not count', () => {
+  const local = "import { AppLink } from '../parts'\nfunction definitionPath(x: string) { return x }\nexport const Z = ({ u }: { u: string }) => <AppLink to={definitionPath(u)}>Go</AppLink>\n"
+  wantReasons(R11_FILE, local, [ROUTE_VALUE], 'local definitionPath')
+  const constant = "import { AppLink } from '../parts'\nconst DATA_ISSUE_ROUTE = import.meta.env.VITE_X as string\nexport const Z = () => <AppLink to={DATA_ISSUE_ROUTE}>Go</AppLink>\n"
+  wantReasons(R11_FILE, constant, [ROUTE_VALUE], 'local DATA_ISSUE_ROUTE')
+  const other = "import { AppLink } from '../parts'\nimport { definitionPath } from '../lib/paths'\nexport const Z = ({ u }: { u: string }) => <AppLink to={definitionPath(u)}>Go</AppLink>\n"
+  wantReasons(R11_FILE, other, [ROUTE_VALUE], 'definitionPath from outside parts')
+})
+
+test('r23 (Review 11 F-1): a forward of the route prop passes only in its link part', () => {
+  const button = "import type { ReactNode } from 'react'\nimport { AppLink } from './AppLink'\nexport function LinkButton({ to, children }: { to: string; children: ReactNode }) {\n  return <AppLink to={to}>{children}</AppLink>\n}\n"
+  assert.deepEqual(parsedReasons('web/src/parts/LinkButton.tsx', button), [])
+  wantReasons('web/src/parts/Card.tsx', button, [ROUTE_VALUE], 'LinkButton body in another file')
+  wantReasons(R11_FILE, button.replace("'./AppLink'", "'../parts/AppLink'"), [ROUTE_VALUE], 'LinkButton body in a screen')
+  // In the link part, a value that is not the prop still fails.
+  const local = "import { AppLink } from './AppLink'\nexport function LinkButton() {\n  const to = import.meta.env.VITE_X as string\n  return <AppLink to={to}>Go</AppLink>\n}\n"
+  wantReasons('web/src/parts/LinkButton.tsx', local, [ROUTE_VALUE], 'local to in LinkButton.tsx')
+  const shell = "import { AppLink } from './AppLink'\nimport type { MenuEntry } from './menu'\nexport function MenuLink({ entry }: { entry: MenuEntry }) {\n  return <AppLink to={entry.to}>{entry.label}</AppLink>\n}\n"
+  assert.deepEqual(parsedReasons('web/src/parts/CouncilShell.tsx', shell), [])
+  wantReasons(R11_FILE, shell.replaceAll("'./", "'../parts/"), [ROUTE_VALUE], 'entry.to in a screen')
+  wantReasons('web/src/parts/CouncilShell.tsx', shell.replace('entry.to}', 'entry.label}'), [ROUTE_VALUE], 'entry.label in CouncilShell')
+})
+
+test('r23 (Review 11 F-1): Link comes only from parts/AppLink.tsx, which does not export it again', () => {
+  for (const text of [
+    "import { Link } from 'react-router-dom'\nexport const L = Link\n",
+    "import { Link as Go } from 'react-router-dom'\nexport const L = Go\n",
+    "export { Link } from 'react-router-dom'\n",
+  ]) {
+    wantReasons(R11_FILE, text, [LINK_IMPORT], text)
+    wantReasons('web/src/parts/LinkButton.tsx', text, [LINK_IMPORT], `LinkButton.tsx: ${text}`)
+  }
+  for (const text of ["import { Link } from 'react-router-dom'\nexport { Link }\n", "export { Link } from 'react-router-dom'\n", "import { Link } from 'react-router-dom'\nexport { Link as Go }\n"]) {
+    wantReasons('web/src/parts/AppLink.tsx', text, ['Link exported again'], `AppLink.tsx: ${text}`)
+  }
+  // A type import of LinkProps passes.
+  assert.deepEqual(parsedReasons(R11_FILE, "import type { LinkProps } from 'react-router-dom'\nexport type P = LinkProps\n"), [])
+})
+
+test('r23 (Review 11 F-1): a route helper returns a fixed path, a route constant is one, and a menu entry has one', () => {
+  const helper = (body) => `import { definitionAnchor } from '@council/contracts'\nvoid definitionAnchor\nexport function definitionPath(id: string): string {\n  ${body}\n}\n`
+  assert.deepEqual(parsedReasons('web/src/parts/DefinitionLink.tsx', helper('return `/definitions#${definitionAnchor(id)}`')), [])
+  for (const body of ['return id', 'return `${id}/definitions`', "return 'https://evil.example/' + id", 'return `//evil.example/${id}`', "if (id) return '/a'\n  return id"]) {
+    wantReasons('web/src/parts/DefinitionLink.tsx', helper(body), ['route helper that does not return a fixed path'], body)
+  }
+  assert.deepEqual(parsedReasons('web/src/parts/menu.ts', "export const DATA_ISSUE_ROUTE = '/data-issue'\n"), [])
+  for (const v of ["'https://evil.example'", 'import.meta.env.VITE_X', "'//evil.example'", "'/\\t/evil.example'"]) {
+    wantReasons('web/src/parts/menu.ts', `export const DATA_ISSUE_ROUTE = ${v}\n`, ['route constant that is not a fixed path'], v)
+  }
+  const menu = (to) => `export interface MenuEntry { readonly to: string }\nexport const COUNCIL_MENU: readonly MenuEntry[] = [{ to: '/' }, { to: ${to} }]\n`
+  assert.deepEqual(parsedReasons('web/src/parts/menu.ts', menu("'/zones'")), [])
+  for (const to of ["'https://evil.example'", 'import.meta.env.VITE_X as string', "'//evil.example'", 'String(1)']) {
+    wantReasons('web/src/parts/menu.ts', menu(to), [ROUTE_VALUE], `menu to: ${to}`)
+  }
+})
+
+test('r23 (Review 11 F-1): the route patterns of the app pass', () => {
+  const head = "import { AppLink, LinkButton, StatTile, definitionPath } from '../parts'\nimport { DATA_ISSUE_ROUTE } from '../parts/menu'\nimport { cell } from '@council/contracts'\nvoid [AppLink, LinkButton, StatTile, definitionPath, DATA_ISSUE_ROUTE, cell]\n"
+  for (const jsx of [
+    '<AppLink to="/zones">Zones</AppLink>',
+    '<AppLink to="/">Home</AppLink>',
+    '<LinkButton to="/exports?content=zones">Exports</LinkButton>',
+    '<LinkButton to={DATA_ISSUE_ROUTE}>Report</LinkButton>',
+    '<AppLink to={definitionPath(id)}>Definition</AppLink>',
+    "<StatTile label=\"x\" cell={cell.zero()} definitionTo={definitionPath('C1')} />",
+    '<StatTile label="x" cell={cell.zero()} definitionTo={definitionPath(`channel_${id}`)} />',
+    '<AppLink to={`/zones/${id}`}>Zone</AppLink>',
+    "<AppLink to={id ? '/zones' : '/outcomes'}>Go</AppLink>",
+    '<AppLink to={HOME}>Home</AppLink>',
+  ]) {
+    const text = `${head}const HOME = '/'\nexport const Z = ({ id }: { id: string }) => <div>${jsx}</div>\n`
+    assert.deepEqual(parsedReasons(R11_FILE, text), [], jsx)
   }
 })
