@@ -89,10 +89,16 @@
 //   one more character that is not `/`, or `#`. So `/${x}/host` and
 //   `${BASE_URL}/host` fail. In a link or a route, no text right after a
 //   run-time part starts with `/`.
+//
+// Review 9 (SF-2): navigation in code.
+// - `navigation` and `history` are GLOBALS with no allowed path. `navigate`
+//   is a forbidden member name. From react-router-dom only ROUTER_NAMES may be
+//   imported (no `useNavigate`, no namespace or default import, no `export *`).
 import { posix } from 'node:path'
 import ts from 'typescript'
 
-const GLOBALS = new Set(['window', 'document', 'navigator', 'location', 'globalThis', 'self', 'top', 'parent', 'frames', 'opener'])
+// Review 9 SF-2: `navigation` (the Navigation API) and `history` navigate in code. No path of them is allowed.
+const GLOBALS = new Set(['window', 'document', 'navigator', 'location', 'globalThis', 'self', 'top', 'parent', 'frames', 'opener', 'navigation', 'history'])
 /** Names that are the global object itself. `window.document` is `document`. */
 const GLOBAL_OBJECTS = new Set(['window', 'globalThis', 'self'])
 
@@ -331,6 +337,8 @@ const FORBIDDEN_MEMBERS = new Set([
   '__defineSetter__',
   '__lookupGetter__',
   '__lookupSetter__',
+  // Review 9 SF-2: `navigation.navigate(url)` and any other navigate method.
+  'navigate',
 ])
 /** Functions that make React (or Leaflet `DomUtil`) elements. Only `document.createElement` is called, directly, with a fixed tag. */
 const ELEMENT_FACTORIES = new Set(['createElement', 'createElementNS', 'cloneElement', 'createFactory', 'jsx', 'jsxs', 'jsxDEV', 'DomUtil'])
@@ -344,6 +352,12 @@ const CSS_ABSOLUTE = /(?:\burl|\bimage-set|\bimage|\bcross-fade|\bsrc)\s*\(\s*['
 const KEY_ARITHMETIC = new Set([ts.SyntaxKind.MinusToken, ts.SyntaxKind.AsteriskToken, ts.SyntaxKind.SlashToken, ts.SyntaxKind.PercentToken])
 /** Tags that `document.createElement` may make. */
 const CREATE_TAGS = new Set(['a', 'span', 'div', 'p', 'strong', 'em'])
+/**
+ * The names of react-router-dom that app code may import (review 9 SF-2).
+ * `useNavigate`, `redirect` and the rest navigate in code, where the `to`
+ * rule does not see the address. A new name is reviewed first, then added.
+ */
+const ROUTER_NAMES = new Set(['BrowserRouter', 'Link', 'Route', 'Routes', 'useLocation', 'useSearchParams'])
 /** Package imports that app code may use. Everything else is a relative path. */
 const PACKAGES = new Set(['react', 'react-dom/client', 'react-router-dom', 'leaflet', 'react-leaflet', '@council/contracts', '@fontsource-variable/inter'])
 
@@ -1019,6 +1033,31 @@ function decode(text) {
 const CONTROL_ROLES = new Set(['button', 'link', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'tab', 'option', 'switch'])
 
 /**
+ * The names that an import or export of a package takes, other than those of
+ * `allowed`: `* as N` for a namespace, the local name for a default import,
+ * `*` for `export *`. Type-only names are not counted: they are not in the bundle.
+ */
+function packageImportProblems(node, allowed) {
+  const bad = []
+  if (ts.isImportDeclaration(node)) {
+    const clause = node.importClause
+    if (!clause || clause.isTypeOnly) return bad
+    if (clause.name) bad.push(clause.name.text)
+    const named = clause.namedBindings
+    if (named && ts.isNamespaceImport(named)) bad.push(`* as ${named.name.text}`)
+    if (named && ts.isNamedImports(named)) {
+      for (const e of named.elements) if (!e.isTypeOnly && !allowed.has((e.propertyName ?? e.name).text)) bad.push((e.propertyName ?? e.name).text)
+    }
+  } else if (ts.isExportDeclaration(node) && !node.isTypeOnly) {
+    const named = node.exportClause
+    if (!named) bad.push('*')
+    else if (ts.isNamespaceExport(named)) bad.push(`* as ${named.name.text}`)
+    else for (const e of named.elements) if (!e.isTypeOnly && !allowed.has((e.propertyName ?? e.name).text)) bad.push((e.propertyName ?? e.name).text)
+  }
+  return bad
+}
+
+/**
  * The R-23 problems of one parsed script file. Each is `{ line, reason }`.
  * `project` (from collectConstants) lets the check fold constants that the
  * file imports. Without it, each file is read alone.
@@ -1068,6 +1107,9 @@ export function findParsedProblems(file, text, project) {
       }
       if (target === 'web/src/parts/UploadForm' && (ts.isExportDeclaration(node) || whole)) add(node, 'UploadForm exported again or imported as a whole')
       for (const n of names) if (ELEMENT_FACTORIES.has(n)) add(node, `element factory imported: ${n}`)
+      if (spec === 'react-router-dom' && !testHelper) {
+        for (const bad of packageImportProblems(node, ROUTER_NAMES)) add(node, `react-router-dom import not on the R-23 list: ${bad}`)
+      }
     }
     // A factory taken from an object: `const { createElement: h } = React`.
     if (ts.isBindingElement(node)) {

@@ -1236,3 +1236,49 @@ test('r23 (Review 9 SF-1): the link, route and data addresses of the app still p
   const boundary = "const BOUNDARY_FILE = 'boundary.json'\nexport function boundaryUrl(snapshotId: string): string {\n  return `${import.meta.env.BASE_URL}data/${snapshotId}/${BOUNDARY_FILE}`\n}\nexport async function go(id: string, signal: AbortSignal) {\n  return fetch(boundaryUrl(id), { signal })\n}\n"
   assert.deepEqual(parsedReasons(DAT, boundary), [])
 })
+
+// --- Review round 9, SF-2: the Navigation API, history and navigate ----------
+
+test('r23 (Review 9 SF-2): the navigation and history globals fail, and so does a navigate member', () => {
+  const cases = [
+    ['j11', 'global path not on the R-23 list: navigation.navigate'],
+    ['k06', 'global path not on the R-23 list: navigation.navigate'],
+    ['k07', 'global object used as a value: navigation'],
+    ['j19', 'global path not on the R-23 list: history.go'],
+    ['j11', 'member not allowed: navigate'],
+    ['k07', 'member not allowed: navigate'],
+  ]
+  for (const [id, reason] of cases) {
+    const reasons = parsedReasons(R9_FILE, R9[id])
+    assert.ok(reasons.includes(reason), `${id}\n  want: ${reason}\n  got: ${reasons.join(' | ')}`)
+  }
+  for (const [body, reason] of [
+    ['window.history.back()', 'global path not on the R-23 list: history.back'],
+    ["globalThis.navigation.navigate('/overview')", 'global path not on the R-23 list: navigation.navigate'],
+    ['void self.history.length', 'global path not on the R-23 list: history.length'],
+    ["const o = el as unknown as { navigate: (u: string) => void }; o.navigate('/x')", 'member not allowed: navigate'],
+    ["const o = el as unknown as Record<string, (u: string) => void>; o['navigate']!('/x')", 'member not allowed: navigate'],
+  ]) {
+    const reasons = parsedReasons('web/src/screens/ZzLink.tsx', linkScreen(body))
+    assert.ok(reasons.includes(reason), `${body}\n  want: ${reason}\n  got: ${reasons.join(' | ')}`)
+  }
+})
+
+test('r23 (Review 9 SF-2): only the react-router-dom names that the app uses may be imported', () => {
+  assert.ok(parsedReasons(R9_FILE, R9.j07).includes('react-router-dom import not on the R-23 list: useNavigate'), parsedReasons(R9_FILE, R9.j07).join(' | '))
+  for (const [text, reason] of [
+    ["import { redirect } from 'react-router-dom'\nexport const r = redirect\n", 'react-router-dom import not on the R-23 list: redirect'],
+    ["import { useNavigate as useGo } from 'react-router-dom'\nexport const g = useGo\n", 'react-router-dom import not on the R-23 list: useNavigate'],
+    ["import * as RR from 'react-router-dom'\nexport const g = RR\n", 'react-router-dom import not on the R-23 list: * as RR'],
+    ["import RR from 'react-router-dom'\nexport const g = RR\n", 'react-router-dom import not on the R-23 list: RR'],
+    ["export { useNavigate } from 'react-router-dom'\n", 'react-router-dom import not on the R-23 list: useNavigate'],
+    ["export * from 'react-router-dom'\n", 'react-router-dom import not on the R-23 list: *'],
+  ]) {
+    assert.ok(parsedReasons(R9_FILE, text).includes(reason), `${text}\n  want: ${reason}\n  got: ${parsedReasons(R9_FILE, text).join(' | ')}`)
+  }
+  // The names of the app pass, also as a type.
+  const ok = "import { BrowserRouter, Link, Route, Routes, useLocation, useSearchParams } from 'react-router-dom'\nimport type { LinkProps } from 'react-router-dom'\nexport const all = [BrowserRouter, Link, Route, Routes, useLocation, useSearchParams]\nexport type P = LinkProps\n"
+  assert.deepEqual(parsedReasons(R9_FILE, ok), [])
+  // A local `history` or `navigation` is not the global.
+  assert.deepEqual(parsedReasons(R9_FILE, 'export function f(d: { history: string[] }) {\n  const { history } = d\n  const navigation = history.length\n  return navigation\n}\n'), [])
+})
