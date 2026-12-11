@@ -339,6 +339,12 @@ describe('checklist placeholder check', () => {
     }
   }
 
+  test('every placeholder grep of the checklist is the same command as step 4.4', () => {
+    const greps = [...checklist.matchAll(/`(grep [^`]*replace[^`]*)`/gi)].map((m) => m[1])
+    assert.ok(greps.length >= 2, greps.join(' | '))
+    for (const g of greps) assert.equal(g, `grep -n -i -E '=[[:space:]]*"[^"]*replace' worker/wrangler.local.toml`)
+  })
+
   test('the filled file still has REPLACE_ME in its comments', () => {
     assert.match(filled, /^#.*REPLACE_ME/m)
     assert.match(filled, /# REPLACE_ME: real bucket name/)
