@@ -382,7 +382,7 @@ describe('wrangler.toml and the example map', () => {
     expect(map).not.toBeNull()
     for (const email of map!.emails.keys()) expect(email).toMatch(/@example\.(com|org)$/)
     const tenants = [...map!.emails.values()]
-    for (const council of ['council-a', 'council-b', 'council-c']) {
+    for (const council of ['council-a', 'council-b']) {
       expect(tenants).toContainEqual({ council, role: 'officer' })
       expect(tenants).toContainEqual({ council, role: 'staff' })
     }
@@ -390,5 +390,15 @@ describe('wrangler.toml and the example map', () => {
     expect(serviceCouncils).toEqual(['council-a', 'council-b'])
     // Every address in the file is an example address.
     for (const m of text.matchAll(/[^\s"]+@[^\s"]+/g)) expect(m[0]).toMatch(/@example\.(com|org)$/)
+  })
+
+  it('the example map is valid for the ALLOWED_COUNCILS of the staging checklist, and uses no other council (review 8 m-5)', () => {
+    const text = readFileSync(new URL('../COUNCIL_MAP.example.json', import.meta.url), 'utf8')
+    const checklist = readFileSync(new URL('../../doc/release/staging-setup-checklist.md', import.meta.url), 'utf8')
+    const councils = /`ALLOWED_COUNCILS = "([^"]+)"`/.exec(checklist)![1]!.split(',')
+    expect(councils).toEqual(['council-a', 'council-b'])
+    expect(parseCouncilMap(text, new Set(councils))).not.toBeNull()
+    const used = new Set((JSON.parse(text) as { council: string }[]).map((e) => e.council))
+    expect([...used].sort()).toEqual(councils)
   })
 })
