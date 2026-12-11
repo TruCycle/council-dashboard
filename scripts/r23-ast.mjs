@@ -82,9 +82,9 @@
 // Review 9 (SF-1): an address that the URL parser turns into `//host`.
 // - The fixed text of a link, route or data address has no C0 control
 //   character, space, DEL or backslash (the parser drops tab, LF and CR), and
-//   no `?` (a route may have a query). This holds for the text as parsed, as
-//   written and with numeric entities decoded; a JSX attribute string has no
-//   `&`. No fixed text holds `//`. `import.meta.env.BASE_URL` counts as `/`.
+//   no `?` (a route may have a query). This holds for the text as parsed and
+//   as written; a JSX attribute string has no `&` (an entity). No fixed text
+//   holds `//`. `import.meta.env.BASE_URL` counts as `/`.
 // - The fixed start, before the first part known only at run time, is `/` and
 //   one more character that is not `/`, or `#`. So `/${x}/host` and
 //   `${BASE_URL}/host` fail. In a link or a route, no text right after a
@@ -774,11 +774,6 @@ function hasBadAddressChar(text, { query = false } = {}) {
   return false
 }
 
-/** Numeric HTML entities decoded (`&#9;`, `&#x9;`), so a JSX attribute string is read as the browser reads it. */
-function decodeNumericEntities(text) {
-  return text.replace(/&#x([0-9a-f]+);?/gi, (_, hex) => String.fromCodePoint(Number.parseInt(hex, 16) % 0x110000)).replace(/&#(\d+);?/g, (_, dec) => String.fromCodePoint(Number(dec) % 0x110000))
-}
-
 /**
  * The pieces of an address, in order: `{ text }` for fixed text and
  * `{ expr }` for a part known only at run time. A part that folds to a string
@@ -823,19 +818,23 @@ function addressPieces(node, ctx, { plus = false } = {}) {
   return pieces
 }
 
-/** The source forms of the string literals of a folded expression: a JSX attribute string as written, a template part as written. */
+/**
+ * The source forms of a folded literal: a JSX attribute string as written
+ * (React decodes its entities, so piecesAreLocal refuses any `&` in it), a
+ * template part as written.
+ */
 function literalRaws(node) {
   const n = strip(node)
-  if (ts.isStringLiteral(n) && n.parent && ts.isJsxAttribute(n.parent)) return [n.text, decodeNumericEntities(n.text)]
+  if (ts.isStringLiteral(n) && n.parent && ts.isJsxAttribute(n.parent)) return [n.text]
   if (ts.isNoSubstitutionTemplateLiteral(n)) return [n.rawText ?? '']
   return []
 }
 
 /**
  * True when the pieces of an address make a fixed same-origin path (review 9
- * SF-1). Each fixed text has no bad character (hasBadAddressChar) and no `//`, also as
- * written in the source and with HTML entities decoded. A JSX attribute string
- * has no `&` (a named entity such as `&Tab;`). The fixed start, before the
+ * SF-1). Each fixed text has no bad character (hasBadAddressChar) and no
+ * `//`, also as written in the source. A JSX attribute string has no `&`:
+ * React decodes an entity (`&#9;`, `&Tab;`), so none is allowed. The fixed start, before the
  * first part known only at run time, is `/` and one more character that is
  * not `/` (`/${x}/host` and `${BASE_URL}/host` fail), or `#` when `hash`.
  * With `strict` (a link or a route), no text right after a run-time part

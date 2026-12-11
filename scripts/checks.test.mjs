@@ -1202,6 +1202,12 @@ test('r23 (Review 9 SF-1): own cases around link and route addresses fail', () =
     '"/&Tab;/evil.example/x"',
     '"/&#x9;/evil.example/x"',
     '"/&NewLine;/evil.example/x"',
+    // A run-time part right after a bare `/` may itself start with `/`.
+    '{`/${id}evil.example`}',
+    // `//` in the fixed text, and a query (a link carries no data).
+    '{`/x//${id}`}',
+    '"/overview?d=1"',
+    '{`/overview?d=${id}`}',
   ]) {
     assert.ok(parsedReasons(R9_FILE, link(href)).includes(BAD_LINK), `${href}: ${parsedReasons(R9_FILE, link(href)).join(' | ')}`)
   }
@@ -1310,6 +1316,9 @@ test('r23 (Review 9 SF-3): each Leaflet HTML sink fails, and bindTooltip takes o
     ['layer.bindTooltip(id)', 'Leaflet HTML sink: bindTooltip'],
     ['layer.bindTooltip(label.outerHTML)', 'Leaflet HTML sink: bindTooltip'],
     ['const l2 = label; layer.bindTooltip(l2)', 'Leaflet HTML sink: bindTooltip'],
+    ['layer.bindTooltip(label, { content: id })', 'Leaflet HTML sink: bindTooltip'],
+    ['layer.bindTooltip(label, { pane: id })', 'Leaflet HTML sink: bindTooltip'],
+    ['const o = { permanent: true }; layer.bindTooltip(label, { ...o })', 'Leaflet HTML sink: bindTooltip'],
     ['layer.setTooltipContent(id)', 'Leaflet HTML sink: setTooltipContent'],
     ['layer.setPopupContent(id)', 'Leaflet HTML sink: setPopupContent'],
     ['const t = layer.getTooltip(); t?.setContent(id)', 'Leaflet HTML sink: setContent'],
