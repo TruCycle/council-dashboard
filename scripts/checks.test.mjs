@@ -1122,3 +1122,24 @@ test('r23 (Review 8 SF-1): an SVG with plain shapes and a fixed link still passe
   const text = 'export function Zz({ n }: { n: string }) {\n  return <svg viewBox="0 0 10 10"><a href="/overview"><g><path d="M0 0h10" /><text>{n}</text></g></a></svg>\n}\n'
   assert.deepEqual(parsedReasons(SCR, text), [])
 })
+
+// --- Review round 8, m-4: tests for mutants S09 and S10 ----------------------
+
+test('r23 (Review 8 m-4): ownerElement of an Attr fails, as a member and by destructuring (S09)', () => {
+  for (const body of ['const a = el as unknown as { ownerElement: Element }; void a.ownerElement', 'const { ownerElement: o } = el as unknown as { ownerElement: Element }; void o']) {
+    const reasons = parsedReasons('web/src/screens/ZzLink.tsx', linkScreen(body))
+    assert.ok(reasons.includes('attribute node used: ownerElement'), `${body}\n  got: ${reasons.join(' | ')}`)
+  }
+})
+
+test('r23 (Review 8 m-4): a destructuring pattern as a loop variable sets its members (S10)', () => {
+  const cases = [
+    ["for ({ a: el.hostname } of [{ a: 'evil.example' }]) break", 'link address part set: hostname'],
+    ["for ([el.search] of [['?d=1']]) break", 'link address part set: search'],
+    ['for ({ h: el.href } of [{ h: id }]) break', 'link address set in code'],
+  ]
+  for (const [body, reason] of cases) {
+    const reasons = parsedReasons('web/src/screens/ZzLink.tsx', linkScreen(body))
+    assert.ok(reasons.includes(reason), `${body}\n  want: ${reason}\n  got: ${reasons.join(' | ')}`)
+  }
+})
