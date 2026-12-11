@@ -44,14 +44,27 @@ function workerHeaders() {
   return headers
 }
 
-/** Records each CSP violation of the page, enforced or report-only, in window.__kqCsp. */
+/**
+ * Records each CSP violation of the page, enforced or report-only. Each one
+ * goes to the test at once (the binding `__kqCspReport`), so a reload or a
+ * navigation cannot erase it (review 11 F-2). `window.__kqCsp` keeps a copy
+ * for a person who debugs the page.
+ */
 const CSP_RECORDER = `window.__kqCsp = [];
 document.addEventListener('securitypolicyviolation', (e) => {
-  window.__kqCsp.push((e.disposition || '') + ' ' + e.effectiveDirective + ' ' + (e.blockedURI || '') + ' ' + (e.sample || ''))
+  const text = (e.disposition || '') + ' ' + e.effectiveDirective + ' ' + (e.blockedURI || '') + ' ' + (e.sample || '');
+  window.__kqCsp.push(text);
+  if (typeof window.__kqCspReport === 'function') window.__kqCspReport(text);
 });`
+
+/** The CSP violations of each page that the test has not read yet, kept outside the page. */
+const cspStores = new WeakMap()
 
 /** Gives every response of the page the Worker headers, and records CSP violations. */
 async function withWorkerHeaders(page) {
+  const store = []
+  cspStores.set(page, store)
+  await page.exposeBinding('__kqCspReport', (_source, text) => void store.push(String(text)))
   await page.addInitScript(CSP_RECORDER)
   await page.route('**/*', async (route) => {
     // An outside request never leaves the test machine; the tests still see it (the request event comes first).
@@ -92,9 +105,17 @@ const KNOWN_LEAFLET_REPORTS = [
   /^report require-trusted-types-for trusted-types-sink Element innerHTML\|\d+ (?:m|km|ft|mi)$/,
 ]
 
-/** The CSP violations that the page recorded, without the known Leaflet reports. */
+/**
+ * The CSP violations of the page since the last call, over every load of the
+ * page, without the known Leaflet reports. The page reports each one to the
+ * test as it happens, so a later reload does not lose it.
+ */
 async function cspViolations(page) {
-  const all = await page.evaluate(() => window.__kqCsp ?? ['recorder missing'])
+  const store = cspStores.get(page)
+  if (!store) return ['recorder missing']
+  // A report sent just before this call is still on its way: let it arrive.
+  await page.waitForTimeout(50).catch(() => undefined)
+  const all = store.splice(0)
   return all.map((v) => v.trim()).filter((v) => !KNOWN_LEAFLET_REPORTS.some((re) => re.test(v)))
 }
 
@@ -717,12 +738,62 @@ function appRoute(url) {
   return u.origin === ORIGIN ? `${u.pathname}${u.search}` : null
 }
 
-/** Opens a route and waits until its screen has loaded. */
-async function loadRoute(page, route) {
-  await page.goto(`${ORIGIN}${route}`)
+/** Waits until the screen of the route has loaded: its h1, no loading block, the wards of S7. */
+async function waitForScreen(page, route) {
   await page.locator('h1').first().waitFor({ timeout: 15000 })
   await page.waitForFunction(() => !document.querySelector('[role="status"] .tc-shimmer-block'))
   if (route.startsWith('/zones')) await page.locator('path.tc-ward').first().waitFor({ timeout: 15000 })
+}
+
+/** Opens a route and waits until its screen has loaded. */
+async function loadRoute(page, route) {
+  await page.goto(`${ORIGIN}${route}`)
+  await waitForScreen(page, route)
+}
+
+/** The number of controls on the screen once it stays the same for three reads in a row. */
+async function settledControlCount(page, timeout = 8000) {
+  let last = -1
+  let same = 0
+  const end = Date.now() + timeout
+  while (Date.now() < end) {
+    const n = await page.locator(CLICKABLE).count()
+    if (n === last) {
+      same += 1
+      if (same >= 3) return n
+    } else {
+      last = n
+      same = 0
+    }
+    await page.waitForTimeout(100)
+  }
+  return last
+}
+
+/** True when the screen shows `count` controls within the time. */
+async function hasControlCount(page, count, timeout = 10000) {
+  return page
+    .waitForFunction(([selector, n]) => document.querySelectorAll(selector).length === n, [CLICKABLE, count], { timeout })
+    .then(() => true)
+    .catch(() => false)
+}
+
+/**
+ * Brings the page back to the screen of the route, with the same controls as
+ * when it was first loaded (review 11 F-2): history first, then a fresh load.
+ * Returns the number of controls found when they are not the same.
+ */
+async function backToScreen(page, route, count) {
+  if (appRoute(page.url()) === route && (await page.locator(CLICKABLE).count()) === count) return null
+  if (appRoute(page.url()) !== route) await page.goBack().catch(() => null)
+  if (appRoute(page.url()) === route) {
+    await waitForScreen(page, route).catch(() => undefined)
+    if (await hasControlCount(page, count, 5000)) return null
+  }
+  // The screen is not back, or a click changed its controls (a toggle): load it again.
+  await loadRoute(page, route)
+  if (await hasControlCount(page, count)) return null
+  return page.locator(CLICKABLE).count()
 }
 
 test('Behaviour: every route of each role, every link and button clicked; no outside request or navigation, GET only', { skip }, async () => {
@@ -750,6 +821,10 @@ test('Behaviour: every route of each role, every link and button clicked; no out
     })
     context.on('page', (other) => record(`new window ${other.url()}`))
     page.on('dialog', (dialog) => void dialog.dismiss())
+    // A second channel: Chromium logs each blocked request of the enforced CSP.
+    page.on('console', (msg) => {
+      if (msg.type() === 'error' && /Content Security Policy/.test(msg.text()) && !/\[Report Only\]/.test(msg.text())) record(`CSP console error: ${msg.text().slice(0, 200)}`)
+    })
 
     const queue = [...seeds]
     const visited = new Set()
@@ -772,16 +847,22 @@ test('Behaviour: every route of each role, every link and button clicked; no out
         if (next === null) record(`link that leaves the app: ${href}`)
         else if (!file && !visited.has(next)) queue.push(next)
       }
-      const count = await page.locator(CLICKABLE).count()
+      // Review 11 F-2: the count of a screen that has finished loading; each return to it must show the same count.
+      const count = await settledControlCount(page)
       for (let i = 0; i < count; i++) {
-        // Back to the screen after a link took the page elsewhere (history first, it is fast).
-        if (appRoute(page.url()) !== route) {
-          await page.goBack().catch(() => null)
-          if (appRoute(page.url()) !== route) await loadRoute(page, route)
-          else await page.locator('h1').first().waitFor({ timeout: 15000 })
+        // Back to the screen after a link took the page elsewhere, or a click changed its controls.
+        const found = await backToScreen(page, route, count)
+        if (found !== null) {
+          record(`the screen came back with ${found} controls, not ${count}; control #${i} and later not clicked`)
+          break
         }
         const target = page.locator(CLICKABLE).nth(i)
-        if ((await target.count()) === 0 || !(await target.isVisible()) || (await target.isDisabled().catch(() => false))) {
+        // A missing control is a failure: the test would not know what it did not click.
+        if ((await target.count()) === 0) {
+          record(`control #${i} of ${count} is missing`)
+          continue
+        }
+        if (!(await target.isVisible()) || (await target.isDisabled().catch(() => false))) {
           skipped += 1
           continue
         }
@@ -820,6 +901,9 @@ test('Behaviour: every route of each role, every link and button clicked; no out
       if (violations.length) record(`CSP violations: ${violations.join('; ')}`)
     }
     await page.waitForTimeout(300)
+    where = 'end'
+    const late = await cspViolations(page)
+    if (late.length) record(`CSP violations: ${late.join('; ')}`)
     for (const seed of seeds) if (!visited.has(seed)) problems.push(`${run}: route not visited: ${seed}`)
     stats[run] = { routes: visited.size, clicked, repeated, skipped }
     await page.close()
