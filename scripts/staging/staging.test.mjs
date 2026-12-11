@@ -308,3 +308,63 @@ describe('smoke', () => {
     }
   })
 })
+
+// ---- doc/release/staging-setup-checklist.md, step 4.4 (review 8 m-2) ----
+
+describe('checklist placeholder check', () => {
+  const checklist = readFileSync(join(ROOT, 'doc', 'release', 'staging-setup-checklist.md'), 'utf8')
+  const toml = readFileSync(join(ROOT, 'worker', 'wrangler.toml'), 'utf8')
+  /** The grep command of step 4.4, run on `file`. Returns the status and the output. */
+  function placeholderCheck(file) {
+    const m = /Check that no placeholder is left: `(grep [^`]+) worker\/wrangler\.local\.toml`\. Expect no output\./.exec(checklist)
+    assert.ok(m, 'step 4.4 names a grep of worker/wrangler.local.toml')
+    const r = spawnSync('sh', ['-c', `${m[1]} "$1"`, 'sh', file], { encoding: 'utf8' })
+    return { status: r.status, out: r.stdout }
+  }
+  /** wrangler.toml as the owner fills it in step 4.3: values only, comments kept. */
+  const filled = toml
+    .replace('"replace-me-council-snapshots-staging"', '"council-snapshots-staging"')
+    .replace('"replace-me-council-uploads-staging"', '"council-uploads-staging"')
+    .replace('"REPLACE_ME.cloudflareaccess.com"', '"team-x.cloudflareaccess.com"')
+    .replace('ACCESS_AUD = "REPLACE_ME"', 'ACCESS_AUD = "aud-0000"')
+
+  function withFile(text, fn) {
+    const dir = mkdtempSync(join(tmpdir(), 'checklist-grep-'))
+    try {
+      const file = join(dir, 'wrangler.local.toml')
+      writeFileSync(file, text)
+      return fn(file)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  test('the filled file still has REPLACE_ME in its comments', () => {
+    assert.match(filled, /^#.*REPLACE_ME/m)
+    assert.match(filled, /# REPLACE_ME: real bucket name/)
+  })
+
+  test('the check gives no output on a filled file whose comments still say REPLACE_ME', () => {
+    const { status, out } = withFile(filled, placeholderCheck)
+    assert.equal(out, '')
+    assert.equal(status, 1)
+  })
+
+  test('the check lists each placeholder value of the file in git', () => {
+    const { status, out } = withFile(toml, placeholderCheck)
+    assert.equal(status, 0)
+    const lines = out.trim().split('\n')
+    assert.equal(lines.length, 4, out)
+    for (const key of ['bucket_name = "replace-me-council-snapshots', 'bucket_name = "replace-me-council-uploads', 'ACCESS_TEAM_DOMAIN', 'ACCESS_AUD']) {
+      assert.ok(lines.some((l) => l.includes(key)), key)
+    }
+  })
+
+  test('the check finds one placeholder value left, in any letter case', () => {
+    for (const left of [filled.replace('"aud-0000"', '"REPLACE_ME"'), filled.replace('"council-uploads-staging"', '"Replace-Me-bucket"')]) {
+      const { status, out } = withFile(left, placeholderCheck)
+      assert.equal(status, 0)
+      assert.equal(out.trim().split('\n').length, 1, out)
+    }
+  })
+})

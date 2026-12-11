@@ -94,7 +94,7 @@ Do not add the Worker route before this step is done. If the route exists withou
    5. `ALLOWED_COUNCILS = "council-a,council-b"`. Every council in `COUNCIL_MAP` must be in this list, or the whole map is invalid and every request gets 500. If you change the councils later: to remove a council, change `COUNCIL_MAP` first, then `ALLOWED_COUNCILS`. To add a council, change `ALLOWED_COUNCILS` first, then `COUNCIL_MAP`.
    6. `CLAIM_SOURCE = "email_map"`. `worker/wrangler.toml` already has it. Do not change it.
    7. `UPLOADS_ENABLED = "false"`. Do not change it.
-4. Check that no placeholder is left: `grep -n -i "replace" worker/wrangler.local.toml`. Expect no output.
+4. Check that no placeholder is left: `grep -n -i -E '=[[:space:]]*"[^"]*replace' worker/wrangler.local.toml`. Expect no output. The check reads the quoted values only. The comments of the file still say `REPLACE_ME`, and that is correct.
 5. Write the map as the file `worker/COUNCIL_MAP.json` only. Git ignores that name (check in step 4.2). Do not use another name or folder. Use the format of `worker/COUNCIL_MAP.example.json` (example addresses only):
 
    ```json
