@@ -1689,6 +1689,8 @@ test('r23 (Review 11 F-1): a local function named like a route helper, or a rena
   wantReasons(R11_FILE, constant, [ROUTE_VALUE], 'local DATA_ISSUE_ROUTE')
   const other = "import { AppLink } from '../parts'\nimport { definitionPath } from '../lib/paths'\nexport const Z = ({ u }: { u: string }) => <AppLink to={definitionPath(u)}>Go</AppLink>\n"
   wantReasons(R11_FILE, other, [ROUTE_VALUE], 'definitionPath from outside parts')
+  const otherConstant = "import { AppLink } from '../parts'\nimport { DATA_ISSUE_ROUTE } from '../lib/routes'\nexport const Z = () => <AppLink to={DATA_ISSUE_ROUTE}>Go</AppLink>\n"
+  wantReasons(R11_FILE, otherConstant, [ROUTE_VALUE], 'DATA_ISSUE_ROUTE from outside parts')
 })
 
 test('r23 (Review 11 F-1): a forward of the route prop passes only in its link part', () => {
@@ -1699,6 +1701,9 @@ test('r23 (Review 11 F-1): a forward of the route prop passes only in its link p
   // In the link part, a value that is not the prop still fails.
   const local = "import { AppLink } from './AppLink'\nexport function LinkButton() {\n  const to = import.meta.env.VITE_X as string\n  return <AppLink to={to}>Go</AppLink>\n}\n"
   wantReasons('web/src/parts/LinkButton.tsx', local, [ROUTE_VALUE], 'local to in LinkButton.tsx')
+  // The same name as a parameter and as a local value: the local value is not the prop.
+  const both = "import { AppLink } from './AppLink'\nexport function LinkButton({ to }: { to: string }) {\n  return <AppLink to={to}>Go</AppLink>\n}\nexport function Other() {\n  const to = import.meta.env.VITE_X as string\n  return <AppLink to={to}>Go</AppLink>\n}\n"
+  wantReasons('web/src/parts/LinkButton.tsx', both, [ROUTE_VALUE], 'to as a parameter and a local')
   const shell = "import { AppLink } from './AppLink'\nimport type { MenuEntry } from './menu'\nexport function MenuLink({ entry }: { entry: MenuEntry }) {\n  return <AppLink to={entry.to}>{entry.label}</AppLink>\n}\n"
   assert.deepEqual(parsedReasons('web/src/parts/CouncilShell.tsx', shell), [])
   wantReasons(R11_FILE, shell.replaceAll("'./", "'../parts/"), [ROUTE_VALUE], 'entry.to in a screen')
@@ -1714,7 +1719,7 @@ test('r23 (Review 11 F-1): Link comes only from parts/AppLink.tsx, which does no
     wantReasons(R11_FILE, text, [LINK_IMPORT], text)
     wantReasons('web/src/parts/LinkButton.tsx', text, [LINK_IMPORT], `LinkButton.tsx: ${text}`)
   }
-  for (const text of ["import { Link } from 'react-router-dom'\nexport { Link }\n", "export { Link } from 'react-router-dom'\n", "import { Link } from 'react-router-dom'\nexport { Link as Go }\n"]) {
+  for (const text of ["import { Link } from 'react-router-dom'\nexport { Link }\n", "export { Link } from 'react-router-dom'\n", "import { Link } from 'react-router-dom'\nexport { Link as Go }\n", "import { Link } from 'react-router-dom'\nexport default Link\n"]) {
     wantReasons('web/src/parts/AppLink.tsx', text, ['Link exported again'], `AppLink.tsx: ${text}`)
   }
   // A type import of LinkProps passes.
@@ -1736,6 +1741,9 @@ test('r23 (Review 11 F-1): a route helper returns a fixed path, a route constant
   for (const to of ["'https://evil.example'", 'import.meta.env.VITE_X as string', "'//evil.example'", 'String(1)']) {
     wantReasons('web/src/parts/menu.ts', menu(to), [ROUTE_VALUE], `menu to: ${to}`)
   }
+  // A shorthand `{ to }` is a `to` key too.
+  wantReasons('web/src/parts/menu.ts', "const to = import.meta.env.VITE_X as string\nexport const COUNCIL_MENU = [{ to }]\n", [ROUTE_VALUE], 'shorthand to')
+  assert.deepEqual(parsedReasons('web/src/parts/menu.ts', "const to = '/zones'\nexport const COUNCIL_MENU = [{ to }]\n"), [])
 })
 
 test('r23 (Review 11 F-1): the route patterns of the app pass', () => {

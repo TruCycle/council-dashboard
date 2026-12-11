@@ -1077,7 +1077,6 @@ function isRouteForward(node, ctx) {
 function isRouteValue(node, ctx, depth = 0) {
   const n = strip(node)
   if (!n || depth > 10) return false
-  if (ts.isObjectLiteralExpression(n) || ts.isArrayLiteralExpression(n)) return false
   if (isFixedRoute(n, ctx)) return true
   if (ts.isConditionalExpression(n)) return isRouteValue(n.whenTrue, ctx, depth + 1) && isRouteValue(n.whenFalse, ctx, depth + 1)
   if (ts.isCallExpression(n)) return isRouteHelperCall(n, ctx)
