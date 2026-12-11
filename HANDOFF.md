@@ -24,6 +24,19 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-11 02:40 (UK) — Claude Code builder — silo K0
+
+**Linear:** DEP-331
+**Done:** Review round 9 fixes on `silo-k0/r9-fixes` (from `silo-k0/integration` `cf52dbd`). SF-1: a link, route or data address has no C0 control character, space, DEL, backslash or `&` entity in its fixed text, no `?` (a route may have one), no `//`; `BASE_URL` counts as `/`; the fixed start is `/x` or `#`; in a link or route no text after `${…}` starts with `/` (`0afb156`). SF-2: `navigation` and `history` are globals with no allowed path; `navigate` is a forbidden member; react-router-dom names are an allow-list (no `useNavigate`) (`6cda793`). SF-3: leaflet and react-leaflet names are an allow-list (those of `ZoneMap.tsx`); `divIcon`, `bindPopup`, `setContent`, `attribution` and the other HTML sinks fail; `bindTooltip` passes only with a `document.createElement` node and fixed options; the global `L` fails (`9e578d1`). m-1: NFKC and a Cyrillic/Greek look-alike fold before the word checks; `_` is a space in a Tailwind `content-[…]` class (`865241a`). m-2: tests for N09 and N13; a name built with `join` is checked too (`b527a4a`, `763470d`). `worker/wrangler.toml` `ALLOWED_COUNCILS` is `council-a,council-b`, as checklist step 4.3.5, with a test (`8f2b618`).
+**Correction (m-3):** the entry below says `silo-k0/r8-fixes` merges into `silo-k0/integration` after the review. That is out of date: those commits are already on `silo-k0/integration` at `cf52dbd`.
+**State:** `npm run check` pass (1673 unit, 120 script, palette 68 files, R-23 71 files, build). `check:dist`, `build:deploy` + `check:deploy`, `test:isolation` (231), `audit:prod` (0), `build` + `test:e2e` (7 of 7, with `KQ_TOOLS_DIR`) pass. Reviewer cases j01–j22 and k01–k11: 33 of 33 caught. 31 hand mutants of the new rules killed.
+**Open PRs:** none from this branch. The owner or integration opens the PR.
+**Blockers:** none in the code. An independent review of this branch is needed.
+**Next 3 actions:** 1. Fresh reviewer checks this branch head. 2. Integration merges it into `silo-k0/integration` after the review. 3. Owner runs the staging checklist.
+**Waiting on the owner:** a PR and a named merge. D-25, D-33, D-39, D-41, and sign-off of the L3/L4 drafts.
+
+---
+
 ## 2026-12-11 01:24 (UK) — Claude Code builder — silo K0
 
 **Linear:** DEP-331
