@@ -24,6 +24,16 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-11 01:26 (UK) — Cursor Grok Build — silo K0
+
+**Linear:** [DEP-345](https://linear.app/macaddy/issue/DEP-345)
+**Done:** CI on the dependency patch `36cddb1`, and a longer limit for the fixture case that timed out. Pull request [CD#11](https://github.com/TruCycle/council-dashboard/pull/11) is `silo-k0/test-dependency-hardening` into `silo-k0/integration`. It is not merged. The all-council, all-week case in `fixtures/src/events.test.ts` now has a 20-second limit. Idle time for that case under Vitest 4.1.12 was 991ms.
+**State:** GitHub run [48688791007](https://github.com/TruCycle/council-dashboard/actions/runs/48688791007) on `36cddb1` passed `checks` (01:22 UK) and `e2e` (01:23 UK), including `npm run test:unit`. `npm ci` reported 0 vulnerabilities. On this machine, with two workers, the unit suite passed 1,653 tests in 85 files (294s). The fixture file passed 31 of 31 after the limit change. The five-second miss did not repeat on this Linux run or on the GitHub unit step. The 20-second limit is for the recorded Windows miss, where that one case failed and a one-worker rerun passed.
+**Open PRs:** CD#11. Not merged.
+**Blockers:** The fresh review of `36cddb1` was still running when this entry was written. Its verdict is not in this entry.
+**Next 3 actions:** 1. Record the fresh review when it finishes. 2. Let CI run on this timeout commit. 3. Leave the merge for the owner.
+**Waiting on the owner:** Named approval before any merge. Do not deploy `main`.
+
 ## 2026-12-11 00:37 (UK) — Codex — silo K0
 
 **Linear:** [DEP-345](https://linear.app/macaddy/issue/DEP-345)
@@ -65,23 +75,3 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Blockers:** none in the code. Staging answers 500 until the owner sets `COUNCIL_MAP`.
 **Next 3 actions:** 1. Independent security review of `worker/` on `c28729e` or later. 2. Owner sets `COUNCIL_MAP` with `wrangler secret put COUNCIL_MAP` (real staging emails never in git). 3. Silo KH updates the L3 Access runbook draft for `email_map`.
 **Waiting on the owner:** the `COUNCIL_MAP` secret; approval of the PR after the gate. Do not deploy `main`.
-
-## 2026-12-10 21:31 (UK) — Cursor Grok Build — silo KG
-
-**Linear:** DEP-339
-**Done:** CD#10 took in `main` at `7d5d793` (CD#9 merged; merge follows). Gaps 1 to 6 stay: zone filter on S2, S7, S8 and S17, S5 channel tiles, S7 scale bar, north arrow and zones export link, S8 tiles, S10 pickers, S11 group picker. The footer acceptance stays. Gap 7 and an S11 search box are not built.
-**State:** GitHub `checks` and `e2e` on this commit are the check before merge. The owner named the open green pull requests.
-**Open PRs:** CD#10 (`silo-kg/screen-gaps` → `main`). CD#9 is merged. CD#4, CD#6, CD#7 and CD#8 are merged. CD#5 is closed.
-**Blockers:** none in the built screens.
-**Next 3 actions:** 1. CI on this commit. 2. Merge CD#10 once CI passes. 3. Leave production, DNS and Access unchanged.
-**Waiting on the owner:** D-25, D-27, D-33, D-35, D-36, D-38, D-39, D-41, and sign-off of the L3/L4 drafts. Do not deploy `main`.
-
-## 2026-12-10 21:13 (UK) — Cursor Grok Build — silo KG
-
-**Linear:** DEP-339
-**Done:** Opened CD#10 from `silo-kg/screen-gaps`. It took in `main` at `4b239a5` (merge `2ebcb27`). Gaps 1 to 6 stay: zone filter on S2, S7, S8 and S17, S5 channel tiles, S7 scale bar, north arrow and zones export link, S8 tiles, S10 pickers, S11 group picker. The footer acceptance stays, and this commit adds the KQ-03 screen-gap browser check beside it. Gap 7 and an S11 search box are not built.
-**State:** The branch's own check, before this merge, passed (1380 unit, 61 script, R-23 70 files, local e2e 6 of 6). GitHub `checks` and `e2e` on this commit are the check for CD#10. Not merged.
-**Open PRs:** CD#10 (`silo-kg/screen-gaps` → `main`). CD#9 (`silo-k0/r6-hardening` → `main`). CD#4, CD#6, CD#7 and CD#8 are merged. CD#5 is closed.
-**Blockers:** none in the built screens. Merge waits for the owner to name CD#10.
-**Next 3 actions:** 1. CI on this commit. 2. Owner names CD#10 if it should merge. 3. Leave Gap 7 and the S11 search box until the owner changes the contract or R-23.
-**Waiting on the owner:** a named merge of CD#10 and CD#9. D-25, D-39, D-41. Do not deploy `main`.
