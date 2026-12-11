@@ -24,6 +24,19 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-11 03:39 (UK) — Claude Code builder — silo K0
+
+**Linear:** DEP-331
+**Done:** Review round 10 fixes on `silo-k0/r10-fixes` (from `silo-k0/integration` `4a3b236`). R-23 (`1aa90fb`): SF-1, `o[k] = v` needs a number literal key; a computed member goes only into an app function; no call gives a `this` argument (`forEach(fn, obj)`, `Array.from(xs, fn, obj)`, Leaflet `on(type, fn, obj)`). SF-2, `parentNode`, `parentElement`, `location`, `write` and `writeln` are forbidden members, also as destructured keys. SF-3, `openPopup`, `openTooltip`, `zoomControl`, `zoomInText` and `zoomOutText` are Leaflet sinks; a member `options` fails; a computed literal key is read. SF-3/SF-4, a spread of props fails on every component. SF-5, a blob `href` passes only in `S10Exports.tsx`, for a `text/csv` Blob with `download` set. m-1, a test kills mutant M31. `data/assertSnapshot.ts` uses `Object.fromEntries` (same object). Worker CSP (`d25ec9e`): `object-src 'none'`, `form-action 'none'`; `base-uri`, `frame-ancestors` and `Referrer-Policy` were already set and are now pinned by `worker/src/headers.test.ts`. Trusted Types report-only header (`aee1517`); e2e runs under the Worker headers and fails on a CSP violation. e2e behaviour test (`3bd72e5`). `.github/CODEOWNERS` (`d47f34b`).
+**Trusted Types:** enforced in a local trial (`KQ_ENFORCE_TRUSTED_TYPES=1`), no screen renders: Leaflet 1.9 sets `innerHTML = '<svg/>'` when the bundle loads, and that throws. Report-only stays. Two known Leaflet reports (that probe, and the scale text) are allowed in e2e; any other report fails.
+**State:** `npm run check` pass (1682 unit, 129 script, palette 68 files, R-23 71 files, build). `check:dist`, `build:deploy` + `check:deploy`, `test:isolation` (231), `audit:prod` (0), `build` + `test:e2e` (8 of 8, with `KQ_TOOLS_DIR`) pass. Reviewer cases: p01–p20 17 of 20 refused (p11, p15 and p17 pass; the reviewer found each blocked at run time); j01–j22 and k01–k11 33 of 33. 40 hand mutants: 39 killed, 1 equivalent.
+**Open PRs:** none from this branch. The owner or integration opens the PR.
+**Blockers:** none in the code. An independent review of this branch is needed.
+**Next 3 actions:** 1. Fresh reviewer checks this branch head. 2. Integration merges it into `silo-k0/integration` after the review. 3. Owner decides how to reach Trusted Types enforcement (a Leaflet default policy, a patch, or report-only for now).
+**Waiting on the owner:** a PR and a named merge. The R-23 scope change in AGENTS.md. D-25, D-33, D-39, D-41, and sign-off of the L3/L4 drafts.
+
+---
+
 ## 2026-12-11 02:40 (UK) — Claude Code builder — silo K0
 
 **Linear:** DEP-331
