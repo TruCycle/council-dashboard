@@ -24,6 +24,18 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-11 01:24 (UK) — Claude Code builder — silo K0
+
+**Linear:** DEP-331
+**Done:** Review round 8 fixes on `silo-k0/r8-fixes` (from `silo-k0/integration` `53221d0`). SF-1: R-23 refuses HTML parsers and markup sinks (`DOMParser`, `parseFromString`, `setHTMLUnsafe`, `parseHTMLUnsafe`, `setHTML`, `createHTMLDocument`, `Range`, `execCommand`, `XSLTProcessor`, `importNode`, `pushState`, ...), also as a destructured key; SVG animation elements (`animate`, `set`, `animateMotion`, `animateTransform`, ...) and `attributeName`; `setAttributeNS` by local name (`x:href`) (`a22b53f`). m-4: tests for S09, S10 (`fb05a29`) and E20 (`ac98fd5`). m-1: the email claim is trimmed of ASCII white space only (`0cd528a`). m-5: example map has council-a and council-b only (`d82f040`). m-3: six smoke fault tests (`1204274`). m-2: placeholder grep reads quoted values only, step 4.4 and triage row (`5e6364b`, `84b973c`). m-6: L3 runbook draft describes `email_map` (`810a45b`). Contract stays 1.4.0.
+**State:** `npm run check` pass (1672 unit, 109 script, palette 68 files, R-23 71 files, build). `check:dist`, `build:deploy` + `check:deploy`, `test:isolation` (231), `audit:prod` (0), `build` + `test:e2e` (7 of 7, with `KQ_TOOLS_DIR`) pass. Reviewer R-23 cases: 72 of 73 caught; d24 passes (a link with no address, see the PR text). 25 hand mutants killed.
+**Open PRs:** none from this branch. The owner or integration opens the PR.
+**Blockers:** none in the code. An independent review of this branch is needed.
+**Next 3 actions:** 1. Fresh reviewer checks this branch head. 2. Merge into `silo-k0/integration` after the review. 3. Owner runs the staging checklist.
+**Waiting on the owner:** a PR and a named merge. D-25, D-33, D-39, D-41, and sign-off of the L3/L4 drafts.
+
+---
+
 ## 2026-12-10 23:19 (UK) — Claude Code builder — silo K0
 
 **Linear:** DEP-331
