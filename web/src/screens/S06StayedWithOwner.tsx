@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { AppLink } from '../parts/AppLink'
 import { screenIsUnsafe } from '../data/guards'
 import type { Showcase } from '../data/source'
 import { Badge, Card, LoadErrorCard, StateCell, TEXT_LINK } from '../parts'
@@ -29,9 +29,9 @@ function Body({ data }: { data: Showcase }) {
             holds the items referred to a council service, which are not captured either.
           </li>
           <li className={NOTE}>
-            <Link to="/outcomes" className={`${TEXT_LINK} -my-3 inline-block py-3`}>
+            <AppLink to="/outcomes" className={`${TEXT_LINK} -my-3 inline-block py-3`}>
               Open outcomes
-            </Link>
+            </AppLink>
           </li>
         </ul>
       </Card>
