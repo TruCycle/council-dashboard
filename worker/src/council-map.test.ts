@@ -401,6 +401,14 @@ describe('wrangler.toml and the example map', () => {
     const used = new Set((JSON.parse(text) as { council: string }[]).map((e) => e.council))
     expect([...used].sort()).toEqual(councils)
   })
+
+  it('wrangler.toml has the same ALLOWED_COUNCILS as step 4.3.5 of the staging checklist (review 9)', () => {
+    const checklist = readFileSync(new URL('../../doc/release/staging-setup-checklist.md', import.meta.url), 'utf8')
+    const fromChecklist = /`ALLOWED_COUNCILS = "([^"]+)"`/.exec(checklist)![1]!
+    const fromToml = /^ALLOWED_COUNCILS = "([^"]+)"$/m.exec(toml)![1]!
+    expect(fromToml).toBe(fromChecklist)
+    expect(fromToml).toBe('council-a,council-b')
+  })
 })
 
 describe('the L3 Access runbook draft describes email_map (review 8 m-6)', () => {

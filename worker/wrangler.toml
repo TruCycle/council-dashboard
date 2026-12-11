@@ -31,7 +31,7 @@ bucket_name = "replace-me-council-uploads-staging" # REPLACE_ME: real bucket nam
 [vars]
 ACCESS_TEAM_DOMAIN = "REPLACE_ME.cloudflareaccess.com"
 ACCESS_AUD = "REPLACE_ME"
-ALLOWED_COUNCILS = "council-a,council-b,council-c"
+ALLOWED_COUNCILS = "council-a,council-b"
 # Server upload flag (owner decision D-38). Off: an /upload path gets the same
 # answer as an unknown path, and nothing is stored. Only the exact string "true" turns the route on; that is
 # an owner decision. Not a secret.
