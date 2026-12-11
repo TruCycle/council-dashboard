@@ -24,6 +24,18 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-11 08:50 (UK) — Claude Code builder — silo K0
+
+**Linear:** DEP-331
+**Done:** Review round 11 fixes on `silo-k0/r11-fixes` (from `silo-k0/integration` `79409a1`). F-1, app part (`d95dd42`): `parts/AppLink.tsx` wraps `Link` and throws a render error unless `to` is a string that starts with `/`, not `//`, with no control character, white space or backslash. `LinkButton` and every former `<Link>` use it. F-1, R-23 (`4a3e141`, `33504de`): `Link` is imported only in `parts/AppLink.tsx`, which does not export it again. The `to` (or `…To`) of a component, and a `to` key of an object, must be a fixed same-origin path, a call of `definitionPath` imported from `parts`, `DATA_ISSUE_ROUTE` imported from `parts`, a choice of two of these, or, in a link part only, its own prop (`ROUTE_FORWARDS`). A prop, a member, `import.meta.env.*` or data fails. `definitionPath` must return only fixed paths; `DATA_ISSUE_ROUTE` must be one. F-2, e2e (`34d7721`): the behaviour test waits for a settled control count, requires the same count after each return (else it reloads, then fails), treats a missing control as a failure, and gets each CSP report through a page binding (plus Chromium CSP console errors), so a reload cannot erase it.
+**State:** `npm run check` pass (1688 unit, 137 script, palette 69 files, R-23 72 files, build). `check:dist`, `build:deploy` + `check:deploy`, `test:isolation` (231), `audit:prod` (0), `build` + `test:e2e` (8 of 8, with `KQ_TOOLS_DIR`) pass, 3 clean runs. Reviewer cases: round 11 h/h2/h3/d 61 of 62 refused (h42 is a clipboard copy, not a finding); round 9 33 of 33; round 10 18 of 20 (p11 now refused; p15, p17 stay residual). Hand mutants: R-23 27 of 27 killed; AppLink 11 of 12 killed, 1 equivalent. Behaviour-test mutants in a scratch S03 (outside `location.assign`, outside fetch, same-origin POST): 12 of 12 runs fail.
+**Open PRs:** none from this branch. The owner or integration opens the PR.
+**Blockers:** none in the code. An independent review of this branch is needed.
+**Next 3 actions:** 1. Fresh reviewer checks this branch head. 2. Integration merges it into `silo-k0/integration` after the review. 3. Owner decides branch protection on `main`, so CODEOWNERS review is enforced.
+**Waiting on the owner:** a PR and a named merge. Branch protection on `main`. Trusted Types path. D-25, D-33, D-39, D-41, and sign-off of the L3/L4 drafts.
+
+---
+
 ## 2026-12-11 03:39 (UK) — Claude Code builder — silo K0
 
 **Linear:** DEP-331
