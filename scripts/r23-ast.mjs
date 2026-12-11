@@ -102,6 +102,26 @@
 //   `attribution`, ...) fail as a member, a destructured key, an object key
 //   or a JSX attribute. Only `bindTooltip` of a `document.createElement` node
 //   with fixed options passes (isNodeTooltip).
+//
+// Review 10 SF-1: a write or a call by a key that no rule can read.
+// - `o[k] = v` (and `+=`, `??=`, `++`, a destructuring or loop target) needs a
+//   number literal key. A string key goes through `o.name`, where the name rules see it.
+// - A computed member (`o[k]`, key not a literal) is passed as an argument only
+//   to a function of the app (isAppFunction). No call gives a `this` argument
+//   (THIS_ARG_INDEX: `forEach(fn, obj)`, `Array.from(xs, fn, obj)`, Leaflet
+//   `on(type, fn, obj)`), so `[html].forEach(layer[k], layer)` fails.
+// Review 10 SF-2: `parentNode`, `parentElement`, `location`, `write` and
+//   `writeln` are forbidden members, also as destructured keys (all of
+//   FORBIDDEN_MEMBERS are). The global `location.*` paths stay allowed.
+// Review 10 SF-3: `openPopup`, `openTooltip`, `zoomControl`, `zoomInText` and
+//   `zoomOutText` are Leaflet sinks. A member `options` fails (Leaflet keeps
+//   HTML options there); a write into it and Object.assign onto it fail too.
+//   keyName reads a computed literal key (`{ ['attribution']: x }`).
+// Review 10 SF-3, SF-4: a spread of props fails on every component (`<Link
+//   {...p}>` hides `to`), not only on an element.
+// Review 10 SF-5: `link.href = url` passes only in S10Exports.tsx, for
+//   `URL.createObjectURL(new Blob([...], { type: 'text/csv…' }))`, with
+//   `link.download` set in the same function (isCsvDownload).
 import { posix } from 'node:path'
 import ts from 'typescript'
 
@@ -347,6 +367,14 @@ const FORBIDDEN_MEMBERS = new Set([
   '__lookupSetter__',
   // Review 9 SF-2: `navigation.navigate(url)` and any other navigate method.
   'navigate',
+  // Review 10 SF-2: a node reaches its document by `parentNode`, and a
+  // document reaches its Location or writes markup. The allowed global
+  // `location.*` paths are checked as global paths, not as members.
+  'parentNode',
+  'parentElement',
+  'location',
+  'write',
+  'writeln',
 ])
 /** Functions that make React (or Leaflet `DomUtil`) elements. Only `document.createElement` is called, directly, with a fixed tag. */
 const ELEMENT_FACTORIES = new Set(['createElement', 'createElementNS', 'cloneElement', 'createFactory', 'jsx', 'jsxs', 'jsxDEV', 'DomUtil'])
@@ -381,7 +409,60 @@ const REACT_LEAFLET_NAMES = new Set(['GeoJSON', 'MapContainer', 'ScaleControl', 
  * parts/ZoneMap.tsx: `layer.bindTooltip(label, { ...fixed options })`, where
  * `label` is a `const` made by `document.createElement` (a DOM node, not HTML).
  */
-const LEAFLET_SINKS = new Set(['divIcon', 'bindPopup', 'bindTooltip', 'setContent', 'popup', 'tooltip', 'setTooltipContent', 'setPopupContent', 'addAttribution', 'setPrefix', 'attribution'])
+const LEAFLET_SINKS = new Set([
+  'divIcon',
+  'bindPopup',
+  'bindTooltip',
+  'setContent',
+  'popup',
+  'tooltip',
+  'setTooltipContent',
+  'setPopupContent',
+  'addAttribution',
+  'setPrefix',
+  'attribution',
+  // Review 10 SF-3: `map.openPopup(html, latlng)`, `map.openTooltip(html)`,
+  // and the zoom control, whose button text is HTML.
+  'openPopup',
+  'openTooltip',
+  'zoomControl',
+  'zoomInText',
+  'zoomOutText',
+])
+/** Leaflet option keys that hold HTML. Each fails as an object key or a JSX attribute too (review 10 SF-3). */
+const LEAFLET_HTML_KEYS = new Set(['attribution', 'zoomInText', 'zoomOutText'])
+/**
+ * Methods that call a function with a `this` that the caller gives (review 10
+ * SF-1): the index of that argument. `[html].forEach(layer[k], layer)` calls
+ * `layer.bindPopup(html)`. Leaflet `on(type, fn, context)` does the same. No
+ * code gives that argument. `addEventListener` may have an options literal.
+ */
+const THIS_ARG_INDEX = new Map([
+  ['forEach', 1],
+  ['map', 1],
+  ['filter', 1],
+  ['some', 1],
+  ['every', 1],
+  ['find', 1],
+  ['findIndex', 1],
+  ['findLast', 1],
+  ['findLastIndex', 1],
+  ['flatMap', 1],
+  ['eachLayer', 1],
+  ['whenReady', 1],
+  ['from', 2],
+  ['fromAsync', 2],
+  ['on', 2],
+  ['once', 2],
+  ['off', 2],
+  ['addEventListener', 2],
+  ['removeEventListener', 2],
+  ['addOneTimeEventListener', 2],
+])
+/** The keys of an addEventListener options literal. */
+const LISTENER_OPTIONS = new Set(['capture', 'once', 'passive', 'signal'])
+/** The one file that may set a link address in code: a CSV file saved from a blob (review 10 SF-5). */
+const CSV_EXPORT_FILE = 'web/src/screens/S10Exports.tsx'
 /** The options that bindTooltip may get: no `content`, no `pane`. */
 const TOOLTIP_OPTIONS = new Set(['permanent', 'direction', 'className', 'opacity', 'interactive', 'offset', 'sticky'])
 /** Package imports that app code may use. Everything else is a relative path. */
@@ -902,6 +983,11 @@ function isDataAddress(node, ctx) {
 function keyName(prop) {
   if (!prop.name) return undefined
   if (ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name) || ts.isNoSubstitutionTemplateLiteral(prop.name)) return prop.name.text
+  // Review 10 SF-3: `{ ['attribution']: html }` is the key `attribution`.
+  if (ts.isComputedPropertyName(prop.name)) {
+    const e = strip(prop.name.expression)
+    if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e) || ts.isNumericLiteral(e)) return e.text
+  }
   return undefined
 }
 
@@ -916,7 +1002,7 @@ function isObjectAssign(node, ctx) {
 /** A key that an object copy (`Object.assign`) may not set: the same names as the property, attribute and setAttribute rules. */
 function isCopyKeyBlocked(key) {
   const lower = key.toLowerCase()
-  return REQUEST_PROPERTIES.has(key) || REQUEST_NAMES.has(key) || REQUEST_ATTRIBUTES.has(lower) || LINK_PARTS.has(key) || lower === 'type' || lower.startsWith('on')
+  return REQUEST_PROPERTIES.has(key) || REQUEST_NAMES.has(key) || REQUEST_ATTRIBUTES.has(lower) || LINK_PARTS.has(key) || LEAFLET_SINKS.has(key) || lower === 'type' || lower.startsWith('on')
 }
 
 /** The problems of the init object of a GET in the data module. */
@@ -1113,6 +1199,110 @@ function isNodeTooltip(member, ctx) {
 }
 
 /**
+ * True when `callee` is a function of the app (review 10 SF-1): a name whose
+ * every declaration in the file is a function (a declaration, an arrow or a
+ * function expression), or a name imported from a relative module. These
+ * functions are checked too, and none can give another `this`.
+ */
+function isAppFunction(callee, ctx) {
+  const c = strip(callee)
+  if (!ts.isIdentifier(c)) return false
+  const decls = ctx.declared.get(c.text) ?? []
+  return (
+    decls.length > 0 &&
+    decls.every((d) => {
+      if (ts.isFunctionDeclaration(d)) return true
+      if (ts.isVariableDeclaration(d) && d.initializer) {
+        const i = strip(d.initializer)
+        return ts.isArrowFunction(i) || ts.isFunctionExpression(i)
+      }
+      if (ts.isImportSpecifier(d) || ts.isImportClause(d)) {
+        const decl = ts.isImportSpecifier(d) ? d.parent.parent.parent : d.parent
+        return !d.isTypeOnly && ts.isStringLiteral(decl.moduleSpecifier) && decl.moduleSpecifier.text.startsWith('.')
+      }
+      return false
+    })
+  )
+}
+
+/** True when the key of `o[k]` is a string or number literal. */
+function hasLiteralKey(access) {
+  const k = strip(access.argumentExpression)
+  return ts.isStringLiteral(k) || ts.isNoSubstitutionTemplateLiteral(k) || ts.isNumericLiteral(k)
+}
+
+/** True when a member chain (`z.options.a`, `z['options']`) holds the member `name`. */
+function chainHas(node, name, ctx) {
+  for (let n = strip(node); isMember(n); n = strip(n.expression)) if (memberName(n, ctx) === name) return true
+  return false
+}
+
+/** The `this` argument that a call gives (THIS_ARG_INDEX), or undefined. */
+function thisArgument(call, ctx) {
+  const callee = strip(call.expression)
+  const name = isMember(callee) ? memberName(callee, ctx) : undefined
+  const index = name === undefined ? undefined : THIS_ARG_INDEX.get(name)
+  const arg = index === undefined ? undefined : call.arguments[index]
+  if (!arg) return undefined
+  if (name === 'addEventListener' || name === 'removeEventListener') {
+    // The DOM options: a boolean, or an object literal of the listener options.
+    const a = strip(arg)
+    if (a.kind === ts.SyntaxKind.TrueKeyword || a.kind === ts.SyntaxKind.FalseKeyword) return undefined
+    if (ts.isObjectLiteralExpression(a) && a.properties.every((p) => (ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) && LISTENER_OPTIONS.has(keyName(p) ?? ''))) return undefined
+  }
+  return arg
+}
+
+/**
+ * True for the one link address that code may set (review 10 SF-5): in
+ * S10Exports.tsx, `link.href = url`, where `link` is a `const` made by
+ * `document.createElement('a')`, `url` is a `const` made by
+ * `URL.createObjectURL(new Blob([...], { type: 'text/csv…' }))`, and the same
+ * function sets `link.download`. A blob of another type (an HTML page) fails.
+ */
+function isCsvDownload(node, path, ctx) {
+  if (path !== CSV_EXPORT_FILE || !ts.isPropertyAccessExpression(node)) return false
+  const o = outer(node)
+  const assign = o.parent
+  if (!assign || !ts.isBinaryExpression(assign) || assign.left !== o || assign.operatorToken.kind !== ts.SyntaxKind.EqualsToken) return false
+  const link = strip(node.expression)
+  const value = strip(assign.right)
+  if (!ts.isIdentifier(link) || !ts.isIdentifier(value)) return false
+  const isGlobalName = (e, text) => ts.isIdentifier(e) && e.text === text && !ctx.declared.has(text)
+  // link: const link = document.createElement('a')
+  const made = constInitializer(link, ctx) && strip(constInitializer(link, ctx))
+  if (!made || !ts.isCallExpression(made) || made.arguments.length !== 1 || !ts.isPropertyAccessExpression(made.expression)) return false
+  if (made.expression.name.text !== 'createElement' || !isGlobalName(strip(made.expression.expression), 'document')) return false
+  const tag = strip(made.arguments[0])
+  if (!ts.isStringLiteral(tag) || tag.text !== 'a') return false
+  // url: const url = URL.createObjectURL(new Blob([...], { type: 'text/csv' }))
+  const init = constInitializer(value, ctx) && strip(constInitializer(value, ctx))
+  if (!init || !ts.isCallExpression(init) || init.arguments.length !== 1 || !ts.isPropertyAccessExpression(init.expression)) return false
+  if (init.expression.name.text !== 'createObjectURL' || !isGlobalName(strip(init.expression.expression), 'URL')) return false
+  const blob = strip(init.arguments[0])
+  if (!ts.isNewExpression(blob) || !isGlobalName(strip(blob.expression), 'Blob') || blob.arguments?.length !== 2) return false
+  const opts = strip(blob.arguments[1])
+  if (!ts.isObjectLiteralExpression(opts) || opts.properties.length !== 1) return false
+  const type = opts.properties[0]
+  if (!ts.isPropertyAssignment(type) || keyName(type) !== 'type' || !ts.isStringLiteral(strip(type.initializer))) return false
+  if (!/^text\/csv(?:;|$)/i.test(strip(type.initializer).text)) return false
+  // The same function sets link.download.
+  let fn = node.parent
+  while (fn && !ts.isFunctionLike(fn)) fn = fn.parent
+  if (!fn?.body) return false
+  let download = false
+  const visit = (x) => {
+    if (ts.isBinaryExpression(x) && x.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+      const left = strip(x.left)
+      if (ts.isPropertyAccessExpression(left) && left.name.text === 'download' && ts.isIdentifier(strip(left.expression)) && strip(left.expression).text === link.text) download = true
+    }
+    if (!download) ts.forEachChild(x, visit)
+  }
+  visit(fn.body)
+  return download
+}
+
+/**
  * The names that an import or export of a package takes, other than those of
  * `allowed`: `* as N` for a namespace, the local name for a default import,
  * `*` for `export *`. Type-only names are not counted: they are not in the bundle.
@@ -1206,6 +1396,8 @@ export function findParsedProblems(file, text, project) {
       // `const { createContextualFragment: c } = range` (review 8 SF-1).
       if (k !== undefined && REQUEST_NAMES.has(k) && !testHelper) add(node, `request API or hidden code: ${k}`)
       if (k !== undefined && LEAFLET_SINKS.has(k) && ts.isObjectBindingPattern(node.parent) && !testHelper) add(node, `Leaflet HTML sink: ${k}`)
+      // `const { location: where } = doc` (review 10 SF-2).
+      if (k !== undefined && FORBIDDEN_MEMBERS.has(k) && ts.isObjectBindingPattern(node.parent) && !testHelper) add(node, `member not allowed: ${k}`)
       // `const { assign } = Object` (review 6 SF-1).
       const decl = node.parent?.parent
       const from = decl && ts.isVariableDeclaration(decl) && decl.initializer ? strip(decl.initializer) : undefined
@@ -1220,7 +1412,8 @@ export function findParsedProblems(file, text, project) {
     }
     if ((ts.isGetAccessorDeclaration(node) || ts.isSetAccessorDeclaration(node)) && !testHelper) add(node, 'getter or setter')
     // Leaflet `attribution` option: an HTML string (review 9 SF-3).
-    if ((ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) && keyName(node) === 'attribution' && !testHelper) add(node, 'Leaflet HTML sink: attribution')
+    // Review 10 SF-3: also a computed literal key, and the zoom control texts.
+    if ((ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) && LEAFLET_HTML_KEYS.has(keyName(node) ?? '') && !testHelper) add(node, `Leaflet HTML sink: ${keyName(node)}`)
     if (ts.isTaggedTemplateExpression(node) && !testHelper) add(node, 'tagged template')
     if (ts.isExportSpecifier(node) && !node.parent.parent.moduleSpecifier) {
       const name = (node.propertyName ?? node.name).text
@@ -1304,21 +1497,23 @@ export function findParsedProblems(file, text, project) {
       if (name !== undefined && name !== 'href' && LINK_PARTS.has(name) && !path2 && isAssigned(node)) add(node, `link address part set: ${name}`)
       if (name !== undefined && ATTR_MEMBERS.has(name)) add(node, `attribute node used: ${name}`)
       if (name !== undefined && LEAFLET_SINKS.has(name) && !(name === 'bindTooltip' && isNodeTooltip(node, ctx))) add(node, `Leaflet HTML sink: ${name}`)
-      if (name === 'href' && isAssigned(node)) {
-        // Only a blob address made in the page (S10 Exports).
-        const assign = outer(node).parent
-        const value = ts.isBinaryExpression(assign) ? strip(assign.right) : undefined
-        const d = value && ts.isIdentifier(value) ? (ctx.declared.get(value.text) ?? []) : []
-        const init = d.length === 1 && ts.isVariableDeclaration(d[0]) ? d[0].initializer && strip(d[0].initializer) : undefined
-        const blob =
-          init &&
-          ts.isCallExpression(init) &&
-          ts.isPropertyAccessExpression(init.expression) &&
-          init.expression.name.text === 'createObjectURL' &&
-          ts.isIdentifier(init.expression.expression) &&
-          init.expression.expression.text === 'URL'
-        if (!blob) add(node, 'link address set in code')
+      // Only the CSV blob download of S10 Exports (review 10 SF-5).
+      if (name === 'href' && isAssigned(node) && !isCsvDownload(node, path, ctx)) add(node, 'link address set in code')
+      // Review 10 SF-1: `a[k] = v` with any key but a number literal. A
+      // computed write hides the name from every rule above.
+      if (ts.isElementAccessExpression(node) && isAssigned(node) && !ts.isNumericLiteral(strip(node.argumentExpression))) add(node, 'member set by a key that is not a number')
+      // Review 10 SF-1: `[html].forEach(layer[k], layer)`. A computed member
+      // goes only into a function of the app, which cannot give it a `this`.
+      if (ts.isElementAccessExpression(node) && !hasLiteralKey(node)) {
+        const p = o.parent && ts.isSpreadElement(o.parent) ? o.parent : o
+        const call = p.parent
+        if (call && (ts.isCallExpression(call) || ts.isNewExpression(call)) && call.arguments?.includes(p) && !isAppFunction(call.expression, ctx)) {
+          add(node, 'computed member passed to code outside the app')
+        }
       }
+      // Review 10 SF-3: Leaflet keeps HTML in `options` (zoomInText, attribution, ...).
+      if (name === 'options' && !isAssigned(node)) add(node, 'Leaflet options used')
+      if (isAssigned(node) && chainHas(node, 'options', ctx)) add(node, 'Leaflet options set')
       if (ts.isElementAccessExpression(node) && isBuilt(node.argumentExpression) && name !== undefined) add(node, 'computed access by a built name')
       if (ts.isElementAccessExpression(node) && !path2) {
         const why = keyProblem(node.argumentExpression, ctx)
@@ -1371,6 +1566,8 @@ export function findParsedProblems(file, text, project) {
         const [target, ...sources] = node.arguments
         const fresh = !!target && !ts.isSpreadElement(target) && ts.isObjectLiteralExpression(strip(target))
         if (!target || ts.isSpreadElement(target)) add(node, 'property copy from an object that is not a literal')
+        // Review 10 SF-3: `Object.assign(control.options, { zoomInText })`.
+        if (target && !ts.isSpreadElement(target) && chainHas(target, 'options', ctx)) add(node, 'Leaflet options set')
         for (const s of sources) {
           const src = ts.isSpreadElement(s) ? undefined : strip(s)
           if (!src || !ts.isObjectLiteralExpression(src)) {
@@ -1388,6 +1585,8 @@ export function findParsedProblems(file, text, project) {
           }
         }
       }
+      // Review 10 SF-1: no call gives a function another `this` (forEach(fn, obj), on(type, fn, obj)).
+      if (thisArgument(node, ctx) && !testHelper) add(node, 'function called with a this argument')
       if ((name === 'assign' || name === 'replace' || name === 'reload') && isMember(callee)) {
         const target = strip(callee.expression)
         if ((ts.isIdentifier(target) && target.text === 'location') || (isMember(target) && memberName(target, ctx) === 'location')) add(node, 'navigation in code')
@@ -1475,10 +1674,12 @@ export function findParsedProblems(file, text, project) {
     for (const a of attrs) {
       if (ts.isJsxSpreadAttribute(a)) {
         if (intrinsic && path !== BUTTON_PART) add(a, 'spread of props on an element')
+        // Review 10 SF-3, SF-4: `<Link {...p}>` hides `to`; `<GeoJSON {...o}>` hides `attribution`.
+        if (!intrinsic) add(a, 'spread of props on a component')
         continue
       }
       const name = attrName(a).toLowerCase()
-      if (name === 'attribution') add(a, 'Leaflet HTML sink: attribution')
+      for (const key of LEAFLET_HTML_KEYS) if (name === key.toLowerCase()) add(a, `Leaflet HTML sink: ${key}`)
       if (name === 'to') {
         const v = literal(a)
         const value = valueOf(a) && strip(valueOf(a))
