@@ -25,7 +25,7 @@
 import { fileURLToPath } from 'node:url'
 import { readFileSync } from 'node:fs'
 import { listWebSources } from './lib.mjs'
-import { collectConstants, findParsedProblems, isParsedFile } from './r23-ast.mjs'
+import { collectConstants, findParsedProblems, foldLookAlikes, isParsedFile } from './r23-ast.mjs'
 
 const NETWORK = [
   // Any use of fetch, also an alias (`const load = fetch`, `window.fetch`).
@@ -153,8 +153,17 @@ function code(line) {
 
 const NAMED_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', shy: '' }
 
-/** Decodes HTML entities and JS escapes, and drops empty JSX expressions (`Cl{''}aim`). */
+/**
+ * Decodes HTML entities and JS escapes, and drops empty JSX expressions
+ * (`Cl{''}aim`). Then (review 9 m-1) a `_` in a Tailwind `content-[…]` class
+ * is a space, as Tailwind shows it, and look-alike letters are folded
+ * (foldLookAlikes: NFKC, Cyrillic and Greek look-alikes).
+ */
 export function decodeText(text) {
+  return foldLookAlikes(decodeEscapes(text)).replace(/content-\[[^\]]*\]/g, (m) => m.replace(/(?<!\\)_/g, ' '))
+}
+
+function decodeEscapes(text) {
   return text
     .replace(/\{\s*(['"`])\1\s*\}|\{\s*\/\*.*?\*\/\s*\}/g, '')
     .replace(/&#x([0-9a-f]+);?/gi, (_, hex) => String.fromCodePoint(Number.parseInt(hex, 16)))

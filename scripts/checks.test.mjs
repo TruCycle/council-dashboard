@@ -1160,7 +1160,7 @@ const R9 = {
   j10: 'export function Z({ id }: { id: string }) {\n  return <svg><a href={`/\\t/evil.example/${id}`}><text>Open</text></a></svg>\n}\n',
   j11: 'import { useEffect } from "react"\nexport function Z({ id }: { id: string }) {\n  useEffect(() => { void navigation.navigate(`/\\t/evil.example/${id}`) }, [id])\n  return <p>x</p>\n}\n',
   j13: 'export function Z({ id }: { id: string }) {\n  return <button type="button" className="before:content-[\'Claim_item\']" aria-label="Open">{id}</button>\n}\n',
-  j15: 'export function Z({ id }: { id: string }) {\n  return <button type="button">Сlaim item {id}</button>\n}\n',
+  j15: 'export function Z({ id }: { id: string }) {\n  return <button type="button">\u0421laim item {id}</button>\n}\n',
   j17: 'import { Marker, Popup } from "react-leaflet"\nimport L from "leaflet"\nexport function Z({ id }: { id: string }) {\n  return <Marker position={[0, 0]} icon={L.divIcon({ html: `<a href="/\\t/evil.example/${id}">Open</a>` })} />\n}\n',
   j18: 'import { useEffect, useRef } from "react"\nexport function Z({ id }: { id: string }) {\n  const ref = useRef<HTMLDivElement>(null)\n  useEffect(() => { const el = ref.current; if (!el) return; const a = el.querySelector("a"); a?.click() }, [id])\n  return <div ref={ref}><a href={`${import.meta.env.BASE_URL}/evil.example/${id}`}>x</a></div>\n}\n',
   j19: 'import { useEffect } from "react"\nexport function Z({ id }: { id: string }) {\n  useEffect(() => { history.go(-1) }, [id])\n  return <p>x</p>\n}\n',
@@ -1344,4 +1344,30 @@ test('r23 (Review 9 SF-3): each Leaflet HTML sink fails, and bindTooltip takes o
 test('r23 (Review 9 SF-3): a local name such as setContent from an array pattern passes', () => {
   const text = "import { useState } from 'react'\nexport function Z() {\n  const [content, setContent] = useState('a')\n  return <p onClick={() => setContent('b')}>{content}</p>\n}\n"
   assert.deepEqual(parsedReasons(R9_FILE, text), [])
+})
+
+// --- Review round 9, m-1: look-alike letters and Tailwind content text -------
+
+test('r23 (Review 9 m-1): a Cyrillic or Greek look-alike, a fullwidth letter or a Tailwind content class does not hide an action', () => {
+  for (const id of ['j13', 'j15']) {
+    const problems = findFileProblems(R9_FILE, R9[id])
+    assert.ok(problems.some((p) => /item action (text|word)/.test(p)), `${id}: ${problems.join(' | ')}`)
+  }
+  for (const line of [
+    '<button type="button">\u0421laim item</button>',
+    '<button type="button">Cl\u03b1im item</button>',
+    '<button type="button">\uff23\uff4c\uff41\uff49\uff4d item</button>',
+    '<button type="button">\u0421\u04cf\u0430\u0456m</button>',
+    '<span className="after:content-[\'Remove_item\']" />',
+    '<span className="content-[\'Hand_over\']" />',
+  ]) {
+    assert.notDeepEqual(findR23Problems(SCREEN, line), [], line)
+  }
+  // The parsed label check folds too.
+  const label = parsedReasons(R9_FILE, 'export const A = () => <button type="button" aria-label="\u0421laim">x</button>\n')
+  assert.ok(label.some((r) => r.startsWith('item action word in a label')), label.join(' | '))
+  // Plain read-only text and a Tailwind class with `_` and no verb pass.
+  for (const line of ['<p className="content-[\'Weekly_counts\']">Weekly counts</p>', '<p>\u0421ounts by w\u0430rd</p>']) {
+    assert.deepEqual(findR23Problems(SCREEN, line), [], line)
+  }
 })

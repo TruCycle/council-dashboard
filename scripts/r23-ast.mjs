@@ -1046,9 +1046,34 @@ function hasBuiltLabel(element, ctx) {
   return false
 }
 
+/**
+ * Letters of other scripts that look like Latin letters (review 9 m-1):
+ * Cyrillic and Greek. `Сlaim` with a Cyrillic `С` reads as "Claim".
+ */
+const LOOK_ALIKES = new Map(
+  Object.entries({
+    А: 'A', В: 'B', С: 'C', Е: 'E', Н: 'H', І: 'I', Ӏ: 'I', Ј: 'J', К: 'K', М: 'M', О: 'O', Р: 'P', Ѕ: 'S', Т: 'T', Х: 'X', У: 'Y', Ү: 'Y',
+    а: 'a', с: 'c', ԁ: 'd', е: 'e', һ: 'h', і: 'i', ј: 'j', ӏ: 'l', о: 'o', р: 'p', ԛ: 'q', ѕ: 's', у: 'y', ԝ: 'w', х: 'x', к: 'k', в: 'b', м: 'm', т: 't', ү: 'y',
+    Α: 'A', Β: 'B', Ε: 'E', Ζ: 'Z', Η: 'H', Ι: 'I', Κ: 'K', Μ: 'M', Ν: 'N', Ο: 'O', Ρ: 'P', Τ: 'T', Υ: 'Y', Χ: 'X', Ϲ: 'C', Ϳ: 'J',
+    α: 'a', ε: 'e', ι: 'i', κ: 'k', ν: 'v', ο: 'o', ρ: 'p', τ: 't', υ: 'u', χ: 'x', ϲ: 'c', ϳ: 'j',
+    ı: 'i', ȷ: 'j',
+  }),
+)
+
+/**
+ * Text as a reader sees it, for the word checks (review 9 m-1): NFKC
+ * (fullwidth and styled letters become plain letters), then Cyrillic and
+ * Greek look-alikes become Latin letters.
+ */
+export function foldLookAlikes(text) {
+  let out = ''
+  for (const ch of text.normalize('NFKC')) out += LOOK_ALIKES.get(ch) ?? ch
+  return out
+}
+
 /** Decodes HTML entities and JS escapes in JSX text. */
 function decode(text) {
-  return text
+  return foldLookAlikes(text)
     .replace(/&#x([0-9a-f]+);?/gi, (_, hex) => String.fromCodePoint(Number.parseInt(hex, 16)))
     .replace(/&#(\d+);?/g, (_, dec) => String.fromCodePoint(Number(dec)))
     .replace(/&(amp|nbsp|shy);/gi, (_, n) => ({ amp: '&', nbsp: ' ', shy: '' })[n.toLowerCase()])
