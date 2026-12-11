@@ -221,6 +221,36 @@ describe('tenantFromCouncilMap reads own claims only (m-4)', () => {
   })
 })
 
+describe('tenantFromCouncilMap trims ASCII white space only (review 8 m-1)', () => {
+  const map = parseCouncilMap(GOOD, ALLOWED)!
+  const unicodeSpaces: [string, string][] = [
+    ['U+00A0 no-break space', '\u00a0'],
+    ['U+FEFF byte order mark', '\ufeff'],
+    ['U+2028 line separator', '\u2028'],
+    ['U+3000 ideographic space', '\u3000'],
+  ]
+  for (const [name, space] of unicodeSpaces) {
+    it(`an email with ${name} after it does not match`, () => {
+      expect(tenantFromCouncilMap({ email: `${EMAIL_A_OFFICER}${space}` }, map)).toBeNull()
+    })
+    it(`an email with ${name} before it does not match`, () => {
+      expect(tenantFromCouncilMap({ email: `${space}${EMAIL_A_OFFICER}` }, map)).toBeNull()
+    })
+    it(`an email with ${name} inside ASCII spaces does not match`, () => {
+      expect(tenantFromCouncilMap({ email: ` ${space} ${EMAIL_A_OFFICER} ` }, map)).toBeNull()
+    })
+  }
+  it('an email with ASCII space, tab and new line around it matches', () => {
+    expect(tenantFromCouncilMap({ email: ` \t${EMAIL_A_OFFICER}\r\n ` }, map)).toEqual({ council: 'council-a', role: 'officer' })
+  })
+  it('a Worker request with a U+00A0 after the email is 403 and reads nothing', async () => {
+    const h = emailMapHarness()
+    const res = await h.call(req('/data/index.json', { token: await emailToken(`${EMAIL_A_OFFICER}\u00a0`) }))
+    expect(res.status).toBe(403)
+    expect(h.env.SNAPSHOTS.gets).toEqual([])
+  })
+})
+
 /** Tokens that would be allowed with a good map. */
 const ALLOWED_TOKENS: [string, () => Promise<string>][] = [
   ['a mapped email', () => emailToken(EMAIL_A_OFFICER)],
