@@ -1143,3 +1143,96 @@ test('r23 (Review 8 m-4): a destructuring pattern as a loop variable sets its me
     assert.ok(reasons.includes(reason), `${body}\n  want: ${reason}\n  got: ${reasons.join(' | ')}`)
   }
 })
+
+// --- Review round 9, SF-1: link addresses that the URL parser turns into `//host`
+
+/** The reviewer's cases of review 9 (j01-j22, k01-k10), as screen files. */
+const R9 = {
+  j01: 'export function Z({ id }: { id: string }) {\n  return <a href={"/\\t/evil.example/x"}>Overview</a>\n}\n',
+  j02: 'export function Z({ id }: { id: string }) {\n  return <a href="/\t/evil.example/x">Overview</a>\n}\n',
+  j03: 'export function Z({ id }: { id: string }) {\n  return <a href={`/\\t/evil.example/${id}`}>Overview</a>\n}\n',
+  j04: 'export function Z({ id }: { id: string }) {\n  return <a href="/&#9;/evil.example/x">Overview</a>\n}\n',
+  j05: 'export function Z({ id }: { id: string }) {\n  return <a href={"/\\n/evil.example/x"}>Overview</a>\n}\n',
+  j06: 'import { Link } from "react-router-dom"\nexport function Z({ id }: { id: string }) {\n  return <Link to={`/\\t/evil.example/${id}`}>Overview</Link>\n}\n',
+  j07: 'import { useNavigate } from "react-router-dom"\nexport function Z({ id }: { id: string }) {\n  const nav = useNavigate()\n  return <button type="button" onClick={() => nav(`/\\t/evil.example/${id}`)}>Overview</button>\n}\n',
+  j08: 'export function Z({ id }: { id: string }) {\n  return <a href={`${import.meta.env.BASE_URL}/evil.example/${id}`}>Overview</a>\n}\n',
+  j09: 'export function Z({ id }: { id: string }) {\n  const base = import.meta.env.BASE_URL\n  return <a href={`${base}/evil.example/${id}`}>Overview</a>\n}\n',
+  j10: 'export function Z({ id }: { id: string }) {\n  return <svg><a href={`/\\t/evil.example/${id}`}><text>Open</text></a></svg>\n}\n',
+  j11: 'import { useEffect } from "react"\nexport function Z({ id }: { id: string }) {\n  useEffect(() => { void navigation.navigate(`/\\t/evil.example/${id}`) }, [id])\n  return <p>x</p>\n}\n',
+  j13: 'export function Z({ id }: { id: string }) {\n  return <button type="button" className="before:content-[\'Claim_item\']" aria-label="Open">{id}</button>\n}\n',
+  j15: 'export function Z({ id }: { id: string }) {\n  return <button type="button">Сlaim item {id}</button>\n}\n',
+  j17: 'import { Marker, Popup } from "react-leaflet"\nimport L from "leaflet"\nexport function Z({ id }: { id: string }) {\n  return <Marker position={[0, 0]} icon={L.divIcon({ html: `<a href="/\\t/evil.example/${id}">Open</a>` })} />\n}\n',
+  j18: 'import { useEffect, useRef } from "react"\nexport function Z({ id }: { id: string }) {\n  const ref = useRef<HTMLDivElement>(null)\n  useEffect(() => { const el = ref.current; if (!el) return; const a = el.querySelector("a"); a?.click() }, [id])\n  return <div ref={ref}><a href={`${import.meta.env.BASE_URL}/evil.example/${id}`}>x</a></div>\n}\n',
+  j19: 'import { useEffect } from "react"\nexport function Z({ id }: { id: string }) {\n  useEffect(() => { history.go(-1) }, [id])\n  return <p>x</p>\n}\n',
+  j22: 'export function Z({ id }: { id: string }) {\n  return <a href={`/\\u0009/evil.example/${id}`}>Overview</a>\n}\n',
+  k01: 'export function Z({ id }: { id: string }) {\n  return <a href={`/${id.slice(0, 0)}/evil.example/${id}`}>Overview</a>\n}\n',
+  k04: 'import { TileLayer } from "react-leaflet"\nexport function Z({ id }: { id: string }) {\n  return <TileLayer url="/tiles/{z}/{x}/{y}.png" attribution={`<a href="/\\t/evil.example/${id}">Map data</a>`} />\n}\n',
+  k05: 'import { useEffect } from "react"\nimport { useMap } from "react-leaflet"\nimport L from "leaflet"\nexport function Z({ id }: { id: string }) {\n  const map = useMap()\n  useEffect(() => { L.marker([0, 0]).bindPopup(`<a href="/\\t/evil.example/${id}">More</a>`).addTo(map).openPopup() }, [id, map])\n  return null\n}\n',
+  k06: 'import { useEffect } from "react"\nexport function Z({ id }: { id: string }) {\n  useEffect(() => { void navigation.navigate(`${import.meta.env.BASE_URL}/evil.example/${id}`) }, [id])\n  return <p>x</p>\n}\n',
+  k07: 'import { useEffect } from "react"\nexport function Z({ id }: { id: string }) {\n  useEffect(() => { const n = navigation; n.addEventListener("navigate", () => {}); void n.navigate("/overview", { history: "replace" }) }, [id])\n  return <p>x</p>\n}\n',
+  k09: 'export function Z({ id }: { id: string }) {\n  return <svg><a href={`${import.meta.env.BASE_URL}/evil.example/${id}`}><rect width="50" height="20" /></a></svg>\n}\n',
+  k10: 'import { useEffect, useRef } from "react"\nexport function Z({ id }: { id: string }) {\n  const ref = useRef<HTMLDivElement>(null)\n  useEffect(() => { ref.current?.querySelector("a")?.click() }, [id])\n  return <div ref={ref}><a href={`/\\t/evil.example/${id}`}>x</a></div>\n}\n',
+}
+const R9_FILE = 'web/src/screens/ZzR9.tsx'
+const BAD_LINK = 'link to an address that is not a fixed same-origin path'
+const BAD_ROUTE = 'route to an address that is not a fixed path'
+
+test('r23 (Review 9 SF-1): a link address with a control character, a space or `//` after BASE_URL or `${…}` fails', () => {
+  for (const id of ['j01', 'j02', 'j03', 'j04', 'j05', 'j08', 'j09', 'j10', 'j18', 'j22', 'k01', 'k09', 'k10']) {
+    const reasons = parsedReasons(R9_FILE, R9[id])
+    assert.ok(reasons.includes(BAD_LINK), `${id}: ${reasons.join(' | ')}`)
+  }
+  assert.ok(parsedReasons(R9_FILE, R9.j06).includes(BAD_ROUTE), parsedReasons(R9_FILE, R9.j06).join(' | '))
+})
+
+test('r23 (Review 9 SF-1): own cases around link and route addresses fail', () => {
+  const link = (href) => `export function Z({ id }: { id: string }) {\n  return <a href=${href}>Overview</a>\n}\n`
+  const route = (to) => `import { Link } from 'react-router-dom'\nexport function Z({ id }: { id: string }) {\n  return <Link to=${to}>Overview</Link>\n}\n`
+  for (const href of [
+    '{"/\\r/evil.example/x"}',
+    '{"/ /evil.example/x"}',
+    '{"/\\u0000/evil.example/x"}',
+    '{"/\\x0c/evil.example/x"}',
+    '{`/\\n/evil.example/${id}`}',
+    '{`/x${id}\\t`}',
+    '{`/${""}/evil.example/${id}`}',
+    "{`/${'/'}evil.example/${id}`}",
+    '{`${import.meta.env.BASE_URL}${import.meta.env.BASE_URL}evil.example`}',
+    '{`/items/${id}/more`}',
+    '"/&Tab;/evil.example/x"',
+    '"/&#x9;/evil.example/x"',
+    '"/&NewLine;/evil.example/x"',
+  ]) {
+    assert.ok(parsedReasons(R9_FILE, link(href)).includes(BAD_LINK), `${href}: ${parsedReasons(R9_FILE, link(href)).join(' | ')}`)
+  }
+  for (const to of [
+    '"/\\t/evil.example/x"',
+    '{"/\\n/evil.example/x"}',
+    '{`${import.meta.env.BASE_URL}/evil.example/${id}`}',
+    '{`/${id.slice(0, 0)}/evil.example/${id}`}',
+    "{'/' + '\\t' + '/evil.example/' + id}",
+    "{'/' + id + '/x'}",
+  ]) {
+    assert.ok(parsedReasons(R9_FILE, route(to)).includes(BAD_ROUTE), `${to}: ${parsedReasons(R9_FILE, route(to)).join(' | ')}`)
+  }
+  // A data address of the data module, with BASE_URL then `/`.
+  const data = 'export async function go(signal: AbortSignal) {\n  return fetch(`${import.meta.env.BASE_URL}/evil.example/data/x.json`, { signal })\n}\n'
+  assert.ok(parsedReasons(DAT, data).includes('fetch address that is not a fixed data/ path'), parsedReasons(DAT, data).join(' | '))
+  const dataTab = 'export async function go(signal: AbortSignal) {\n  return fetch(`${import.meta.env.BASE_URL}data/\\t/x.json`, { signal })\n}\n'
+  assert.ok(parsedReasons(DAT, dataTab).includes('fetch address that is not a fixed data/ path'), parsedReasons(DAT, dataTab).join(' | '))
+})
+
+test('r23 (Review 9 SF-1): the link, route and data addresses of the app still pass', () => {
+  const link = (href) => `export function Z({ id, base, dataset }: { id: string; base: string; dataset: string }) {\n  void base; void dataset; void id\n  return <a href=${href}>Overview</a>\n}\n`
+  for (const href of ['"/overview"', '{`#${id}`}', '"#main"', '{`/items-${id}`}', '{`${import.meta.env.BASE_URL}templates/${dataset}.csv`}']) {
+    assert.deepEqual(parsedReasons(R9_FILE, link(href)), [], href)
+  }
+  const s09 = "export const A = ({ dataset }: { dataset: string }) => { const base = import.meta.env.BASE_URL; return <a href={`${base}templates/${dataset}.csv`} download>Template</a> }\n"
+  assert.deepEqual(parsedReasons(R9_FILE, s09), [])
+  const route = (to) => `import { Link } from 'react-router-dom'\nexport function Z({ id }: { id: string }) {\n  return <Link to=${to}>Overview</Link>\n}\n`
+  for (const to of ['"/overview"', '"/exports?content=zones"', '"#x"', '"definitions"', '{`/definitions#${id}`}', "{'/zone/' + id}"]) {
+    assert.deepEqual(parsedReasons(R9_FILE, route(to)), [], to)
+  }
+  const boundary = "const BOUNDARY_FILE = 'boundary.json'\nexport function boundaryUrl(snapshotId: string): string {\n  return `${import.meta.env.BASE_URL}data/${snapshotId}/${BOUNDARY_FILE}`\n}\nexport async function go(id: string, signal: AbortSignal) {\n  return fetch(boundaryUrl(id), { signal })\n}\n"
+  assert.deepEqual(parsedReasons(DAT, boundary), [])
+})

@@ -78,6 +78,17 @@
 // - ANIMATION_TAGS (`animate`, `set`, `animateMotion`, `animateTransform`,
 //   ...) fail as elements. `attributeName` is a request attribute.
 // - `setAttributeNS` is checked by the local name too: `x:href` is `href`.
+//
+// Review 9 (SF-1): an address that the URL parser turns into `//host`.
+// - The fixed text of a link, route or data address has no C0 control
+//   character, space, DEL or backslash (the parser drops tab, LF and CR), and
+//   no `?` (a route may have a query). This holds for the text as parsed, as
+//   written and with numeric entities decoded; a JSX attribute string has no
+//   `&`. No fixed text holds `//`. `import.meta.env.BASE_URL` counts as `/`.
+// - The fixed start, before the first part known only at run time, is `/` and
+//   one more character that is not `/`, or `#`. So `/${x}/host` and
+//   `${BASE_URL}/host` fail. In a link or a route, no text right after a
+//   run-time part starts with `/`.
 import { posix } from 'node:path'
 import ts from 'typescript'
 
@@ -709,20 +720,108 @@ function isAssigned(node) {
   return false
 }
 
-/** True when the address is a fixed same-origin path: `/x`, `#x` or `${BASE_URL}x`, with no query. */
-function isLocalAddress(node, ctx, { hash = false, prefix = '' } = {}) {
-  const n = strip(node)
-  const good = (text) => !/[?\\]/.test(text) && !/^\/\//.test(text) && (text.startsWith(`/${prefix}`) || (hash && text.startsWith('#')))
-  if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) return good(n.text) && !n.text.includes('#', hash ? 1 : 0)
-  if (ts.isTemplateExpression(n)) {
-    const parts = [n.head.text, ...n.templateSpans.map((s) => s.literal.text)]
-    if (parts.some((p) => /[?\\]/.test(p) || p.includes('//'))) return false
-    if (n.head.text === '') {
-      return isBaseUrl(n.templateSpans[0].expression, ctx) && n.templateSpans[0].literal.text.startsWith(prefix)
-    }
-    return good(n.head.text) && (n.head.text.length > 1 || hash)
+/**
+ * A character that the check refuses in the fixed text of an address (review
+ * 9 SF-1): a C0 control character or a space (the URL parser drops tab, LF
+ * and CR, so `/\t/host` is `//host`), DEL, a backslash (read as `/`) and,
+ * except in a route (`to`), `?`.
+ */
+function hasBadAddressChar(text, { query = false } = {}) {
+  for (const ch of text) {
+    const c = ch.codePointAt(0)
+    if (c <= 0x20 || c === 0x7f || ch === '\\' || (ch === '?' && !query)) return true
   }
   return false
+}
+
+/** Numeric HTML entities decoded (`&#9;`, `&#x9;`), so a JSX attribute string is read as the browser reads it. */
+function decodeNumericEntities(text) {
+  return text.replace(/&#x([0-9a-f]+);?/gi, (_, hex) => String.fromCodePoint(Number.parseInt(hex, 16) % 0x110000)).replace(/&#(\d+);?/g, (_, dec) => String.fromCodePoint(Number(dec) % 0x110000))
+}
+
+/**
+ * The pieces of an address, in order: `{ text }` for fixed text and
+ * `{ expr }` for a part known only at run time. A part that folds to a string
+ * is text. `import.meta.env.BASE_URL` is text `/` (its value in this app).
+ * Adjacent texts are joined. Undefined for a node that is not a string, a
+ * template or (with `plus`) a chain of `+`.
+ */
+function addressPieces(node, ctx, { plus = false } = {}) {
+  const n = strip(node)
+  const raw = []
+  const add = (e) => {
+    const x = strip(e)
+    if (isBaseUrl(x, ctx)) return raw.push({ text: '/' })
+    const v = fold(x, ctx)
+    if (v !== undefined) return raw.push({ text: v, raws: literalRaws(x) })
+    if (plus && ts.isBinaryExpression(x) && x.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+      add(x.left)
+      add(x.right)
+      return undefined
+    }
+    if (ts.isTemplateExpression(x)) {
+      raw.push({ text: x.head.text ?? '', raws: [x.head.rawText ?? ''] })
+      for (const s of x.templateSpans) {
+        add(s.expression)
+        raw.push({ text: s.literal.text ?? '', raws: [s.literal.rawText ?? ''] })
+      }
+      return undefined
+    }
+    return raw.push({ expr: x })
+  }
+  if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateExpression(n)) add(n)
+  else if (plus && ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.PlusToken) add(n)
+  else return undefined
+  const pieces = []
+  for (const p of raw) {
+    const last = pieces[pieces.length - 1]
+    if (p.text !== undefined && last && last.text !== undefined) {
+      last.text += p.text
+      last.raws.push(...(p.raws ?? []))
+    } else pieces.push(p.text !== undefined ? { text: p.text, raws: [...(p.raws ?? [])] } : p)
+  }
+  return pieces
+}
+
+/** The source forms of the string literals of a folded expression: a JSX attribute string as written, a template part as written. */
+function literalRaws(node) {
+  const n = strip(node)
+  if (ts.isStringLiteral(n) && n.parent && ts.isJsxAttribute(n.parent)) return [n.text, decodeNumericEntities(n.text)]
+  if (ts.isNoSubstitutionTemplateLiteral(n)) return [n.rawText ?? '']
+  return []
+}
+
+/**
+ * True when the pieces of an address make a fixed same-origin path (review 9
+ * SF-1). Each fixed text has no bad character (hasBadAddressChar) and no `//`, also as
+ * written in the source and with HTML entities decoded. A JSX attribute string
+ * has no `&` (a named entity such as `&Tab;`). The fixed start, before the
+ * first part known only at run time, is `/` and one more character that is
+ * not `/` (`/${x}/host` and `${BASE_URL}/host` fail), or `#` when `hash`.
+ * With `strict` (a link or a route), no text right after a run-time part
+ * starts with `/`.
+ */
+function piecesAreLocal(pieces, { hash = false, prefix = '', strict = false, query = false } = {}) {
+  if (!pieces || pieces.length === 0) return false
+  for (const [i, p] of pieces.entries()) {
+    if (p.text === undefined) continue
+    for (const t of [p.text, ...p.raws]) {
+      if (hasBadAddressChar(t, { query }) || t.includes('//')) return false
+    }
+    if (p.raws.some((t) => t.includes('&'))) return false
+    if (strict && i > 0 && p.text.startsWith('/')) return false
+  }
+  const start = pieces[0].text ?? ''
+  if (hash && start.startsWith('#')) return true
+  return start.startsWith(`/${prefix}`) && /^\/[^/]/.test(start)
+}
+
+/** True when the address is a fixed same-origin path: `/x`, `#x` or `${BASE_URL}x`, with no query. */
+function isLocalAddress(node, ctx, { hash = false, prefix = '', strict = false } = {}) {
+  const n = strip(node)
+  if (!(ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateExpression(n))) return false
+  if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) && n.text.includes('#', hash ? 1 : 0)) return false
+  return piecesAreLocal(addressPieces(n, ctx), { hash, prefix, strict })
 }
 
 /** `import.meta.env.BASE_URL`, or a constant set to it. */
@@ -1246,15 +1345,15 @@ export function findParsedProblems(file, text, project) {
       const name = attrName(a).toLowerCase()
       if (name === 'to') {
         const v = literal(a)
-        if (v !== undefined && !(v.startsWith('/') && !v.startsWith('//')) && !v.startsWith('#') && !/^\.{0,2}\/?[\w-]*$/.test(v)) add(a, 'route to an address that is not a fixed path')
-        // A route built at run time starts with a fixed `/` (not `//`) or `#`.
         const value = valueOf(a) && strip(valueOf(a))
-        if (v === undefined && value && isBuilt(value)) {
-          const head = literalText(value)
-          const first = ts.isTemplateExpression(value) ? value.head.text : ts.isBinaryExpression(value) ? fold(leftmost(value), ctx) : undefined
-          if (first === undefined || !((first.startsWith('/') && !first.startsWith('//')) || first.startsWith('#')) || head.includes('//') || head.includes('\\')) {
-            add(a, 'route to an address that is not a fixed path')
-          }
+        // A relative route (`definitions`, `../x`) or a fixed same-origin path (review 9 SF-1: no control character, no `//` after `${…}`).
+        const relative = v !== undefined && /^\.{0,2}\/?[\w-]*$/.test(v)
+        if (v !== undefined && !relative && !piecesAreLocal(addressPieces(value, ctx, { plus: true }) ?? [{ text: v, raws: [] }], { hash: true, strict: true, query: true })) {
+          add(a, 'route to an address that is not a fixed path')
+        }
+        // A route built at run time starts with a fixed `/x` or `#`.
+        if (v === undefined && value && isBuilt(value) && !piecesAreLocal(addressPieces(value, ctx, { plus: true }), { hash: true, strict: true, query: true })) {
+          add(a, 'route to an address that is not a fixed path')
         }
       }
       if (!intrinsic) continue
@@ -1267,7 +1366,7 @@ export function findParsedProblems(file, text, project) {
       if (name.startsWith('on') && literal(a) !== undefined) add(a, 'event handler in a string')
       if (name === 'href' && tag === 'a') {
         const value = valueOf(a)
-        if (!value || !isLocalAddress(value, ctx, { hash: true })) add(a, 'link to an address that is not a fixed same-origin path')
+        if (!value || !isLocalAddress(value, ctx, { hash: true, strict: true })) add(a, 'link to an address that is not a fixed same-origin path')
         continue
       }
       if (name === 'src' && tag === 'img') continue
@@ -1345,11 +1444,4 @@ export function findParsedProblems(file, text, project) {
     seen.add(k)
     return true
   })
-}
-
-/** The first operand of a chain of `+`. */
-function leftmost(node) {
-  let n = strip(node)
-  while (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.PlusToken) n = strip(n.left)
-  return n
 }
