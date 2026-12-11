@@ -54,6 +54,11 @@ document.addEventListener('securitypolicyviolation', (e) => {
 async function withWorkerHeaders(page) {
   await page.addInitScript(CSP_RECORDER)
   await page.route('**/*', async (route) => {
+    // An outside request never leaves the test machine; the tests still see it (the request event comes first).
+    if (!route.request().url().startsWith(`${ORIGIN}/`)) {
+      await route.abort('blockedbyclient').catch(() => undefined)
+      return
+    }
     let response
     try {
       response = await route.fetch()
@@ -687,4 +692,143 @@ test('KQ-03 screen gaps: zone filter, S5 and S8 tiles, S7 scale and north arrow,
     assert.equal(await page.locator('article').count(), all)
     await page.close()
   }
+})
+
+// --- Review 10, step 4: click through the app; no request leaves, no write --------
+
+/** Everything a user can click: links, buttons, controls with a role, and the map wards. */
+const CLICKABLE = 'a[href], button, [role="button"], [role="link"], [role="tab"], [role="menuitem"], summary, path.tc-ward'
+
+/** The two roles that the e2e server can show: staff (operations.json answers) and officer (the Worker hint, and a 404). */
+const ROLES = {
+  staff: async () => undefined,
+  officer: async (page) => {
+    await page.route('**/data/index.json', async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, headers: { ...response.headers(), ...workerHeaders(), 'x-council-role': 'officer' } })
+    })
+    await page.route('**/operations.json', (route) => route.fulfill({ status: 404, body: 'Not found', headers: workerHeaders() }))
+  },
+}
+
+/** Path and query of an in-app address, or null when it leaves the app. The hash is dropped. */
+function appRoute(url) {
+  const u = new URL(url, ORIGIN)
+  return u.origin === ORIGIN ? `${u.pathname}${u.search}` : null
+}
+
+/** Opens a route and waits until its screen has loaded. */
+async function loadRoute(page, route) {
+  await page.goto(`${ORIGIN}${route}`)
+  await page.locator('h1').first().waitFor({ timeout: 15000 })
+  await page.waitForFunction(() => !document.querySelector('[role="status"] .tc-shimmer-block'))
+  if (route.startsWith('/zones')) await page.locator('path.tc-ward').first().waitFor({ timeout: 15000 })
+}
+
+test('Behaviour: every route of each role, every link and button clicked; no outside request or navigation, GET only', { skip }, async () => {
+  const seeds = [...cases.screens, ...(cases.supportPages ?? [])].map((s) => s.path).concat(['/no-such-route'])
+  const problems = []
+  const stats = {}
+  // Each role at desktop width; staff at phone width too, for the controls that only a small screen shows.
+  for (const [role, width] of [['staff', 1440], ['officer', 1440], ['staff', 390]]) {
+    const setUp = ROLES[role]
+    const run = `${role} ${width}px`
+    const page = await browser.newPage({ viewport: { width, height: width > 500 ? 1100 : 900 } })
+    await setUp(page)
+    const context = page.context()
+    let where = ''
+    const record = (what) => problems.push(`${run} ${where}: ${what}`)
+    page.on('request', (req) => {
+      const url = req.url()
+      if (url.startsWith(`blob:${ORIGIN}/`) || url.startsWith('data:')) return
+      if (!url.startsWith(`${ORIGIN}/`)) record(`outside request ${req.method()} ${url}`)
+      if (req.method() !== 'GET') record(`non-GET request ${req.method()} ${url}`)
+    })
+    page.on('framenavigated', (frame) => {
+      const url = frame.url()
+      if (frame === page.mainFrame() && url !== 'about:blank' && appRoute(url) === null) record(`navigation to ${url}`)
+    })
+    context.on('page', (other) => record(`new window ${other.url()}`))
+    page.on('dialog', (dialog) => void dialog.dismiss())
+
+    const queue = [...seeds]
+    const visited = new Set()
+    let clicked = 0
+    let skipped = 0
+    let repeated = 0
+    const seenLinks = new Set()
+    while (queue.length) {
+      const route = queue.shift()
+      if (visited.has(route)) continue
+      visited.add(route)
+      where = route
+      await loadRoute(page, route)
+      // Every link of the screen stays in the app; each one is a route to visit.
+      // A `download` link is a file, not a route: it is clicked below, not visited.
+      const links = await page.locator('a[href]').evaluateAll((as) => as.map((a) => ({ href: a.href, file: a.hasAttribute('download') })))
+      for (const { href, file } of links) {
+        if (href.startsWith(`blob:${ORIGIN}/`)) continue
+        const next = appRoute(href)
+        if (next === null) record(`link that leaves the app: ${href}`)
+        else if (!file && !visited.has(next)) queue.push(next)
+      }
+      const count = await page.locator(CLICKABLE).count()
+      for (let i = 0; i < count; i++) {
+        // Back to the screen after a link took the page elsewhere (history first, it is fast).
+        if (appRoute(page.url()) !== route) {
+          await page.goBack().catch(() => null)
+          if (appRoute(page.url()) !== route) await loadRoute(page, route)
+          else await page.locator('h1').first().waitFor({ timeout: 15000 })
+        }
+        const target = page.locator(CLICKABLE).nth(i)
+        if ((await target.count()) === 0 || !(await target.isVisible()) || (await target.isDisabled().catch(() => false))) {
+          skipped += 1
+          continue
+        }
+        // A link with the same markup as one already clicked (the menu and footer of every screen) is clicked once per role.
+        const markup = await target.evaluate((e) => (e.tagName === 'A' ? e.outerHTML : null))
+        if (markup !== null && seenLinks.has(markup)) {
+          repeated += 1
+          continue
+        }
+        if (markup !== null) seenLinks.add(markup)
+        try {
+          await target.click({ timeout: 3000 })
+        } catch {
+          // Something covers it (an open menu): reload the screen and try once more.
+          await loadRoute(page, route)
+          try {
+            await page.locator(CLICKABLE).nth(i).click({ timeout: 3000 })
+          } catch {
+            // A control shown only on focus (the skip link): the keyboard activates it.
+            try {
+              await page.locator(CLICKABLE).nth(i).focus({ timeout: 3000 })
+              await page.keyboard.press('Enter')
+            } catch (error) {
+              record(`could not click ${await page.locator(CLICKABLE).nth(i).evaluate((e) => e.outerHTML.slice(0, 80)).catch(() => `#${i}`)}: ${String(error).split('\n')[0]}`)
+              continue
+            }
+          }
+        }
+        clicked += 1
+        await page.waitForTimeout(80)
+        await page.keyboard.press('Escape').catch(() => undefined)
+        const next = appRoute(page.url())
+        if (next !== null && !visited.has(next)) queue.push(next)
+      }
+      const violations = await cspViolations(page)
+      if (violations.length) record(`CSP violations: ${violations.join('; ')}`)
+    }
+    await page.waitForTimeout(300)
+    for (const seed of seeds) if (!visited.has(seed)) problems.push(`${run}: route not visited: ${seed}`)
+    stats[run] = { routes: visited.size, clicked, repeated, skipped }
+    await page.close()
+  }
+  console.log(`# behaviour: ${JSON.stringify(stats)}`)
+  assert.deepEqual(problems, [], problems.join('\n'))
+  for (const [role, s] of Object.entries(stats)) {
+    assert.ok(s.routes >= seeds.length, `${role}: only ${s.routes} routes`)
+    assert.ok(s.clicked >= 50, `${role}: only ${s.clicked} clicks`)
+  }
+  ruleRecords.set('R-23', 'Pass')
 })
