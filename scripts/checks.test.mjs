@@ -1371,3 +1371,23 @@ test('r23 (Review 9 m-1): a Cyrillic or Greek look-alike, a fullwidth letter or 
     assert.deepEqual(findR23Problems(SCREEN, line), [], line)
   }
 })
+
+// --- Review round 9, m-2: tests for mutants N09 and N13 ----------------------
+
+test('r23 (Review 9 m-2): a folded SVG animation tag name fails (N09)', () => {
+  for (const [body, tag] of [
+    ["const t = 'ani' + 'mate'; void t", 'animate'],
+    ["const t = ['s', 'et'].join(''); void t", 'set'],
+    ['const t = `animate${"Motion"}`; void t', 'animateMotion'],
+  ]) {
+    const reasons = parsedReasons('web/src/screens/ZzLink.tsx', linkScreen(body))
+    assert.ok(reasons.includes(`name built from strings: ${tag}`), `${body}\n  got: ${reasons.join(' | ')}`)
+  }
+})
+
+test('r23 (Review 9 m-2): createRange fails as a member and as a destructured key (N13)', () => {
+  for (const body of ['const d = el as unknown as { createRange: () => Range }; void d.createRange()', 'const { createRange: r } = el as unknown as { createRange: () => Range }; void r']) {
+    const reasons = parsedReasons('web/src/screens/ZzLink.tsx', linkScreen(body))
+    assert.ok(reasons.includes('request API or hidden code: createRange'), `${body}\n  got: ${reasons.join(' | ')}`)
+  }
+})

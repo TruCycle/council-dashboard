@@ -1396,7 +1396,7 @@ export function findParsedProblems(file, text, project) {
     }
 
     // --- Strings -------------------------------------------------------------
-    if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node) || ts.isBinaryExpression(node)) && !testHelper) {
+    if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node) || ts.isBinaryExpression(node) || (ts.isCallExpression(node) && isBuilt(node))) && !testHelper) {
       const parentBuilt = node.parent && (isBuilt(node.parent) || ts.isTemplateSpan(node.parent))
       if (!parentBuilt && !ts.isImportDeclaration(node.parent) && !ts.isExportDeclaration(node.parent) && !ts.isLiteralTypeNode(node.parent)) {
         const value = fold(node, ctx)
