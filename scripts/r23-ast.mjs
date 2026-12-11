@@ -69,6 +69,15 @@
 //   variable, and not as a key of an Object.assign copy.
 // - ATTR_MEMBERS (`attributes`, `getAttributeNode`, `getNamedItem`, ...)
 //   reach an Attr node, whose `value` sets the attribute. They are not used.
+//
+// Review 8 (SF-1): markup from an HTML parser, and SVG animation of an address.
+// - REQUEST_NAMES also holds the parsers and markup sinks (`DOMParser`,
+//   `parseFromString`, `setHTMLUnsafe`, `parseHTMLUnsafe`, `setHTML`,
+//   `createHTMLDocument`, `Range`, `execCommand`, ...) and `pushState` and
+//   `replaceState`. A request name fails as a destructured key too.
+// - ANIMATION_TAGS (`animate`, `set`, `animateMotion`, `animateTransform`,
+//   ...) fail as elements. `attributeName` is a request attribute.
+// - `setAttributeNS` is checked by the local name too: `x:href` is `href`.
 import { posix } from 'node:path'
 import ts from 'typescript'
 
@@ -171,6 +180,24 @@ const REQUEST_NAMES = new Set([
   'HTMLElement',
   'Node',
   'EventTarget',
+  // Review 8 SF-1: HTML parsers and other ways to put markup in the page.
+  'DOMParser',
+  'parseFromString',
+  'setHTMLUnsafe',
+  'parseHTMLUnsafe',
+  'setHTML',
+  'createHTMLDocument',
+  'createDocument',
+  'implementation',
+  'Range',
+  'createRange',
+  'execCommand',
+  'XSLTProcessor',
+  'importNode',
+  'adoptNode',
+  // A change of the address in code, like location.assign.
+  'pushState',
+  'replaceState',
 ])
 /** Property names that make a request or put markup in the page when set. */
 const REQUEST_PROPERTIES = new Set(['src', 'srcset', 'action', 'formAction', 'method', 'ping', 'poster', 'srcdoc', 'location', 'innerHTML', 'outerHTML', 'background'])
@@ -196,6 +223,8 @@ const REQUEST_ATTRIBUTES = new Set([
   'manifest',
   'dangerouslysetinnerhtml',
   'form',
+  // Review 8 SF-1: the attribute that an SVG animation changes.
+  'attributename',
 ])
 /**
  * The parts of a link address (review 7 SF-1). Setting one on a link
@@ -221,6 +250,12 @@ const ATTR_MEMBERS = new Set([
   'removeAttributeNode',
   'ownerElement',
 ])
+/**
+ * SVG animation elements (review 8 SF-1). `<animate attributeName="href">`
+ * or `<set attributeName="href">` changes the address of a link after the
+ * render. The app uses none of them, so each fails, whatever it animates.
+ */
+const ANIMATION_TAGS = new Set(['animate', 'set', 'animatemotion', 'animatetransform', 'animatecolor', 'mpath', 'discard'])
 /** Elements that are form controls. */
 const FORM_TAGS = new Set(['form', 'input', 'textarea', 'select', 'option', 'optgroup', 'datalist', 'fieldset', 'output', 'keygen'])
 /** Elements that make a request by themselves. */
@@ -941,6 +976,8 @@ export function findParsedProblems(file, text, project) {
       const k = ts.isIdentifier(key) || ts.isStringLiteral(key) ? key.text : undefined
       if (k !== undefined && ELEMENT_FACTORIES.has(k)) add(node, `element factory imported: ${k}`)
       if (k !== undefined && ATTR_MEMBERS.has(k) && !testHelper) add(node, `attribute node used: ${k}`)
+      // `const { createContextualFragment: c } = range` (review 8 SF-1).
+      if (k !== undefined && REQUEST_NAMES.has(k) && !testHelper) add(node, `request API or hidden code: ${k}`)
       // `const { assign } = Object` (review 6 SF-1).
       const decl = node.parent?.parent
       const from = decl && ts.isVariableDeclaration(decl) && decl.initializer ? strip(decl.initializer) : undefined
@@ -1086,7 +1123,10 @@ export function findParsedProblems(file, text, project) {
       if (name === 'setAttribute' || name === 'setAttributeNS' || name === 'toggleAttribute' || name === 'setAttributeNode') {
         const arg = node.arguments[name === 'setAttributeNS' ? 1 : 0]
         const attr = arg && (ts.isStringLiteral(strip(arg)) || ts.isNoSubstitutionTemplateLiteral(strip(arg))) ? strip(arg).text.toLowerCase() : undefined
-        if (!attr || REQUEST_ATTRIBUTES.has(attr) || attr === 'type' || attr.startsWith('on')) add(node, `attribute set in code: ${attr ?? '(not a fixed name)'}`)
+        // With a namespace, the prefix is free: `x:href` in the xlink namespace is `xlink:href` (review 8 SF-1).
+        const local = attr?.includes(':') ? attr.slice(attr.lastIndexOf(':') + 1) : attr
+        const blocked = (a) => REQUEST_ATTRIBUTES.has(a) || a === 'type' || a.startsWith('on')
+        if (!attr || blocked(attr) || blocked(local)) add(node, `attribute set in code: ${attr ?? '(not a fixed name)'}`)
       }
       if (isObjectAssign(callee, ctx) && !testHelper) {
         // Review 6 SF-1: `Object.assign(el, { ping: u })` sets `el.ping`. Each
@@ -1128,7 +1168,7 @@ export function findParsedProblems(file, text, project) {
         if (value !== undefined) {
           if (isBuilt(node)) {
             const v = value.trim()
-            if (REQUEST_NAMES.has(v) || REQUEST_PROPERTIES.has(v) || REQUEST_ATTRIBUTES.has(v.toLowerCase()) || FORM_TAGS.has(v.toLowerCase()) || REQUEST_TAGS.has(v.toLowerCase()) || GLOBALS.has(v) || v === 'fetch' || v === 'POST') {
+            if (REQUEST_NAMES.has(v) || REQUEST_PROPERTIES.has(v) || REQUEST_ATTRIBUTES.has(v.toLowerCase()) || FORM_TAGS.has(v.toLowerCase()) || REQUEST_TAGS.has(v.toLowerCase()) || ANIMATION_TAGS.has(v.toLowerCase()) || GLOBALS.has(v) || v === 'fetch' || v === 'POST') {
               add(node, `name built from strings: ${v}`)
             }
             if (OUTSIDE.test(value)) add(node, 'outside address built from strings')
@@ -1243,6 +1283,7 @@ export function findParsedProblems(file, text, project) {
       if (!isTheFileInput || ctx.fileInputs > 1) add(el, `form control: ${lower}`)
     }
     if (lower === 'button' && !byName.has('type')) add(el, 'button with no type="button"')
+    if (ANIMATION_TAGS.has(lower)) add(el, `SVG animation element: ${lower}`)
     if (REQUEST_TAGS.has(lower)) {
       if (lower === 'img') {
         // Only a local asset, imported by name: <img src={logoSrc} />.
