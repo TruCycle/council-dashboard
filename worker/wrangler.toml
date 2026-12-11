@@ -1,7 +1,7 @@
 # Staging Worker of the council dashboard (silo KC).
 # No account id, no secret, no token here. No route: the owner adds the route.
-# Placeholders marked REPLACE_ME make the Worker answer 500 (fail closed)
-# until the owner sets real values (package L3).
+# Staging address: dashboard.trucycle.co.uk (custom domain set in Cloudflare
+# by integration K0). Values below set by K0 on 11 Dec 2026 (package L3).
 name = "council-dashboard-staging"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
@@ -22,15 +22,17 @@ not_found_handling = "single-page-application"
 
 [[r2_buckets]]
 binding = "SNAPSHOTS"
-bucket_name = "replace-me-council-snapshots-staging" # REPLACE_ME: real bucket name (package L3)
+bucket_name = "council-snapshots-staging"
 
 [[r2_buckets]]
 binding = "UPLOADS"
-bucket_name = "replace-me-council-uploads-staging" # REPLACE_ME: real bucket name (package L3)
+bucket_name = "council-uploads-staging"
 
 [vars]
-ACCESS_TEAM_DOMAIN = "REPLACE_ME.cloudflareaccess.com"
-ACCESS_AUD = "REPLACE_ME"
+ACCESS_TEAM_DOMAIN = "trucycle-uk.cloudflareaccess.com"
+# Audience (AUD) tag of the Access application "council-dashboard"
+# (dashboard.trucycle.co.uk). An identifier, not a secret.
+ACCESS_AUD = "7f76a5c66d375ef94c3aa1e317ccf2785a67f38fb4335ef250551b8d7c6d1d5d"
 ALLOWED_COUNCILS = "council-a,council-b,council-c"
 # Server upload flag (owner decision D-38). Off: an /upload path gets the same
 # answer as an unknown path, and nothing is stored. Only the exact string "true" turns the route on; that is
