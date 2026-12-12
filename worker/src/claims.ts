@@ -7,7 +7,14 @@
 // - Stage 1 (pilots, email one-time PIN): with no claim, the verified `email`
 //   claim of the token is looked up in COUNCIL_EMAIL_MAP (a Worker secret set
 //   by the owner, never in the repo). Exact address first, then an exact
-//   `@domain` entry. Subdomains do not match.
+//   `@domain` entry; an exact address wins even when its domain entry names
+//   another council. Subdomains do not match. Only printable ASCII matches.
+// DEPLOYMENT GATE (security review, 12 Dec 2026): the Worker cannot tell which
+// login method made the `email` claim. Set COUNCIL_EMAIL_MAP only while the
+// Access application allows the One-time PIN login method alone, or after a
+// real token from every other identity provider has proved a top-level
+// council_id. Before stage 2, confirm where Access puts custom IdP claims
+// (top level or under `custom`) and change this file if needed.
 // Every other part of the Worker uses the result of councilFromClaims only.
 import { COUNCIL_CLAIM, ROLE_CLAIM, ROLES, type Role } from '@council/contracts'
 import { isSafeId } from './config'
@@ -28,6 +35,9 @@ export interface EmailMap {
 const LOCAL_PART = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}$/
 const DOMAIN = /^(?=.{4,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/
 const MAX_MAP_LENGTH = 32_768
+/** Printable ASCII only. Checked before lower-casing: toLowerCase maps some
+ *  non-ASCII letters (for example U+212A KELVIN SIGN) to ASCII ones. */
+const PRINTABLE_ASCII = /^[\x21-\x7e]+$/
 
 function isRole(value: string): value is Role {
   return (ROLES as readonly string[]).includes(value)
@@ -57,7 +67,9 @@ export function parseEmailMap(raw: unknown, allowed: ReadonlySet<string>): Email
     if (line === '') continue
     const eq = line.indexOf('=')
     if (eq <= 0) return null
-    const key = line.slice(0, eq).trim().toLowerCase()
+    const rawKey = line.slice(0, eq).trim()
+    if (!PRINTABLE_ASCII.test(rawKey)) return null
+    const key = rawKey.toLowerCase()
     const [council = '', role = 'officer', ...rest] = line.slice(eq + 1).trim().split(':')
     if (rest.length > 0 || !isSafeId(council) || !allowed.has(council) || !isRole(role)) return null
     const tenant: Tenant = { council, role }
@@ -77,7 +89,9 @@ function councilFromEmail(payload: JwtPayload, map: EmailMap | undefined): Tenan
   if (!map || (map.emails.size === 0 && map.domains.size === 0)) return null
   const raw = Object.hasOwn(payload, 'email') ? payload.email : undefined
   if (typeof raw !== 'string') return null
-  const email = raw.trim().toLowerCase()
+  const trimmed = raw.trim()
+  if (!PRINTABLE_ASCII.test(trimmed)) return null
+  const email = trimmed.toLowerCase()
   const parts = splitEmail(email)
   if (!parts) return null
   return map.emails.get(email) ?? map.domains.get(parts[1]) ?? null

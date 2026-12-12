@@ -1,4 +1,4 @@
-// L3 stage 1 (owner decision 12 Dec 2026): a signed-in user with no
+// ISO-07 / L3 stage 1 (owner decision 12 Dec 2026): a signed-in user with no
 // council_id claim gets the council from COUNCIL_EMAIL_MAP, matched on the
 // verified `email` claim of the Access token. A council_id claim always wins
 // (stage 2: each council's own login). Never from a path, query, header or
@@ -44,6 +44,9 @@ describe('parseEmailMap', () => {
     ['two at signs', 'a@b@council-a.example.test=council-a'],
     ['bad domain', '@council a.example.test=council-a'],
     ['same key twice', 'a@council-a.example.test=council-a;a@council-a.example.test=council-b'],
+    ['same key twice, other case', 'a@council-a.example.test=council-a;A@Council-A.example.test=council-b'],
+    ['non-ASCII key (Kelvin sign)', '\u212aim@council-a.example.test=council-a'],
+    ['non-ASCII domain key', '@\u212aent.example.test=council-c'],
     ['not a string', 7],
   ])('a bad map is refused (%s), so the Worker fails closed', (_name, raw) => {
     expect(parseEmailMap(raw, ALLOWED)).toBeNull()
@@ -75,6 +78,14 @@ describe('councilFromClaims with the email map', () => {
     ['email as a number', 7],
     ['empty email', ''],
     ['two at signs', 'officer.one@council-a.example.test@x.test'],
+    ['null email', null],
+    ['email as an object', { address: 'officer.one@council-a.example.test' }],
+    ['trailing dot', 'officer.one@council-a.example.test.'],
+    ['plus tag on an exact entry', 'officer.one+x@council-a.example.test'],
+    ['quoted local part', '"officer.one"@council-a.example.test'],
+    ['Kelvin sign that lower-cases to k', '\u212aim@council-a.example.test'],
+    ['Kelvin sign in a domain', 'x@\u212aent.example.test'],
+    ['zero-width space', 'officer.one\u200b@council-a.example.test'],
   ])('no council for %s', (_name, email) => {
     expect(councilFromClaims({ email }, ALLOWED, map)).toBeNull()
   })
@@ -86,6 +97,20 @@ describe('councilFromClaims with the email map', () => {
   it('a bad council_id claim never falls back to the email map', () => {
     expect(councilFromClaims({ council_id: 'council-z', email: 'officer.one@council-a.example.test' }, ALLOWED, map)).toBeNull()
     expect(councilFromClaims({ council_id: null, email: 'officer.one@council-a.example.test' }, ALLOWED, map)).toBeNull()
+    expect(councilFromClaims({ council_id: '', email: 'officer.one@council-a.example.test' }, ALLOWED, map)).toBeNull()
+  })
+
+  it('a Kelvin-sign address does not match an ASCII entry for it (review M1)', () => {
+    const kmap = parseEmailMap('kim@council-a.example.test=council-a;@kent.example.test=council-c', ALLOWED)!
+    expect(councilFromClaims({ email: 'kim@council-a.example.test' }, ALLOWED, kmap)?.council).toBe('council-a')
+    expect(councilFromClaims({ email: '\u212aim@council-a.example.test' }, ALLOWED, kmap)).toBeNull()
+    expect(councilFromClaims({ email: 'x@\u212aent.example.test' }, ALLOWED, kmap)).toBeNull()
+  })
+
+  it('an exact address wins over a domain entry for another council', () => {
+    const both = parseEmailMap('boss@council-c.example.test=council-a;@council-c.example.test=council-c', ALLOWED)!
+    expect(councilFromClaims({ email: 'boss@council-c.example.test' }, ALLOWED, both)?.council).toBe('council-a')
+    expect(councilFromClaims({ email: 'other@council-c.example.test' }, ALLOWED, both)?.council).toBe('council-c')
   })
 
   it('a council_role claim does not change the role from the email map', () => {
@@ -106,7 +131,7 @@ describe('readConfig and COUNCIL_EMAIL_MAP', () => {
   })
 })
 
-describe('ISO-06 email map through the Worker', () => {
+describe('ISO-07 email map through the Worker', () => {
   it('a mapped email with no claim reads its own council data only', async () => {
     const h = harness({ COUNCIL_EMAIL_MAP: MAP } as never)
     const token = await emailToken('officer.one@council-a.example.test')
