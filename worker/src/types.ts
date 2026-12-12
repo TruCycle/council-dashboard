@@ -48,6 +48,8 @@ export interface Env {
   ACCESS_TEAM_DOMAIN?: unknown
   ACCESS_AUD?: unknown
   ALLOWED_COUNCILS?: unknown
+  /** L3 stage 1: `address=council[:role]` or `@domain=council[:role]`, split by `;`. A Worker secret, never in the repo. */
+  COUNCIL_EMAIL_MAP?: unknown
   /** The server upload flag. Uploads are on only for the exact string "true". */
   UPLOADS_ENABLED?: unknown
   SNAPSHOTS?: unknown

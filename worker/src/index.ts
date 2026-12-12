@@ -84,7 +84,7 @@ export function createWorker(deps: Partial<WorkerDeps> = {}) {
     })
     if (!verified.ok) return plain(verified.reason === 'unavailable' ? 503 : 401)
 
-    const tenant = councilFromClaims(verified.payload, config.allowedCouncils)
+    const tenant = councilFromClaims(verified.payload, config.allowedCouncils, config.emailMap)
     if (!tenant) return plain(403)
 
     if (upload) {

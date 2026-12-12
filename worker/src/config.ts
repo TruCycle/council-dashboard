@@ -1,12 +1,15 @@
 // Reads and checks the Worker configuration. Any missing or bad value gives
 // null, and the router answers 500 with no detail: it never allows.
 import { snapshotIndexPath } from '@council/contracts'
+import { parseEmailMap, type EmailMap } from './claims'
 import type { AssetsFetcher, Env, SnapshotStore, UploadStore } from './types'
 
 export interface Config {
   teamDomain: string
   audience: string
   allowedCouncils: ReadonlySet<string>
+  /** L3 stage 1: verified email → council (secret COUNCIL_EMAIL_MAP). Empty when not set. */
+  emailMap: EmailMap
   /** Server upload flag (owner decision D-38). Off unless UPLOADS_ENABLED is exactly "true". */
   uploadsEnabled: boolean
   snapshots: SnapshotStore
@@ -42,6 +45,9 @@ export function readConfig(env: Env): Config | null {
     .map((c) => c.trim())
     .filter((c) => c !== '')
   if (councils.length === 0 || !councils.every(isSafeId)) return null
+  const allowedCouncils = new Set(councils)
+  const emailMap = parseEmailMap(env.COUNCIL_EMAIL_MAP, allowedCouncils)
+  if (!emailMap) return null
   if (!hasMethod(env.SNAPSHOTS, 'get') || !hasMethod(env.UPLOADS, 'put') || !hasMethod(env.ASSETS, 'fetch')) return null
   // Any value other than the exact string "true" keeps uploads off.
   const uploadsEnabled = env.UPLOADS_ENABLED === 'true'
@@ -49,7 +55,8 @@ export function readConfig(env: Env): Config | null {
   return {
     teamDomain: domain,
     audience: aud,
-    allowedCouncils: new Set(councils),
+    allowedCouncils,
+    emailMap,
     uploadsEnabled,
     snapshots: env.SNAPSHOTS as SnapshotStore,
     uploads: env.UPLOADS as UploadStore,
