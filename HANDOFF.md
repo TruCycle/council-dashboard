@@ -29,7 +29,7 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Linear:** DEP-331
 **Done:** One percent rule for the builder, the fixtures and the snapshot guard (`ratePercent` in `contracts`, review 7 BLK-1). An exact half rounds up (23/40 is 58, not the old floating-point 57). Synthetic counts only. CD#16 (`checks` and `e2e` passed on `c82fe10`) stays unmerged. CD#11 stays unmerged.
 **State:** Local unit tests 1470 passed (Vitest 4.1.12 already installed; CI installs Vitest 3 from this lockfile). This pull request's CI is the check before any merge.
-**Open PRs:** this branch to `main`, not merged. CD#16 (`cursor/security-hardening-81e5` → `main`), green, not merged. CD#11 stays open.
+**Open PRs:** CD#17 (`cursor/rate-percent-81e5` → `main`), not merged. CD#16 (`cursor/security-hardening-81e5` → `main`), green on `c82fe10`, not merged. CD#11 stays open.
 **Blockers:** none in this rule. Merge waits for the owner to name the pull request.
 **Next 3 actions:** 1. CI on this branch. 2. Owner names this pull request, and CD#16, if either should merge. 3. Leave CD#11 unmerged until the owner names it.
 **Waiting on the owner:** named merges. Trusted Types stays report-only. Residuals p15 and p17. D-25, D-27, D-38, D-39, D-41, S16, the seven screen questions, and legal sign-off of the drafts. Do not deploy `main`.
