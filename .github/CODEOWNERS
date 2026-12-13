@@ -1,0 +1,10 @@
+# Owners who must review a change to the files that guard rule R-23, the
+# Worker security headers, the package set and CI (review 10, step 5).
+# A rule further down wins over one above it.
+
+/scripts/r23-ast.mjs     @macaddy2
+/scripts/check-r23.mjs   @macaddy2
+/worker/src/headers.ts   @macaddy2
+/package.json            @macaddy2
+/package-lock.json       @macaddy2
+/.github/                @macaddy2
