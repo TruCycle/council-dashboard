@@ -60,6 +60,7 @@ import {
   MATERIAL_TYPES,
   MIN_COUNCILS_FOR_POSITION,
   OUTCOME_COUNT_IDS,
+  ratePercent,
   SNAPSHOT_FILES,
   snapshotId,
   sumRuleHolds,
@@ -243,11 +244,14 @@ function checkOptions(options: BuildOptions): CouncilConfig {
   return council
 }
 
-/** The percent is given only when both parts are published values. */
+/**
+ * The percent is given only when both parts are published values. It is
+ * ratePercent of the contract, the same exact rule as the web guard (BLK-1).
+ */
 export function rate(numerator: Cell, denominator: Cell): Rate {
   const percent =
     numerator.state === 'value' && denominator.state === 'value' && denominator.value > 0
-      ? Math.round((numerator.value / denominator.value) * 100)
+      ? ratePercent(numerator.value, denominator.value)
       : null
   return { numerator, denominator, percent }
 }
