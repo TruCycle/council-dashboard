@@ -29,7 +29,7 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Linear:** DEP-331
 **Done:** The publish self-audit test from review 7 m-3: a synthetic week where only a category-group line pins a hidden textiles total, and that output is refused and not written. `.gitignore` refuses a real `COUNCIL_MAP` file and a local wrangler file. The builder code is unchanged. CD#16 is green and unmerged. CD#17 is open (CI was still running at 02:57 UK). CD#11 stays open.
 **State:** `builder/src/publish.test.ts` passed locally (14 tests). This pull request's CI is the check before any merge.
-**Open PRs:** this branch to `main`, not merged. CD#16 green, not merged. CD#17 not merged. CD#11 not merged.
+**Open PRs:** CD#18 (`cursor/group-audit-81e5` → `main`), not merged. CD#16 green, not merged. CD#17 not merged. CD#11 not merged.
 **Blockers:** none in this test. Merge waits for the owner to name the pull request.
 **Next 3 actions:** 1. CI on this branch. 2. Owner names this pull request, CD#16, or CD#17 if one should merge. 3. Leave CD#11 unmerged until the owner names it.
 **Waiting on the owner:** named merges. Do not replace main's email map with the integration copy (the formats differ). Trusted Types stays report-only. Residuals p15 and p17. D-25, D-27, D-38, D-39, D-41, S16, the seven screen questions, and legal sign-off of the drafts. Do not deploy `main`.
