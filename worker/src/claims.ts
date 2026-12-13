@@ -38,6 +38,14 @@ const MAX_MAP_LENGTH = 32_768
 /** Printable ASCII only. Checked before lower-casing: toLowerCase maps some
  *  non-ASCII letters (for example U+212A KELVIN SIGN) to ASCII ones. */
 const PRINTABLE_ASCII = /^[\x21-\x7e]+$/
+/** ASCII white space at either end. String.prototype.trim also removes
+ *  Unicode space (U+00A0, U+FEFF, U+2028, U+3000). A claim or a map line
+ *  with one of those must not match (review 8 m-1). */
+const ASCII_SPACE_AROUND = /^[ \t\n\v\f\r]+|[ \t\n\v\f\r]+$/g
+
+function asciiTrim(value: string): string {
+  return value.replace(ASCII_SPACE_AROUND, '')
+}
 
 function isRole(value: string): value is Role {
   return (ROLES as readonly string[]).includes(value)
@@ -63,14 +71,14 @@ export function parseEmailMap(raw: unknown, allowed: ReadonlySet<string>): Email
   if (raw === undefined || raw === null) return map
   if (typeof raw !== 'string' || raw.length > MAX_MAP_LENGTH) return null
   for (const entry of raw.split(/[;\n]/)) {
-    const line = entry.trim()
+    const line = asciiTrim(entry)
     if (line === '') continue
     const eq = line.indexOf('=')
     if (eq <= 0) return null
-    const rawKey = line.slice(0, eq).trim()
+    const rawKey = asciiTrim(line.slice(0, eq))
     if (!PRINTABLE_ASCII.test(rawKey)) return null
     const key = rawKey.toLowerCase()
-    const [council = '', role = 'officer', ...rest] = line.slice(eq + 1).trim().split(':')
+    const [council = '', role = 'officer', ...rest] = asciiTrim(line.slice(eq + 1)).split(':')
     if (rest.length > 0 || !isSafeId(council) || !allowed.has(council) || !isRole(role)) return null
     const tenant: Tenant = { council, role }
     if (key.startsWith('@')) {
@@ -89,7 +97,7 @@ function councilFromEmail(payload: JwtPayload, map: EmailMap | undefined): Tenan
   if (!map || (map.emails.size === 0 && map.domains.size === 0)) return null
   const raw = Object.hasOwn(payload, 'email') ? payload.email : undefined
   if (typeof raw !== 'string') return null
-  const trimmed = raw.trim()
+  const trimmed = asciiTrim(raw)
   if (!PRINTABLE_ASCII.test(trimmed)) return null
   const email = trimmed.toLowerCase()
   const parts = splitEmail(email)

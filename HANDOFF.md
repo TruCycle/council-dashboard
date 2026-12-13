@@ -24,6 +24,16 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-13 02:59 (UK) — Cursor Grok Build — silo K0
+
+**Linear:** DEP-331
+**Done:** Email matching trims ASCII white space only (review 8 m-1). A no-break space, BOM, line separator or ideographic space around an address does not match a map entry, and the same character in a map line refuses the whole map (500). Ordinary spaces still match. The map stays the line format on `main`. CD#16 is green and unmerged. CD#17 `e2e` passed; `checks` was still running. CD#18 is open. CD#11 stays open.
+**State:** `worker/src/iso-07-email-map.test.ts` passed locally (43 tests). This pull request's CI is the check before any merge.
+**Open PRs:** this branch to `main`, not merged. CD#16, CD#17 and CD#18 not merged. CD#11 not merged.
+**Blockers:** none in this match. Merge waits for the owner to name the pull request.
+**Next 3 actions:** 1. CI on this branch. 2. Owner names a pull request if it should merge. 3. Leave CD#11 unmerged until the owner names it.
+**Waiting on the owner:** named merges. Trusted Types stays report-only. Residuals p15 and p17 (blocked at run time; the case text is not in the repo). D-25, D-27, D-38, D-39, D-41, S16, the seven screen questions, and legal sign-off of the drafts. Do not deploy `main`.
+
 ## 2026-12-11 11:00 (UK) — Claude (integration, owner's browser) — silo K0
 
 **Linear:** DEP-331 (package L3)
@@ -63,13 +73,3 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Blockers:** Owner and legal sign-off of the four drafts before any production step.
 **Next 3 actions:** 1. CI on this commit. 2. Merge CD#4 once CI passes. 3. Leave production, DNS and Access unchanged.
 **Waiting on the owner:** Sign-off of the four drafts. D-25, D-33, D-38, D-39, D-41. Do not deploy `main`.
-
-## 2026-12-10 20:55 (UK) — Cursor Grok Build — silo KQ
-
-**Linear:** DEP-339
-**Done:** CD#8 took in `main` at `52e2721` (CD#6 and CD#7 merged; merge `6950d35`). The footer acceptance stays. This branch still adds the twelve-seed category-group reader, the leaderboard percent check (the published percent must be the rounded share), and the QA notes in `doc/qa/`. Those notes record a read. They are not a review round 6 pass.
-**State:** On `5e31e91`, before this merge, GitHub `checks` and `e2e` passed. Locally the twelve seed tests and `leaderboard.test.ts` passed (43 tests). CI on this handoff commit is the check before merge.
-**Open PRs:** CD#8 (`silo-kq/r6-read` → `main`). CD#4 is still open. CD#5 is closed. CD#6 and CD#7 are merged.
-**Blockers:** none for this merge. KQ-03 (PRD section 21 images) is not in this run. Category-group metadata remains an open privacy question.
-**Next 3 actions:** 1. CI on this commit. 2. Merge CD#8 once CI passes. 3. Update CD#4 onto that `main` and merge it.
-**Waiting on the owner:** D-25, D-39, D-41, and sign-off of the L3/L4 drafts. Do not deploy `main`.

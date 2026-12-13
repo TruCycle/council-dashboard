@@ -100,6 +100,15 @@ describe('councilFromClaims with the email map', () => {
     expect(councilFromClaims({ council_id: '', email: 'officer.one@council-a.example.test' }, ALLOWED, map)).toBeNull()
   })
 
+  it('unicode space around an email does not match; ASCII space still does (review 8 m-1)', () => {
+    const address = 'officer.one@council-a.example.test'
+    expect(councilFromClaims({ email: ` ${address} ` }, ALLOWED, map)?.council).toBe('council-a')
+    for (const padded of [`\u00a0${address}`, `${address}\u00a0`, `\ufeff${address}`, `\u2028${address}`, `\u3000${address}`]) {
+      expect(councilFromClaims({ email: padded }, ALLOWED, map), padded).toBeNull()
+    }
+    expect(parseEmailMap(`\u00a0${address}=council-a`, ALLOWED)).toBeNull()
+  })
+
   it('a Kelvin-sign address does not match an ASCII entry for it (review M1)', () => {
     const kmap = parseEmailMap('kim@council-a.example.test=council-a;@kent.example.test=council-c', ALLOWED)!
     expect(councilFromClaims({ email: 'kim@council-a.example.test' }, ALLOWED, kmap)?.council).toBe('council-a')
