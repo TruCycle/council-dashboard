@@ -29,7 +29,7 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Linear:** DEP-331
 **Done:** Email matching trims ASCII white space only (review 8 m-1). A no-break space, BOM, line separator or ideographic space around an address does not match a map entry, and the same character in a map line refuses the whole map (500). Ordinary spaces still match. The map stays the line format on `main`. CD#16 is green and unmerged. CD#17 `e2e` passed; `checks` was still running. CD#18 is open. CD#11 stays open.
 **State:** `worker/src/iso-07-email-map.test.ts` passed locally (43 tests). This pull request's CI is the check before any merge.
-**Open PRs:** this branch to `main`, not merged. CD#16, CD#17 and CD#18 not merged. CD#11 not merged.
+**Open PRs:** CD#19 (`cursor/ascii-email-trim-81e5` → `main`), not merged. CD#16, CD#17 and CD#18 not merged. CD#11 not merged.
 **Blockers:** none in this match. Merge waits for the owner to name the pull request.
 **Next 3 actions:** 1. CI on this branch. 2. Owner names a pull request if it should merge. 3. Leave CD#11 unmerged until the owner names it.
 **Waiting on the owner:** named merges. Trusted Types stays report-only. Residuals p15 and p17 (blocked at run time; the case text is not in the repo). D-25, D-27, D-38, D-39, D-41, S16, the seven screen questions, and legal sign-off of the drafts. Do not deploy `main`.
