@@ -27,9 +27,9 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 ## 2026-12-13 02:48 (UK) — Cursor Grok Build — silo K0
 
 **Linear:** DEP-331
-**Done:** Started leftover security hardening on `cursor/security-hardening-81e5`, from `main` `9e263e4`. Brought the review 8–11 read-only check (R-23), `AppLink` (same-origin paths only), and the Worker CSP from integration: `object-src 'none'`, `form-action 'none'`, Trusted Types report-only. `CODEOWNERS` names the owner on the check, the headers and CI. Not CD#11. `worker/wrangler.toml` is unchanged.
-**State:** Local unit tests 1470 passed (Vitest 4.1.12 was already installed here; CI installs Vitest 3 from this branch's lockfile). Script checks 108 passed. R-23 passed (72 files). Lint on the touched files passed. Local Worker typecheck still reports `node:fs` in two existing tests; GitHub `checks` on `main` `9e263e4` ran typecheck and continued, so this is checked again on the pull request. End-to-end not run locally.
-**Open PRs:** CD#11 stays open and unmerged. This branch's pull request is not merged.
+**Done:** Started leftover security hardening on `cursor/security-hardening-81e5`, from `main` `9e263e4`. Tip `59147e4`. Brought the review 8–11 read-only check (R-23), `AppLink` (same-origin paths only), and the Worker CSP from integration: `object-src 'none'`, `form-action 'none'`, Trusted Types report-only. `CODEOWNERS` names the owner on the check, the headers and CI. Not CD#11. `worker/wrangler.toml` is unchanged.
+**State:** Local unit tests 1470 passed (Vitest 4.1.12 was already installed here; CI installs Vitest 3 from this branch's lockfile). Script checks 108 passed. R-23 passed (72 files). Lint on the touched files passed. Local Worker typecheck still reports `node:fs` in two existing tests; GitHub `checks` on `main` `9e263e4` ran typecheck and continued, so this is checked again on CD#16. End-to-end not run locally.
+**Open PRs:** CD#16 (`cursor/security-hardening-81e5` → `main`), not merged. CD#11 stays open and unmerged.
 **Blockers:** none in this slice. Merge waits for the owner to name this pull request.
 **Next 3 actions:** 1. CI on this branch. 2. Owner names this pull request if it should merge to `main`. 3. Leave CD#11 unmerged until the owner names it.
 **Waiting on the owner:** a named merge. Trusted Types stays report-only. Review residuals p15 and p17 stay. D-25, D-27, D-38, D-39, D-41, the seven screen questions, S16, and legal sign-off of the drafts. Do not deploy `main`. No Access, DNS or production change.
