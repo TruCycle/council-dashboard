@@ -24,6 +24,16 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-13 02:58 (UK) — Cursor Grok Build — silo K0
+
+**Linear:** DEP-331
+**Done:** The publish self-audit test from review 7 m-3: a synthetic week where only a category-group line pins a hidden textiles total, and that output is refused and not written. `.gitignore` refuses a real `COUNCIL_MAP` file and a local wrangler file. The builder code is unchanged. CD#16 is green and unmerged. CD#17 is open (CI was still running at 02:57 UK). CD#11 stays open.
+**State:** `builder/src/publish.test.ts` passed locally (14 tests). This pull request's CI is the check before any merge.
+**Open PRs:** this branch to `main`, not merged. CD#16 green, not merged. CD#17 not merged. CD#11 not merged.
+**Blockers:** none in this test. Merge waits for the owner to name the pull request.
+**Next 3 actions:** 1. CI on this branch. 2. Owner names this pull request, CD#16, or CD#17 if one should merge. 3. Leave CD#11 unmerged until the owner names it.
+**Waiting on the owner:** named merges. Do not replace main's email map with the integration copy (the formats differ). Trusted Types stays report-only. Residuals p15 and p17. D-25, D-27, D-38, D-39, D-41, S16, the seven screen questions, and legal sign-off of the drafts. Do not deploy `main`.
+
 ## 2026-12-11 11:00 (UK) — Claude (integration, owner's browser) — silo K0
 
 **Linear:** DEP-331 (package L3)
@@ -63,13 +73,3 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Blockers:** Owner and legal sign-off of the four drafts before any production step.
 **Next 3 actions:** 1. CI on this commit. 2. Merge CD#4 once CI passes. 3. Leave production, DNS and Access unchanged.
 **Waiting on the owner:** Sign-off of the four drafts. D-25, D-33, D-38, D-39, D-41. Do not deploy `main`.
-
-## 2026-12-10 20:55 (UK) — Cursor Grok Build — silo KQ
-
-**Linear:** DEP-339
-**Done:** CD#8 took in `main` at `52e2721` (CD#6 and CD#7 merged; merge `6950d35`). The footer acceptance stays. This branch still adds the twelve-seed category-group reader, the leaderboard percent check (the published percent must be the rounded share), and the QA notes in `doc/qa/`. Those notes record a read. They are not a review round 6 pass.
-**State:** On `5e31e91`, before this merge, GitHub `checks` and `e2e` passed. Locally the twelve seed tests and `leaderboard.test.ts` passed (43 tests). CI on this handoff commit is the check before merge.
-**Open PRs:** CD#8 (`silo-kq/r6-read` → `main`). CD#4 is still open. CD#5 is closed. CD#6 and CD#7 are merged.
-**Blockers:** none for this merge. KQ-03 (PRD section 21 images) is not in this run. Category-group metadata remains an open privacy question.
-**Next 3 actions:** 1. CI on this commit. 2. Merge CD#8 once CI passes. 3. Update CD#4 onto that `main` and merge it.
-**Waiting on the owner:** D-25, D-39, D-41, and sign-off of the L3/L4 drafts. Do not deploy `main`.
