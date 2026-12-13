@@ -31,6 +31,13 @@ bucket_name = "council-snapshots-staging"
 binding = "UPLOADS"
 bucket_name = "council-uploads-staging"
 
+# L3 stage 1: COUNCIL_EMAIL_MAP (verified email → council) is a Worker
+# secret that the owner sets in Cloudflare. It is never in this file: it holds
+# real addresses. Format: `address=council[:role]` or `@domain=council[:role]`,
+# split by `;`. A bad map makes the Worker answer 500. A council_id claim in
+# the token always wins (stage 2).
+# GATE: set this secret only while the Access app allows the One-time PIN
+# login method alone (see claims.ts, security review 12 Dec 2026).
 [vars]
 ACCESS_TEAM_DOMAIN = "trucycle-uk.cloudflareaccess.com"
 # Audience (AUD) tag of the Access application "council-dashboard"
