@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { AppLink } from '../parts/AppLink'
 import { Badge, Card, CAPTION, TEXT_LINK } from '../parts'
 import { StaticPage } from './Placeholder'
 
@@ -63,8 +63,9 @@ export function DataIssuePage() {
             network. Nothing you type on other screens is kept here.
           </p>
           <p className={CAPTION}>
-            A suppressed figure (shown as a dash) is a privacy rule, not a data fault. Ask about those only if
-            the same figure appears as a number on another screen of the same week.
+            A suppressed figure (shown as the word “Suppressed”) is a privacy rule, not a data fault. Ask about
+            those only if the same figure appears as a number on another screen of the same week. A dash means
+            that no figure was supplied.
           </p>
         </SupportCard>
       </div>
@@ -103,9 +104,9 @@ export function PrivacyPage() {
           </p>
           <p className={CAPTION}>
             Until then, treat every screen as a synthetic demonstration. See also{' '}
-            <Link to="/accessibility" className={INLINE_LINK}>
+            <AppLink to="/accessibility" className={INLINE_LINK}>
               Accessibility
-            </Link>
+            </AppLink>
             .
           </p>
         </SupportCard>
@@ -145,9 +146,9 @@ export function AccessibilityPage() {
           </p>
           <p className={CAPTION}>
             If a screen blocks you, note the screen name and the tool you use, then follow{' '}
-            <Link to="/data-issue" className={INLINE_LINK}>
+            <AppLink to="/data-issue" className={INLINE_LINK}>
               Report a data issue
-            </Link>
+            </AppLink>
             .
           </p>
         </SupportCard>

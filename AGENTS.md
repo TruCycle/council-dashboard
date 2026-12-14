@@ -48,6 +48,12 @@ These files are pointers. The plan and the backlog live outside the repo.
 - **No secrets** in code, logs, chat, PR text or these files. The owner enters all secrets himself. Tests use a local test key made at run time.
 - **No real data.** No real resident, council, address, postcode or place name in fixtures, tests, screenshots or logs.
 - **Read only (R-23).** No screen, route or call lets a council user list, claim, collect, edit or remove an item. CI searches for this.
+- **R-23 scope (owner decision, 11 Dec 2026).**
+  - The static check (`npm run check:r23`) guards against honest mistakes. It is not a sandbox against malicious code.
+  - The merge gate (independent review of each diff, plus the owner's approval) guards against malicious code. CODEOWNERS puts the check, the Worker headers and the package files under owner review.
+  - A review fails R-23 if: normal-looking code that an honest developer could write passes the check (for example a direct `fetch`, a form, `window.open`, a `location` write, an outside `href`, a direct library call that takes HTML); a server control breaks (tenant isolation, GET only, the upload flag, hidden counts in the browser); a required security header is missing; or the browser behaviour test fails.
+  - A bypass that needs deliberately disguised code (computed keys, DOM walks to `location`, spread tricks and similar) does not fail a review. The reviewer adds it to the residual-risk list in the review report. Fix it only if the fix is small.
+  - Residual risk: disguised code that passes review could send the officer's own visible figures to another site in an address. No hidden counts and no other council's data reach the browser.
 - **Suppression.** Use `cellFromCount`, `protectTable` and `findRecoverableCells` from `contracts`. Do not write a second suppression rule. A hidden figure must not be found by subtraction, in one file or across files. The web app does no arithmetic on published figures.
 - **Network code.** In `web/`, network code lives only in `web/src/data/`, and it only reads.
 - **Tenant isolation.** The council comes from the verified token only. Never from a path, a query or the page. Tests ISO-01 to ISO-06 must pass.
