@@ -24,6 +24,16 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-13 02:48 (UK) — Cursor Grok Build — silo K0
+
+**Linear:** DEP-331
+**Done:** Started leftover security hardening on `cursor/security-hardening-81e5`, from `main` `9e263e4`. Tip `59147e4`. Brought the review 8–11 read-only check (R-23), `AppLink` (same-origin paths only), and the Worker CSP from integration: `object-src 'none'`, `form-action 'none'`, Trusted Types report-only. `CODEOWNERS` names the owner on the check, the headers and CI. Not CD#11. `worker/wrangler.toml` is unchanged.
+**State:** Local unit tests 1470 passed (Vitest 4.1.12 was already installed here; CI installs Vitest 3 from this branch's lockfile). Script checks 108 passed. R-23 passed (72 files). Lint on the touched files passed. Local Worker typecheck still reports `node:fs` in two existing tests; GitHub `checks` on `main` `9e263e4` ran typecheck and continued, so this is checked again on CD#16. End-to-end not run locally.
+**Open PRs:** CD#16 (`cursor/security-hardening-81e5` → `main`), not merged. CD#11 stays open and unmerged.
+**Blockers:** none in this slice. Merge waits for the owner to name this pull request.
+**Next 3 actions:** 1. CI on this branch. 2. Owner names this pull request if it should merge to `main`. 3. Leave CD#11 unmerged until the owner names it.
+**Waiting on the owner:** a named merge. Trusted Types stays report-only. Review residuals p15 and p17 stay. D-25, D-27, D-38, D-39, D-41, the seven screen questions, S16, and legal sign-off of the drafts. Do not deploy `main`. No Access, DNS or production change.
+
 ## 2026-12-11 11:00 (UK) — Claude (integration, owner's browser) — silo K0
 
 **Linear:** DEP-331 (package L3)
@@ -63,13 +73,3 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Blockers:** Owner and legal sign-off of the four drafts before any production step.
 **Next 3 actions:** 1. CI on this commit. 2. Merge CD#4 once CI passes. 3. Leave production, DNS and Access unchanged.
 **Waiting on the owner:** Sign-off of the four drafts. D-25, D-33, D-38, D-39, D-41. Do not deploy `main`.
-
-## 2026-12-10 20:55 (UK) — Cursor Grok Build — silo KQ
-
-**Linear:** DEP-339
-**Done:** CD#8 took in `main` at `52e2721` (CD#6 and CD#7 merged; merge `6950d35`). The footer acceptance stays. This branch still adds the twelve-seed category-group reader, the leaderboard percent check (the published percent must be the rounded share), and the QA notes in `doc/qa/`. Those notes record a read. They are not a review round 6 pass.
-**State:** On `5e31e91`, before this merge, GitHub `checks` and `e2e` passed. Locally the twelve seed tests and `leaderboard.test.ts` passed (43 tests). CI on this handoff commit is the check before merge.
-**Open PRs:** CD#8 (`silo-kq/r6-read` → `main`). CD#4 is still open. CD#5 is closed. CD#6 and CD#7 are merged.
-**Blockers:** none for this merge. KQ-03 (PRD section 21 images) is not in this run. Category-group metadata remains an open privacy question.
-**Next 3 actions:** 1. CI on this commit. 2. Merge CD#8 once CI passes. 3. Update CD#4 onto that `main` and merge it.
-**Waiting on the owner:** D-25, D-39, D-41, and sign-off of the L3/L4 drafts. Do not deploy `main`.

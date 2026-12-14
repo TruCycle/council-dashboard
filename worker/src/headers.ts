@@ -4,6 +4,10 @@
  * Enforced Content-Security-Policy. `style-src-attr 'unsafe-inline'` is needed
  * because the web app sets bar widths with React `style` attributes. It allows
  * style attributes only, not <style> elements or inline scripts.
+ *
+ * Review 10: `object-src 'none'` is explicit (not only through default-src),
+ * and `form-action 'none'`: the app has no form (R-23 refuses one; the upload
+ * is a fetch POST, which form-action does not govern).
  */
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'none'",
@@ -14,10 +18,19 @@ export const CONTENT_SECURITY_POLICY = [
   "font-src 'self'",
   "connect-src 'self'",
   "manifest-src 'self'",
+  "object-src 'none'",
   "base-uri 'none'",
-  "form-action 'self'",
+  "form-action 'none'",
   "frame-ancestors 'none'",
 ].join('; ')
+
+/**
+ * Trusted Types in report-only mode (review 10). The browser reports each
+ * string that would reach an HTML or script sink (innerHTML, a script src,
+ * ...) in the console. There is no report endpoint, so nothing is sent. When
+ * the owner decides, this directive moves into the enforced policy.
+ */
+export const CONTENT_SECURITY_POLICY_REPORT_ONLY = "require-trusted-types-for 'script'"
 
 export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   'Cache-Control': 'private, no-store',
@@ -30,6 +43,7 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   'Cross-Origin-Resource-Policy': 'same-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
   'Content-Security-Policy': CONTENT_SECURITY_POLICY,
+  'Content-Security-Policy-Report-Only': CONTENT_SECURITY_POLICY_REPORT_ONLY,
 }
 
 const VARY_TOKEN = 'Cf-Access-Jwt-Assertion'
