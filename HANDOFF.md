@@ -24,6 +24,16 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-13 02:58 (UK) — Cursor Grok Build — silo K0
+
+**Linear:** DEP-331
+**Done:** The publish self-audit test from review 7 m-3: a synthetic week where only a category-group line pins a hidden textiles total, and that output is refused and not written. `.gitignore` refuses a real `COUNCIL_MAP` file and a local wrangler file. The builder code is unchanged. CD#16 and CD#17 merged to `main`. CD#11 merged to `silo-k0/integration`.
+**State:** `builder/src/publish.test.ts` passed locally (14 tests). This pull request's CI is the check before any merge.
+**Open PRs:** CD#18 (`cursor/group-audit-81e5` → `main`), updated with `main`.
+**Blockers:** none in this test. Merge waits for the owner to name the pull request.
+**Next 3 actions:** 1. CI on this branch. 2. Owner names this pull request if it should merge. 3. Proceed with CD#19 and CD#21.
+**Waiting on the owner:** named merges. Do not replace main's email map with the integration copy (the formats differ). Trusted Types stays report-only. Residuals p15 and p17. D-25, D-27, D-38, D-39, D-41, S16, the seven screen questions, and legal sign-off of the drafts. Do not deploy `main`.
+
 ## 2026-12-13 02:56 (UK) — Cursor Grok Build — silo K0
 
 **Linear:** DEP-331
@@ -63,13 +73,3 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Blockers:** none in the built screens.
 **Next 3 actions:** 1. CI on this commit. 2. Merge CD#10 once CI passes. 3. Leave production, DNS and Access unchanged.
 **Waiting on the owner:** D-25, D-27, D-33, D-35, D-36, D-38, D-39, D-41, and sign-off of the L3/L4 drafts. Do not deploy `main`.
-
-## 2026-12-10 21:12 (UK) — Cursor Grok Build — silo K0
-
-**Linear:** DEP-331
-**Done:** Opened CD#9 from `silo-k0/r6-hardening`. It took in `main` at `4b239a5` (merge `e40b441`). The review 6 findings stay: SF-1 R-23 copy check, SF-2 mutant tests, m-1 publish audit before any write, m-3 flag-off note, CI runner `ubuntu-24.04` with browser-install retries. Contract stays 1.4.0.
-**State:** The branch's own check, before this merge, passed (1343 unit, 65 script, R-23 68 files, local e2e 5 of 5). GitHub `checks` and `e2e` on this commit are the check for CD#9. Not merged.
-**Open PRs:** CD#9 (`silo-k0/r6-hardening` → `main`). CD#4, CD#6, CD#7 and CD#8 are merged. CD#5 is closed.
-**Blockers:** none in the code. Merge waits for the owner to name CD#9.
-**Next 3 actions:** 1. CI on this commit. 2. Owner names CD#9 if it should merge. 3. Screen gaps on `silo-kg/screen-gaps` still need their own pull request.
-**Waiting on the owner:** a named merge of CD#9. D-25, D-39, D-41. Do not deploy `main`.
