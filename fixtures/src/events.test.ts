@@ -68,7 +68,9 @@ describe('generateEvents', () => {
     expect(JSON.stringify(generateEvents(42))).not.toBe(JSON.stringify(generateEvents(43)))
   })
 
-  it('makes valid events for the three councils and every week', () => {
+  // Walks every generated event. Idle time is about one second. Under two
+  // workers the same case crossed the five-second default.
+  it('makes valid events for the three councils and every week', { timeout: 20_000 }, () => {
     const events = defaultEvents
     expect(events).toEqual(generateEvents(DEFAULT_SEED))
     // Made once, on the first call. Nothing is generated at import.
