@@ -14,6 +14,7 @@ import {
   isIsoDate,
   isMonday,
   MATERIAL_TYPES,
+  ratePercent,
   SNAPSHOT_FILES,
   SUPPRESSION_K,
   UNKNOWN_ZONE,
@@ -166,7 +167,7 @@ function assertRankRows(where: string, rows: unknown, k: number): void {
     const both = numerator.state === 'value' && denominator.state === 'value'
     if (percent !== null) {
       need(FILE_LB, both && isWhole(percent, 0), `${at} has a percent that its parts do not allow`)
-      const expected = Math.round((100 * (numerator.value as number)) / (denominator.value as number))
+      const expected = ratePercent(numerator.value as number, denominator.value as number)
       need(FILE_LB, percent === expected, `${at} has a percent that is not the rounded share of its parts`)
     }
   })
@@ -213,7 +214,8 @@ function assertLeaderboard(board: Json, k: number): void {
  * Checks one rate (review round 3, SF-2). A percent is published only when
  * both parts are published exactly:
  * - numerator and denominator are "value" cells: the percent is null or the
- *   number Math.round(100 * n / d);
+ *   number ratePercent(n, d) of the contract (exact, round half up; the
+ *   builder uses the same function, review round 7 BLK-1);
  * - the numerator is "zero" and the denominator a "value": null or 0 (the
  *   builder gives null, the fixtures give 0; neither tells anything new);
  * - any other pair: the percent is null. So a percent never travels with a
@@ -232,7 +234,7 @@ function assertRate(file: string, where: string, value: unknown, k: number): voi
   need(file, typeof percent === 'number' && Number.isFinite(percent), `${where}.percent is not a number or null`)
   need(file, d.state === 'value', `${where}.percent must be null: the denominator is not a published value`)
   const expected =
-    n.state === 'value' ? Math.round((100 * (n.value as number)) / (d.value as number)) : n.state === 'zero' ? 0 : null
+    n.state === 'value' ? ratePercent(n.value as number, d.value as number) : n.state === 'zero' ? 0 : null
   need(file, expected !== null, `${where}.percent must be null: the numerator is not a published value`)
   need(file, percent === expected, `${where}.percent is not the rounded share of its parts`)
 }
