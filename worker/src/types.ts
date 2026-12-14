@@ -50,6 +50,12 @@ export interface Env {
   ALLOWED_COUNCILS?: unknown
   /** L3 stage 1: `address=council[:role]` or `@domain=council[:role]`, split by `;`. A Worker secret, never in the repo. */
   COUNCIL_EMAIL_MAP?: unknown
+  /** Optional Cloudflare Access Service Token mapping: `<client_id>=<council>[:<role>]`, split by `;`. Worker secret. */
+  COUNCIL_SERVICE_TOKEN_MAP?: unknown
+  /** Default-off flag (`"true"` enables Worker-native Basic/Bearer access keys alongside Cloudflare Access JWTs). */
+  ACCESS_KEY_AUTH_ENABLED?: unknown
+  /** Hashed access keys when `ACCESS_KEY_AUTH_ENABLED` is `"true"`: `<key_id>:<sha256_hex>=<council>[:<role>]@<utc_iso>`. Worker secret. */
+  COUNCIL_ACCESS_KEYS?: unknown
   /** The server upload flag. Uploads are on only for the exact string "true". */
   UPLOADS_ENABLED?: unknown
   SNAPSHOTS?: unknown

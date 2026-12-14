@@ -24,6 +24,16 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-14 20:45 (UK) — Antigravity — silo KC
+
+**Linear:** DEP-333, DEP-342
+**Done:** Added default-off Worker-native hashed access keys (`ACCESS_KEY_AUTH_ENABLED`, `COUNCIL_ACCESS_KEYS` supporting HTTP `Basic` browser prompt and `Bearer` API access without cookies or HTML forms) plus Cloudflare Access Service Token mapping (`COUNCIL_SERVICE_TOKEN_MAP`) in `worker/src/access-keys.ts` (`iso-08-access-keys.test.ts`), offline key minting script (`scripts/mint-access-key.mjs`), and operator guide (`doc/governance/l3-tester-and-api-access-guide.md`). Reconciled `main` (`CD#16`–`CD#19` merged; `CD#20` closed; `CD#11` merged into `silo-k0/integration`).
+**State:** `checks` (`4m49s`) and `e2e` (`1m29s`) + Round 2 Independent Security Review PASS on `1cb40b3`; CI running on merged `main` head (`node_modules` kept absent locally).
+**Open PRs:** `CD#21` (`silo-kc/access-keys-and-service-tokens` -> `main`, Ready for Review).
+**Blockers:** None for code/tests; enabling `ACCESS_KEY_AUTH_ENABLED` or configuring Zero Trust IdP / Service Tokens on staging awaits owner decision and Cloudflare settings.
+**Next 3 actions:** 1. Verify merged `CD#21` CI (`checks` + `e2e`) passes under `CD#16`–`CD#19`. 2. Merge approved `CD#21` to `main`. 3. Choose Option 1 (Access Keys), Option 2 (OAuth IdP), or Option 3 (Service Token) in Cloudflare for `dashboard.trucycle.co.uk`.
+**Waiting on the owner:** Choice of staging login method (`doc/governance/l3-tester-and-api-access-guide.md`) and R2/Access staging verification.
+
 ## 2026-12-13 02:59 (UK) — Cursor Grok Build — silo K0
 
 **Linear:** DEP-331
@@ -51,7 +61,7 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **State:** Local unit tests 1470 passed (Vitest 4.1.12 already installed; CI installs Vitest 3 from this lockfile). This pull request's CI is the check before any merge.
 **Open PRs:** CD#17 (`cursor/rate-percent-81e5` → `main`), updated with `main` (`CD#16` merged).
 **Blockers:** none in this rule. Merge waits for the owner to name the pull request.
-**Next 3 actions:** 1. CI on this branch. 2. Owner names this pull request if it should merge. 3. Proceed with CD#18, CD#19, CD#21.
+**Next 3 actions:** 1. CI on this commit. 2. Owner names this pull request if it should merge. 3. Proceed with CD#18, CD#19, CD#21.
 **Waiting on the owner:** named merges. Trusted Types stays report-only. Residuals p15 and p17. D-25, D-27, D-38, D-39, D-41, S16, the seven screen questions, and legal sign-off of the drafts. Do not deploy `main`.
 
 ## 2026-12-13 02:48 (UK) — Cursor Grok Build — silo K0
@@ -63,13 +73,3 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Blockers:** none in this slice. Merge waits for the owner to name this pull request.
 **Next 3 actions:** 1. CI on this branch. 2. Owner names this pull request if it should merge to `main`. 3. Leave CD#11 unmerged until the owner names it.
 **Waiting on the owner:** a named merge. Trusted Types stays report-only. Review residuals p15 and p17 stay. D-25, D-27, D-38, D-39, D-41, the seven screen questions, S16, and legal sign-off of the drafts. Do not deploy `main`. No Access, DNS or production change.
-
-## 2026-12-11 11:00 (UK) — Claude (integration, owner's browser) — silo K0
-
-**Linear:** DEP-331 (package L3)
-**Done:** Owner asked on 10 and 11 Dec for the staging address `dashboard.trucycle.co.uk`. Cloudflare Access app `council-dashboard` (Allow policy only, no bypass). R2 on (owner confirmed, $0 due), buckets `council-snapshots-staging` and `council-uploads-staging` (Western Europe, empty). CD#12 merged (`3854b51`): real values in `worker/wrangler.toml`, uploads still off. Worker `council-dashboard-staging` connected to `main`: build `npm ci && npm run build:deploy && npm run check:deploy`, deploy `npx wrangler deploy --config worker/wrangler.toml`, Node 24, preview builds off, own build token. Custom domain not attached yet.
-**State:** CD#12: CI `checks` and `e2e` pass; independent review PASS (1406 tests, deploy build, no-data check, wrangler dry run).
-**Open PRs:** CD#11 (dependency hardening), this entry.
-**Blockers:** none for the address. Open item L3: the Worker reads `council_id` from the Access token; email one-time-PIN sign-in sends none, so signed-in users get 403 until an identity provider with that claim exists.
-**Next 3 actions:** 1. First build of `main` (starts when this entry merges). 2. Attach `dashboard.trucycle.co.uk` to the Worker. 3. Check: no token → refused; signed in → 403 (L3).
-**Waiting on the owner:** the identity provider for `council_id` (L3). D-25, D-38, D-39, D-41. The snapshot bucket stays empty: synthetic data only, Gate B closed.

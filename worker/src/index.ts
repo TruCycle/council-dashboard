@@ -15,8 +15,9 @@
 // the same answer. No body is read and the upload store is not touched.
 // Every response passes through `finalize` (security headers, no CORS).
 import { finalize, plain } from './headers'
+import { councilFromServiceToken, verifyAccessKeyAuthorization } from './access-keys'
 import { councilFromClaims } from './claims'
-import { readConfig } from './config'
+import { readConfig, type Config } from './config'
 import { handleData } from './data'
 import { JwksCache, verifyAccessJwt, type JwksFetcher } from './jwt'
 import { isDataFamily, isServableAppPath, isUploadFamily, rawPathname } from './paths'
@@ -59,6 +60,21 @@ async function serveApp(request: Request, url: URL, assets: AssetsFetcher): Prom
   return response
 }
 
+function withAuthVary(response: Response, config: Config): Response {
+  if (!config.accessKeyAuthEnabled) return response
+  const headers = new Headers(response.headers)
+  const existing = (headers.get('Vary') ?? '')
+    .split(',')
+    .map((v) => v.trim())
+    .filter((v) => v && v.toLowerCase() !== 'authorization')
+  headers.set('Vary', [...existing, 'Authorization'].join(', '))
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  })
+}
+
 export function createWorker(deps: Partial<WorkerDeps> = {}) {
   const now = deps.now ?? (() => Date.now())
   const newId = deps.newId ?? (() => crypto.randomUUID())
@@ -72,26 +88,54 @@ export function createWorker(deps: Partial<WorkerDeps> = {}) {
     // Flag off: an /upload path is routed like any other unknown app path.
     const upload = config.uploadsEnabled && isUploadFamily(url.pathname)
     const allowed = upload ? UPLOAD_METHODS : READ_METHODS
-    if (!allowed.includes(request.method)) return plain(405, { Allow: allowed.join(', ') })
+    if (!allowed.includes(request.method)) return withAuthVary(plain(405, { Allow: allowed.join(', ') }), config)
 
-    const token = request.headers.get('Cf-Access-Jwt-Assertion')
-    if (!token) return plain(401)
-    const verified = await verifyAccessJwt(token, {
-      teamDomain: config.teamDomain,
-      audience: config.audience,
-      keys: jwks,
-      nowSeconds: Math.floor(now() / 1000),
-    })
-    if (!verified.ok) return plain(verified.reason === 'unavailable' ? 503 : 401)
+    if (request.headers.has('Cf-Access-Jwt-Assertion')) {
+      const token = request.headers.get('Cf-Access-Jwt-Assertion') ?? ''
+      if (!token) return withAuthVary(plain(401), config)
+      const verified = await verifyAccessJwt(token, {
+        teamDomain: config.teamDomain,
+        audience: config.audience,
+        keys: jwks,
+        nowSeconds: Math.floor(now() / 1000),
+      })
+      if (!verified.ok) return withAuthVary(plain(verified.reason === 'unavailable' ? 503 : 401), config)
 
-    const tenant = councilFromClaims(verified.payload, config.allowedCouncils, config.emailMap)
-    if (!tenant) return plain(403)
+      const tenant =
+        councilFromClaims(verified.payload, config.allowedCouncils, config.emailMap) ??
+        councilFromServiceToken(verified.payload, config.allowedCouncils, config.serviceTokenMap)
+      if (!tenant) return withAuthVary(plain(403), config)
 
-    if (upload) {
-      return handleUpload(request, url, tenant, verified.payload, { uploads: config.uploads, snapshots: config.snapshots, newId, now })
+      if (upload) {
+        return withAuthVary(
+          await handleUpload(request, url, tenant, verified.payload, { uploads: config.uploads, snapshots: config.snapshots, newId, now }),
+          config,
+        )
+      }
+      if (isDataFamily(url.pathname)) return withAuthVary(await handleData(url, tenant, config.snapshots), config)
+      return withAuthVary(await serveApp(request, url, config.assets), config)
     }
-    if (isDataFamily(url.pathname)) return handleData(url, tenant, config.snapshots)
-    return serveApp(request, url, config.assets)
+
+    if (config.accessKeyAuthEnabled && config.accessKeyMap) {
+      const tenant = await verifyAccessKeyAuthorization(
+        request.headers.get('Authorization'),
+        config.accessKeyMap,
+        config.allowedCouncils,
+        now(),
+      )
+      if (!tenant) {
+        return plain(401, {
+          'WWW-Authenticate': 'Basic realm="TruCycle Council Dashboard", charset="UTF-8"',
+          Vary: 'Authorization',
+        })
+      }
+      // Access-key logins are strictly read-only: quarantine CSV uploads remain person-bound.
+      if (upload) return plain(403, { Vary: 'Authorization' })
+      if (isDataFamily(url.pathname)) return withAuthVary(await handleData(url, tenant, config.snapshots), config)
+      return withAuthVary(await serveApp(request, url, config.assets), config)
+    }
+
+    return plain(401)
   }
 
   return {
