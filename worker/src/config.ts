@@ -34,16 +34,6 @@ const HOSTNAME = /^(?=.{4,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9
 const AUDIENCE = /^[A-Za-z0-9._:-]{8,256}$/
 const PLACEHOLDER = /replace[_-]?me/i
 
-/** True when the id matches the contract safe-id pattern. */
-export function isSafeId(id: string): boolean {
-  try {
-    snapshotIndexPath(id) // throws on an id that is not safe (contract SAFE_ID)
-    return true
-  } catch {
-    return false
-  }
-}
-
 function hasMethod(value: unknown, name: string): boolean {
   return typeof value === 'object' && value !== null && typeof (value as Record<string, unknown>)[name] === 'function'
 }
