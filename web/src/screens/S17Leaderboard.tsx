@@ -8,7 +8,7 @@ import { Badge, Card, DataTable, LabelKey, LoadErrorCard, type Column } from '..
 import { RankTable } from '../parts/RankTable'
 import { Picker } from './Picker'
 import { Screen } from './Screen'
-import { ALL_ZONES, AREA_NOT_KNOWN, filterZoneRows, zoneOptions } from './zoneFilter'
+import { ALL_ZONES, AREA_NOT_KNOWN, filterZoneRows, rankedZoneOptions } from './zoneFilter'
 
 type AccountRow = NonNullable<Leaderboard['accounts']['rows']>[number]
 
@@ -57,7 +57,8 @@ function Body({ data, retry }: { data: Showcase; retry: () => void }) {
       <PositionCard position={board.council_position} />
 
       <Card title="Zones" caption="The wards of your council, ranked by the handover rate. A rate shows only when both of its parts are published.">
-        <Picker label="Zone" options={zoneOptions(data.zones)} value={zone} onPick={setZone} className="mt-3.5" />
+        {/* Only zones with a ranked row: "Area not known" has none (review 7 m-2). */}
+        <Picker label="Zone" options={rankedZoneOptions(data.zones, board.zones)} value={zone} onPick={setZone} className="mt-3.5" />
         <RankTable caption="Zones" labelHeader="Zone" rows={zoneRows} className="mt-3.5" />
       </Card>
 
