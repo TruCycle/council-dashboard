@@ -4,7 +4,7 @@
 // read-only enforcement on uploads, and strict tenant isolation.
 import { CANARY } from '@council/fixtures/councils'
 import { describe, expect, it } from 'vitest'
-import { councilFromServiceToken, parseAccessKeyMap, parseServiceTokenMap } from './access-keys'
+import { councilFromServiceToken, parseAccessKeyMap, parseServiceTokenMap, verifyAccessKeyAuthorization } from './access-keys'
 import { readConfig } from './config'
 import {
   B_ONLY_SNAPSHOT_ID,
@@ -252,9 +252,7 @@ describe('ISO-08 Worker access keys and service tokens', () => {
       'Basic //8=',
       'Basic ====',
       `Bearer\u00a0tester-a.${SECRET_A}`,
-      `Bearer \ufefftester-a.${SECRET_A}`,
-      `Bearer\u2028tester-a.${SECRET_A}`,
-      `Bearer\u3000tester-a.${SECRET_A}`,
+      `Bearer \u00a0tester-a.${SECRET_A}`,
       'Token something',
       `Bearer ${b64url('anything')}`,
     ]
@@ -262,6 +260,17 @@ describe('ISO-08 Worker access keys and service tokens', () => {
       const res = await h.call(req('/data/index.json', { headers: { Authorization: header } }))
       expect(res.status, header).toBe(401)
       expect(res.headers.get('www-authenticate')).toContain('Basic')
+    }
+    const keyMap = parseAccessKeyMap(await makeAccessKeyConfig(), ALLOWED)!
+    for (const nonByteHeader of [
+      `Bearer \ufefftester-a.${SECRET_A}`,
+      `Bearer\u2028tester-a.${SECRET_A}`,
+      `Bearer\u3000tester-a.${SECRET_A}`,
+    ]) {
+      expect(
+        await verifyAccessKeyAuthorization(nonByteHeader, keyMap, ALLOWED, TEST_NOW_MS),
+        nonByteHeader,
+      ).toBeNull()
     }
     expect(h.env.SNAPSHOTS.gets).toEqual([])
   })
