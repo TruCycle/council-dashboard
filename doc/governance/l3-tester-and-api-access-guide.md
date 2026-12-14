@@ -10,7 +10,7 @@ Use this option when Cloudflare Access OTP emails do not arrive, or when testers
 - **How it works:**
   - Flag `ACCESS_KEY_AUTH_ENABLED` defaults to `"false"`.
   - When Ade sets `ACCESS_KEY_AUTH_ENABLED = "true"` and configures Worker secret `COUNCIL_ACCESS_KEYS`, the Worker accepts both:
-    - **Browser login:** HTTP `Basic` prompt (`WWW-Authenticate: Basic`) triggered once per browser session, requiring zero cookies, zero `<form>` elements inside the React app (preserving `R-23`), and zero external scripts (`form-action 'none'`).
+    - **Browser login:** HTTP `Basic` prompt (`WWW-Authenticate: Basic`) triggered once per browser session, requiring zero cookies, zero `<form>` elements inside the React app (preserving `R-23` and `form-action 'none'`), and zero external scripts (`script-src 'self'`).
     - **Programmatic API access:** `Authorization: Bearer <key_id>.<secret>` (or HTTP Basic) on `GET /data/index.json` and `GET /data/<snapshot_id>/*.json`.
   - Secrets are SHA-256 hashed in `COUNCIL_ACCESS_KEYS`, compared in constant time, strictly bound to one `council[:role]` and UTC expiry timestamp, and **refuse** `POST /upload/*` (`403`).
 - **Owner setup steps (when bypassing Cloudflare OTP on a tester route or app):**
@@ -20,6 +20,7 @@ Use this option when Cloudflare Access OTP emails do not arrive, or when testers
      ```
   2. Put the printed hashed line into Cloudflare Worker secret `COUNCIL_ACCESS_KEYS` (via Cloudflare Dashboard or `npx wrangler secret put COUNCIL_ACCESS_KEYS`). Never commit plaintext tokens or hashes into Git.
   3. Set Worker variable `ACCESS_KEY_AUTH_ENABLED = "true"` and configure the Access policy on the tester hostname (or temporary Access policy bypass during testing) so browser/API requests reach the Worker.
+     > **Security boundary:** Under an Access policy bypass, `COUNCIL_ACCESS_KEYS` is the sole authentication perimeter for that hostname. Keep synthetic data only (Gate B closed) while using Access bypass.
   4. Give the tester `Username` + `Password` for the browser prompt, or the `Bearer` token for API requests:
      ```bash
      curl -sS -H "Authorization: Bearer <key_id>.<secret>" https://dashboard.trucycle.co.uk/data/index.json

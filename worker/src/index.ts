@@ -88,7 +88,7 @@ export function createWorker(deps: Partial<WorkerDeps> = {}) {
     // Flag off: an /upload path is routed like any other unknown app path.
     const upload = config.uploadsEnabled && isUploadFamily(url.pathname)
     const allowed = upload ? UPLOAD_METHODS : READ_METHODS
-    if (!allowed.includes(request.method)) return plain(405, { Allow: allowed.join(', ') })
+    if (!allowed.includes(request.method)) return withAuthVary(plain(405, { Allow: allowed.join(', ') }), config)
 
     if (request.headers.has('Cf-Access-Jwt-Assertion')) {
       const token = request.headers.get('Cf-Access-Jwt-Assertion') ?? ''

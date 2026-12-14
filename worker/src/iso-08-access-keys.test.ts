@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { councilFromServiceToken, parseAccessKeyMap, parseServiceTokenMap } from './access-keys'
 import { readConfig } from './config'
 import {
+  B_ONLY_SNAPSHOT_ID,
   GOOD_CSV,
   SNAPSHOT_ID,
   b64url,
@@ -16,15 +17,14 @@ import {
   req,
   signToken,
   standardClaims,
-  tokenFor,
   uploadHarness,
   uploadRequest,
 } from './test/helpers'
 
 const ALLOWED = new Set(['council-a', 'council-b', 'council-c'])
 const TEST_NOW_MS = Date.parse('2026-12-15T12:00:00Z')
+const TEST_NOW_SEC = Math.floor(TEST_NOW_MS / 1000)
 const FUTURE_EXPIRY = '2026-12-29T12:00:00Z'
-const PAST_EXPIRY = '2026-12-15T12:00:00Z'
 const SECRET_A = 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6'
 const SECRET_B = 'Z9y8X7w6V5u4T3s2R1q0P9o8N7m6L5k4'
 
@@ -43,9 +43,24 @@ async function makeAccessKeyConfig(nowMs = TEST_NOW_MS): Promise<string> {
   ].join(';')
 }
 
+function fixedClaims(extra: Record<string, unknown> = {}) {
+  return standardClaims({
+    iat: TEST_NOW_SEC - 10,
+    nbf: TEST_NOW_SEC - 10,
+    exp: TEST_NOW_SEC + 600,
+    ...extra,
+  })
+}
+
+function tokenAt(council: unknown = 'council-a', role?: unknown, extra: Record<string, unknown> = {}) {
+  const claims = fixedClaims({ council_id: council, ...extra })
+  if (role !== undefined) claims.council_role = role
+  return signToken(claims)
+}
+
 function serviceJwt(commonName: unknown, extra: Record<string, unknown> = {}) {
   return signToken(
-    standardClaims({
+    fixedClaims({
       council_id: undefined,
       sub: '',
       common_name: commonName,
@@ -126,28 +141,38 @@ describe('parseAccessKeyMap', () => {
     }
   })
 
-  it('validates flag gating in readConfig', async () => {
-    // Flag off: ignores invalid or absent COUNCIL_ACCESS_KEYS.
-    expect(readConfig(makeEnv())).not.toBeNull()
-    expect(readConfig(makeEnv({ ACCESS_KEY_AUTH_ENABLED: 'false', COUNCIL_ACCESS_KEYS: 'bad' }))).not.toBeNull()
+  it('validates strict "true" flag gating in readConfig', async () => {
+    for (const offValue of [undefined, 'false', 'TRUE', ' true ', '1', true]) {
+      const cfg = readConfig(makeEnv({ ACCESS_KEY_AUTH_ENABLED: offValue, COUNCIL_ACCESS_KEYS: 'bad' }))
+      expect(cfg, String(offValue)).not.toBeNull()
+      expect(cfg!.accessKeyAuthEnabled, String(offValue)).toBe(false)
+      expect(cfg!.accessKeyMap, String(offValue)).toBeNull()
+    }
     // Flag on: missing or bad key map makes Worker answer 500.
     expect(readConfig(makeEnv({ ACCESS_KEY_AUTH_ENABLED: 'true' }))).toBeNull()
-    expect(
-      readConfig(makeEnv({ ACCESS_KEY_AUTH_ENABLED: 'true', COUNCIL_ACCESS_KEYS: await makeAccessKeyConfig() })),
-    ).not.toBeNull()
+    const onCfg = readConfig(
+      makeEnv({ ACCESS_KEY_AUTH_ENABLED: 'true', COUNCIL_ACCESS_KEYS: await makeAccessKeyConfig() }),
+    )
+    expect(onCfg).not.toBeNull()
+    expect(onCfg!.accessKeyAuthEnabled).toBe(true)
   })
 })
 
 describe('ISO-08 Worker access keys and service tokens', () => {
   it('flag off keeps 401 behavior unchanged even with valid Basic or Bearer headers', async () => {
     const keys = await makeAccessKeyConfig()
-    const h = harness({ ACCESS_KEY_AUTH_ENABLED: 'false', COUNCIL_ACCESS_KEYS: keys }, { now: () => TEST_NOW_MS })
-    const res = await h.call(
-      req('/data/index.json', { headers: { Authorization: `Bearer tester-a.${SECRET_A}` } }),
-    )
-    expect(res.status).toBe(401)
-    expect(res.headers.get('www-authenticate')).toBeNull()
-    expect(h.env.SNAPSHOTS.gets).toEqual([])
+    for (const offValue of ['false', 'TRUE', ' true ', '1']) {
+      const h = harness(
+        { ACCESS_KEY_AUTH_ENABLED: offValue, COUNCIL_ACCESS_KEYS: keys },
+        { now: () => TEST_NOW_MS },
+      )
+      const res = await h.call(
+        req('/data/index.json', { headers: { Authorization: `Bearer tester-a.${SECRET_A}` } }),
+      )
+      expect(res.status, offValue).toBe(401)
+      expect(res.headers.get('www-authenticate')).toBeNull()
+      expect(h.env.SNAPSHOTS.gets).toEqual([])
+    }
   })
 
   it('flag on challenges unauthenticated requests with Basic WWW-Authenticate and Vary: Authorization', async () => {
@@ -163,7 +188,7 @@ describe('ISO-08 Worker access keys and service tokens', () => {
     expect(h.env.ASSETS.calls).toEqual([])
   })
 
-  it('supports Bearer API access and Basic browser login scoped strictly to key tenant', async () => {
+  it('supports Bearer API access and Basic browser login scoped strictly to key tenant and role', async () => {
     const h = harness(
       { ACCESS_KEY_AUTH_ENABLED: 'true', COUNCIL_ACCESS_KEYS: await makeAccessKeyConfig() },
       { now: () => TEST_NOW_MS },
@@ -180,6 +205,31 @@ describe('ISO-08 Worker access keys and service tokens', () => {
     expect(apiRes.headers.get('vary')).toContain('Authorization')
     expect(expectSecurityHeaders(apiRes)).toEqual([])
 
+    // Role and cross-snapshot isolation: officer cannot read operations.json or council-b snapshots.
+    const officerOps = await h.call(
+      req(`/data/${SNAPSHOT_ID}/operations.json`, {
+        headers: { Authorization: `Bearer tester-a.${SECRET_A}` },
+      }),
+    )
+    expect(officerOps.status).toBe(404)
+
+    const crossSnapshot = await h.call(
+      req(`/data/${B_ONLY_SNAPSHOT_ID}/overview.json`, {
+        headers: { Authorization: `Bearer tester-a.${SECRET_A}` },
+      }),
+    )
+    expect(crossSnapshot.status).toBe(404)
+    expect(await crossSnapshot.text()).not.toContain(CANARY)
+
+    // Staff key can read operations.json for its own council only.
+    const staffOps = await h.call(
+      req(`/data/${SNAPSHOT_ID}/operations.json`, {
+        headers: { Authorization: `Bearer staff-b.${SECRET_B}` },
+      }),
+    )
+    expect(staffOps.status).toBe(200)
+    expect(await staffOps.text()).toContain('"council_id":"council-b"')
+
     const basicHeader = `Basic ${btoa(`tester-a:${SECRET_A}`)}`
     const appRes = await h.call(req('/', { headers: { Authorization: basicHeader } }))
     expect(appRes.status).toBe(200)
@@ -187,7 +237,7 @@ describe('ISO-08 Worker access keys and service tokens', () => {
     expect(appRes.headers.get('vary')).toContain('Authorization')
   })
 
-  it('rejects expired, unknown, wrong-secret, or short keys without leaking data', async () => {
+  it('rejects expired, unknown, wrong-secret, non-UTF8, or Unicode-whitespace Authorization headers', async () => {
     const h = harness(
       { ACCESS_KEY_AUTH_ENABLED: 'true', COUNCIL_ACCESS_KEYS: await makeAccessKeyConfig() },
       { now: () => TEST_NOW_MS },
@@ -199,6 +249,12 @@ describe('ISO-08 Worker access keys and service tokens', () => {
       'Bearer tester-a.too-short',
       `Basic ${btoa('tester-a:wrong')}`,
       'Basic !!!not-base64!!!',
+      'Basic //8=',
+      'Basic ====',
+      `Bearer\u00a0tester-a.${SECRET_A}`,
+      `Bearer \ufefftester-a.${SECRET_A}`,
+      `Bearer\u2028tester-a.${SECRET_A}`,
+      `Bearer\u3000tester-a.${SECRET_A}`,
       'Token something',
       `Bearer ${b64url('anything')}`,
     ]
@@ -208,26 +264,68 @@ describe('ISO-08 Worker access keys and service tokens', () => {
       expect(res.headers.get('www-authenticate')).toContain('Basic')
     }
     expect(h.env.SNAPSHOTS.gets).toEqual([])
-    expect(PAST_EXPIRY).toBeTruthy()
   })
 
-  it('does not fall back to Authorization when Cf-Access-Jwt-Assertion header is present', async () => {
+  it('does not fall back to Authorization when Cf-Access-Jwt-Assertion header fails (401, 403, or 503)', async () => {
+    const validKeys = await makeAccessKeyConfig()
+    const authHeaders = (jwt: string) => ({
+      'Cf-Access-Jwt-Assertion': jwt,
+      Authorization: `Bearer tester-a.${SECRET_A}`,
+    })
+
     const h = harness(
-      { ACCESS_KEY_AUTH_ENABLED: 'true', COUNCIL_ACCESS_KEYS: await makeAccessKeyConfig() },
+      { ACCESS_KEY_AUTH_ENABLED: 'true', COUNCIL_ACCESS_KEYS: validKeys },
       { now: () => TEST_NOW_MS },
     )
     for (const badJwt of ['', 'not.a.jwt']) {
-      const res = await h.call(
-        req('/data/index.json', {
-          headers: {
-            'Cf-Access-Jwt-Assertion': badJwt,
-            Authorization: `Bearer tester-a.${SECRET_A}`,
-          },
-        }),
-      )
+      const res = await h.call(req('/data/index.json', { headers: authHeaders(badJwt) }))
       expect(res.status).toBe(401)
     }
+
+    const forbiddenJwt = await tokenAt('council-z')
+    const res403 = await h.call(req('/data/index.json', { headers: authHeaders(forbiddenJwt) }))
+    expect(res403.status).toBe(403)
+
+    const hDown = harness(
+      { ACCESS_KEY_AUTH_ENABLED: 'true', COUNCIL_ACCESS_KEYS: validKeys },
+      {
+        now: () => TEST_NOW_MS,
+        fetchJwks: async () => {
+          throw new Error('jwks unavailable')
+        },
+      },
+    )
+    const validJwt = await tokenAt('council-a')
+    const res503 = await hDown.call(req('/data/index.json', { headers: authHeaders(validJwt) }))
+    expect(res503.status).toBe(503)
     expect(h.env.SNAPSHOTS.gets).toEqual([])
+    expect(hDown.env.SNAPSHOTS.gets).toEqual([])
+  })
+
+  it('keeps upload-flag-off parity and uniform Vary: Authorization on 405', async () => {
+    const h = harness(
+      { ACCESS_KEY_AUTH_ENABLED: 'true', COUNCIL_ACCESS_KEYS: await makeAccessKeyConfig(), UPLOADS_ENABLED: 'false' },
+      { now: () => TEST_NOW_MS },
+    )
+    const postRes = await h.call(
+      req('/upload/bulky_waste_collections', {
+        method: 'POST',
+        headers: { Authorization: `Bearer tester-a.${SECRET_A}` },
+        body: GOOD_CSV,
+      }),
+    )
+    expect(postRes.status).toBe(405)
+    expect(postRes.headers.get('allow')).toBe('GET, HEAD')
+    expect(postRes.headers.get('vary')).toContain('Authorization')
+
+    const getRes = await h.call(
+      req('/upload/bulky_waste_collections', {
+        method: 'GET',
+        headers: { Authorization: `Bearer tester-a.${SECRET_A}` },
+      }),
+    )
+    expect(getRes.status).toBe(200)
+    expect(h.env.UPLOADS.puts).toEqual([])
   })
 
   it('denies POST /upload/* (403, zero puts) for both access keys and service tokens even when UPLOADS_ENABLED is true', async () => {
@@ -261,23 +359,36 @@ describe('ISO-08 Worker access keys and service tokens', () => {
     expect(h.env.UPLOADS.puts).toEqual([])
 
     // Person JWT still works when UPLOADS_ENABLED is true.
-    const personToken = await tokenFor('council-a', 'officer')
+    const personToken = await tokenAt('council-a', 'officer')
     const resPerson = await h.call(uploadRequest(personToken, GOOD_CSV))
     expect(resPerson.status).toBe(202)
     expect(h.env.UPLOADS.puts).toHaveLength(1)
   })
 
-  it('reads tenant snapshots via mapped Cloudflare Access Service Token', async () => {
-    const h = harness({
-      COUNCIL_SERVICE_TOKEN_MAP: 'api-reader-b.access=council-b:officer',
-    })
+  it('reads tenant snapshots via mapped Cloudflare Access Service Token and fails closed on bad map', async () => {
+    const h = harness(
+      { COUNCIL_SERVICE_TOKEN_MAP: 'api-reader-b.access=council-b:officer' },
+      { now: () => TEST_NOW_MS },
+    )
+    const token = await serviceJwt('api-reader-b.access')
     const res = await h.call(
-      req(`/data/${SNAPSHOT_ID}/overview.json?council=council-a`, {
-        token: await serviceJwt('api-reader-b.access'),
-      }),
+      req(`/data/${SNAPSHOT_ID}/overview.json?council=council-a`, { token }),
     )
     expect(res.status).toBe(200)
     expect(await res.text()).toContain('"council_id":"council-b"')
     expect(h.env.SNAPSHOTS.gets).toEqual([`snapshots/council-b/${SNAPSHOT_ID}/overview.json`])
+
+    // Officer role on service token denies operations.json
+    const svcOps = await h.call(req(`/data/${SNAPSHOT_ID}/operations.json`, { token }))
+    expect(svcOps.status).toBe(404)
+
+    // Invalid service token map answers 500
+    const badH = harness(
+      { COUNCIL_SERVICE_TOKEN_MAP: 'bad=council-z' },
+      { now: () => TEST_NOW_MS },
+    )
+    const badRes = await badH.call(req('/data/index.json', { token }))
+    expect(badRes.status).toBe(500)
+    expect(badH.env.SNAPSHOTS.gets).toEqual([])
   })
 })

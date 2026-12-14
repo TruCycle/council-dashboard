@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { buildAccessKeyBundle } from './mint-access-key.mjs'
+
+const HERE = dirname(fileURLToPath(import.meta.url))
 
 test('mint-access-key: produces valid hashed secret line and high-entropy secret', () => {
   const nowMs = Date.parse('2026-12-14T20:00:00Z')
@@ -21,7 +26,7 @@ test('mint-access-key: produces valid hashed secret line and high-entropy secret
   assert.equal(bundle.workerSecretEntry, `tester-demo:${expectedHash}=council-a:officer@2026-12-28T20:00:00Z`)
 })
 
-test('mint-access-key: refuses unsafe inputs and bad origins', () => {
+test('mint-access-key: refuses unsafe inputs, bad origins, and trailing characters in --days', () => {
   for (const bad of [
     { id: 'bad.dot', council: 'council-a' },
     { id: 'x', council: 'council-a' },
@@ -32,4 +37,11 @@ test('mint-access-key: refuses unsafe inputs and bad origins', () => {
   ]) {
     assert.throws(() => buildAccessKeyBundle(bad))
   }
+  assert.throws(() =>
+    execFileSync(
+      process.execPath,
+      [join(HERE, 'mint-access-key.mjs'), '--id', 'valid-id', '--council', 'council-a', '--days', '14abc'],
+      { stdio: 'pipe' },
+    ),
+  )
 })

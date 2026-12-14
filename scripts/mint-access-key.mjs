@@ -63,7 +63,7 @@ function parseCliArgs(argv) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = parseCliArgs(process.argv.slice(2))
-  const days = args.days === undefined ? 14 : Number.parseInt(args.days, 10)
+  const days = args.days === undefined ? 14 : Number(args.days)
   const bundle = buildAccessKeyBundle({
     id: args.id ?? '',
     council: args.council ?? '',

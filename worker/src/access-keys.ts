@@ -173,7 +173,7 @@ function parseAuthorizationHeader(headerValue: string): { keyId: string; secret:
   }
 
   // Basic base64(keyId:secret)
-  if (credential.length % 4 !== 0 || !/^[A-Za-z0-9+/]+=*$/.test(credential)) return null
+  if (credential.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(credential)) return null
   let decoded: string
   try {
     const bin = atob(credential)
