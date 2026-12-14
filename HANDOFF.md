@@ -24,6 +24,16 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-13 02:59 (UK) — Cursor Grok Build — silo K0
+
+**Linear:** DEP-331
+**Done:** Email matching trims ASCII white space only (review 8 m-1). A no-break space, BOM, line separator or ideographic space around an address does not match a map entry, and the same character in a map line refuses the whole map (500). Ordinary spaces still match. The map stays the line format on `main`. CD#16, CD#17 and CD#18 merged to `main`. CD#11 merged to `silo-k0/integration`.
+**State:** `worker/src/iso-07-email-map.test.ts` passed locally (43 tests). This pull request's CI is the check before any merge.
+**Open PRs:** CD#19 (`cursor/ascii-email-trim-81e5` → `main`), updated with `main`.
+**Blockers:** none in this match. Merge waits for the owner to name the pull request.
+**Next 3 actions:** 1. CI on this branch. 2. Owner names this pull request if it should merge. 3. Proceed with CD#21 (close superseded CD#20).
+**Waiting on the owner:** named merges. Trusted Types stays report-only. Residuals p15 and p17 (blocked at run time; the case text is not in the repo). D-25, D-27, D-38, D-39, D-41, S16, the seven screen questions, and legal sign-off of the drafts. Do not deploy `main`.
+
 ## 2026-12-13 02:58 (UK) — Cursor Grok Build — silo K0
 
 **Linear:** DEP-331
@@ -63,13 +73,3 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Blockers:** none for the address. Open item L3: the Worker reads `council_id` from the Access token; email one-time-PIN sign-in sends none, so signed-in users get 403 until an identity provider with that claim exists.
 **Next 3 actions:** 1. First build of `main` (starts when this entry merges). 2. Attach `dashboard.trucycle.co.uk` to the Worker. 3. Check: no token → refused; signed in → 403 (L3).
 **Waiting on the owner:** the identity provider for `council_id` (L3). D-25, D-38, D-39, D-41. The snapshot bucket stays empty: synthetic data only, Gate B closed.
-
-## 2026-12-10 21:31 (UK) — Cursor Grok Build — silo KG
-
-**Linear:** DEP-339
-**Done:** CD#10 took in `main` at `7d5d793` (CD#9 merged; merge follows). Gaps 1 to 6 stay: zone filter on S2, S7, S8 and S17, S5 channel tiles, S7 scale bar, north arrow and zones export link, S8 tiles, S10 pickers, S11 group picker. The footer acceptance stays. Gap 7 and an S11 search box are not built.
-**State:** GitHub `checks` and `e2e` on this commit are the check before merge. The owner named the open green pull requests.
-**Open PRs:** CD#10 (`silo-kg/screen-gaps` → `main`). CD#9 is merged. CD#4, CD#6, CD#7 and CD#8 are merged. CD#5 is closed.
-**Blockers:** none in the built screens.
-**Next 3 actions:** 1. CI on this commit. 2. Merge CD#10 once CI passes. 3. Leave production, DNS and Access unchanged.
-**Waiting on the owner:** D-25, D-27, D-33, D-35, D-36, D-38, D-39, D-41, and sign-off of the L3/L4 drafts. Do not deploy `main`.
