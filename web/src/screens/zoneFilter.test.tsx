@@ -15,7 +15,7 @@ import { S02Overview } from './S02Overview'
 import { S07Zones } from './S07Zones'
 import { S08FlyTipping } from './S08FlyTipping'
 import { S17Leaderboard } from './S17Leaderboard'
-import { AREA_NOT_KNOWN, ALL_ZONES, zoneOptions } from './zoneFilter'
+import { AREA_NOT_KNOWN, ALL_ZONES, rankedZoneOptions, zoneOptions } from './zoneFilter'
 
 const data = showcase as Showcase
 let fetchSpy: MockInstance<typeof fetch> | undefined
@@ -37,6 +37,11 @@ function rowNames(table: HTMLElement, column = 0): string[] {
     .getAllByRole('row')
     .slice(1)
     .map((row) => row.children[column]?.textContent?.trim() ?? '')
+}
+
+/** The zone choices that a screen offers: S17 offers only zones with a ranked row (review 7 m-2). */
+function offered(id: string): string[] {
+  return (id === 'S17' ? rankedZoneOptions(data.zones, data.leaderboard.zones) : zoneOptions(data.zones)).map((o) => o.label)
 }
 
 /** Screen, element, table name, column of the ward name. */
@@ -76,7 +81,7 @@ describe.each(SCREENS)('%s zone filter', (id, element, tableName, column) => {
     const ward = data.zones.zones[7]!
     fireEvent.click(screen.getByRole('button', { name: /^Zone All zones$/ }))
     const list = screen.getByRole('list', { name: 'Zone' })
-    expect(within(list).getAllByRole('button').map((b) => b.textContent)).toEqual(zoneOptions(data.zones).map((o) => o.label))
+    expect(within(list).getAllByRole('button').map((b) => b.textContent)).toEqual(offered(id))
     fireEvent.click(within(list).getByRole('button', { name: ward.name }))
 
     const after = await table()
@@ -105,6 +110,41 @@ describe.each(SCREENS)('%s zone filter', (id, element, tableName, column) => {
     fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
     expect(screen.queryByRole('list', { name: 'Zone' })).toBeNull()
     expect(document.activeElement).toBe(picker)
+  })
+})
+
+describe('rankedZoneOptions (review 7 m-2)', () => {
+  const rows = data.leaderboard.zones
+
+  it('offers "All zones" and only the wards with a ranked row, in file order, with no "Area not known"', () => {
+    const options = rankedZoneOptions(data.zones, rows)
+    expect(options[0]).toEqual({ value: ALL_ZONES, label: 'All zones' })
+    expect(options.map((o) => o.value)).not.toContain(AREA_NOT_KNOWN)
+    const ranked = new Set(rows.map((r) => r.label))
+    expect(options.slice(1).map((o) => o.label)).toEqual(data.zones.zones.filter((z) => ranked.has(z.name)).map((z) => z.name))
+  })
+
+  it('leaves out a ward that has no ranked row', () => {
+    const missing = rows[2]!.label
+    const options = rankedZoneOptions(data.zones, rows.filter((r) => r.label !== missing))
+    expect(options.map((o) => o.label)).not.toContain(missing)
+    expect(options).toHaveLength(rows.length)
+  })
+
+  it('offers "Area not known" only when the board has that row', () => {
+    const withUnknown = [...rows, { ...rows[0]!, rank: rows.length + 1, label: 'Area not known' }]
+    expect(rankedZoneOptions(data.zones, withUnknown).at(-1)).toEqual({ value: AREA_NOT_KNOWN, label: 'Area not known' })
+  })
+})
+
+describe('S17 zone filter (review 7 m-2)', () => {
+  it('does not offer "Area not known", which has no ranked row', async () => {
+    show(<S17Leaderboard />)
+    await screen.findByRole('table', { name: 'Zones' })
+    fireEvent.click(screen.getByRole('button', { name: /^Zone All zones$/ }))
+    const list = screen.getByRole('list', { name: 'Zone' })
+    expect(within(list).queryByRole('button', { name: 'Area not known' })).toBeNull()
+    expect(data.leaderboard.zones.some((r) => r.label === 'Area not known')).toBe(false)
   })
 })
 
