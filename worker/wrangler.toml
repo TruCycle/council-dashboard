@@ -48,3 +48,6 @@ ALLOWED_COUNCILS = "council-a,council-b,council-c"
 # answer as an unknown path, and nothing is stored. Only the exact string "true" turns the route on; that is
 # an owner decision. Not a secret.
 UPLOADS_ENABLED = "false"
+# Default-off flag (`"true"` enables Worker-native Basic/Bearer access keys alongside
+# Cloudflare Access JWTs, backed by the Worker secret COUNCIL_ACCESS_KEYS). Never a secret.
+ACCESS_KEY_AUTH_ENABLED = "false"

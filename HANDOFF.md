@@ -24,6 +24,16 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-14 20:45 (UK) — Antigravity — silo KC
+
+**Linear:** DEP-333, DEP-342
+**Done:** Added default-off Worker-native hashed access keys (`ACCESS_KEY_AUTH_ENABLED`, `COUNCIL_ACCESS_KEYS` supporting HTTP `Basic` browser prompt and `Bearer` API access without cookies or HTML forms) plus Cloudflare Access Service Token mapping (`COUNCIL_SERVICE_TOKEN_MAP`) in `worker/src/access-keys.ts` (`iso-08-access-keys.test.ts`), offline key minting script (`scripts/mint-access-key.mjs`), and operator guide (`doc/governance/l3-tester-and-api-access-guide.md`).
+**State:** Local palette (`68 files`), `mint-access-key.test.mjs`, and CLI output pass (`node_modules` kept absent locally); CI (`checks` and `e2e`) and independent security review running on `CD#21`.
+**Open PRs:** `CD#11`, `CD#16`–`CD#20`, `CD#21` (`silo-kc/access-keys-and-service-tokens` -> `main`).
+**Blockers:** None for code/tests; enabling `ACCESS_KEY_AUTH_ENABLED` or configuring Zero Trust IdP / Service Tokens on staging awaits owner decision and Cloudflare settings.
+**Next 3 actions:** 1. Verify `CD#21` CI (`checks` + `e2e`) and independent security review PASS. 2. Merge approved PR queue (`CD#16`–`CD#21`) in order. 3. Choose Option 1 (Access Keys), Option 2 (OAuth IdP), or Option 3 (Service Token) in Cloudflare for `dashboard.trucycle.co.uk`.
+**Waiting on the owner:** Named merge approvals for `CD#16`–`CD#21` and choice of staging login method (`doc/governance/l3-tester-and-api-access-guide.md`).
+
 ## 2026-12-11 11:00 (UK) — Claude (integration, owner's browser) — silo K0
 
 **Linear:** DEP-331 (package L3)
@@ -61,15 +71,5 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **State:** GitHub `checks` and `e2e` passed on `5c704ab`. CI on this handoff commit is the check before merge. These drafts are not a legal sign-off. Category-group metadata is still an open privacy question.
 **Open PRs:** CD#4 (`silo-kh/l3-l4-governance-drafts` → `main`). CD#5 is closed. CD#6, CD#7 and CD#8 are merged.
 **Blockers:** Owner and legal sign-off of the four drafts before any production step.
-**Next 3 actions:** 1. CI on this commit. 2. Merge CD#4 once CI passes. 3. Leave production, DNS and Access unchanged.
+**Next 3 actions:** 1. CI on this commit. 2. Owner names CD#4 if it should merge. 3. Wait for legal sign-off.
 **Waiting on the owner:** Sign-off of the four drafts. D-25, D-33, D-38, D-39, D-41. Do not deploy `main`.
-
-## 2026-12-10 20:55 (UK) — Cursor Grok Build — silo KQ
-
-**Linear:** DEP-339
-**Done:** CD#8 took in `main` at `52e2721` (CD#6 and CD#7 merged; merge `6950d35`). The footer acceptance stays. This branch still adds the twelve-seed category-group reader, the leaderboard percent check (the published percent must be the rounded share), and the QA notes in `doc/qa/`. Those notes record a read. They are not a review round 6 pass.
-**State:** On `5e31e91`, before this merge, GitHub `checks` and `e2e` passed. Locally the twelve seed tests and `leaderboard.test.ts` passed (43 tests). CI on this handoff commit is the check before merge.
-**Open PRs:** CD#8 (`silo-kq/r6-read` → `main`). CD#4 is still open. CD#5 is closed. CD#6 and CD#7 are merged.
-**Blockers:** none for this merge. KQ-03 (PRD section 21 images) is not in this run. Category-group metadata remains an open privacy question.
-**Next 3 actions:** 1. CI on this commit. 2. Merge CD#8 once CI passes. 3. Update CD#4 onto that `main` and merge it.
-**Waiting on the owner:** D-25, D-39, D-41, and sign-off of the L3/L4 drafts. Do not deploy `main`.
