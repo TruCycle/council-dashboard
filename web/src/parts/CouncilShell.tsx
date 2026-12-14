@@ -1,6 +1,7 @@
 import type { Role } from '@council/contracts'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
+import { AppLink } from './AppLink'
 import { useStaffAccess } from '../data/useShowcase'
 import { classNames } from '../lib/classNames'
 import { Banner } from './Banner'
@@ -38,7 +39,7 @@ function MenuLink({ entry, pathname, sub }: { entry: MenuEntry; pathname: string
   const inSection = !current && entry.to !== '/' && pathname.startsWith(`${entry.to}/`)
   const on = current || inSection
   return (
-    <Link
+    <AppLink
       to={entry.to}
       aria-current={current ? 'page' : undefined}
       className={classNames(
@@ -56,7 +57,7 @@ function MenuLink({ entry, pathname, sub }: { entry: MenuEntry; pathname: string
         />
       )}
       {entry.label}
-    </Link>
+    </AppLink>
   )
 }
 
@@ -198,12 +199,12 @@ export function CouncilShell({
           </nav>
 
           <div className="flex flex-col gap-2.5 lg:mt-auto lg:pt-4">
-            <Link
+            <AppLink
               to={DATA_ISSUE_ROUTE}
               className="flex min-h-11 items-center justify-center rounded-tc-md border border-tc-brand-onDeep px-4 text-sm font-semibold text-tc-brand-surface no-underline hover:bg-tc-brand-hover"
             >
               Report a data issue
-            </Link>
+            </AppLink>
             <div className="mx-1 border-t border-tc-brand-deepLine" />
             <div className="flex items-center gap-2.5 p-2">
               <span

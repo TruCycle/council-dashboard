@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { AppLink } from '../parts/AppLink'
 import { Badge, Banner, Brand, CAPTION, LinkButton, TEXT_LINK } from '../parts'
 
 /** A 44 px high target. The padding and the negative margin cancel, so the line does not move. */
@@ -53,13 +53,13 @@ export function S01SignIn() {
             </section>
             <p className={CAPTION}>
               No access? Ask your council&apos;s dashboard owner.{' '}
-              <Link to="/privacy" className={INLINE_LINK}>
+              <AppLink to="/privacy" className={INLINE_LINK}>
                 Privacy notice
-              </Link>{' '}
+              </AppLink>{' '}
               ·{' '}
-              <Link to="/accessibility" className={INLINE_LINK}>
+              <AppLink to="/accessibility" className={INLINE_LINK}>
                 Accessibility
-              </Link>
+              </AppLink>
             </p>
           </div>
         </div>

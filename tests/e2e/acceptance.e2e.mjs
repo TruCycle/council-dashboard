@@ -9,6 +9,12 @@
 // - S7 Leaflet map privacy, ward names + values (KQ-01, R-28), suppression and zoom cap
 // - Rules R-23 to R-28, S10 in-browser CSV export and officer 404 staff guard
 // - Footer support pages (P1–P3): shell checks, no snapshot request, no form
+// - Every response carries the Worker security headers (worker/src/headers.ts),
+//   so each screen runs under the production CSP; any CSP violation, also of
+//   the report-only Trusted Types policy, fails (review 10)
+//
+// KQ_ENFORCE_TRUSTED_TYPES=1 also puts require-trusted-types-for 'script' in
+// the enforced policy: a local trial of Trusted Types enforcement.
 //
 // Usage:
 //   npm run build
@@ -20,13 +26,98 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { after, before, test } from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '..', '..')
 const web = join(root, 'web')
 const casesPath = join(here, 'acceptance-cases.json')
 const cases = JSON.parse(readFileSync(casesPath, 'utf8'))
+// The headers of the Worker, from its source (Node strips the types).
+const { SECURITY_HEADERS } = await import(pathToFileURL(join(root, 'worker', 'src', 'headers.ts')).href)
+const ENFORCE_TRUSTED_TYPES = process.env.KQ_ENFORCE_TRUSTED_TYPES === '1'
+
+/** The Worker security headers, lower case; with KQ_ENFORCE_TRUSTED_TYPES, Trusted Types are enforced too. */
+function workerHeaders() {
+  const headers = Object.fromEntries(Object.entries(SECURITY_HEADERS).map(([k, v]) => [k.toLowerCase(), v]))
+  if (ENFORCE_TRUSTED_TYPES) headers['content-security-policy'] += "; require-trusted-types-for 'script'"
+  return headers
+}
+
+/**
+ * Records each CSP violation of the page, enforced or report-only. Each one
+ * goes to the test at once (the binding `__kqCspReport`), so a reload or a
+ * navigation cannot erase it (review 11 F-2). `window.__kqCsp` keeps a copy
+ * for a person who debugs the page.
+ */
+const CSP_RECORDER = `window.__kqCsp = [];
+document.addEventListener('securitypolicyviolation', (e) => {
+  const text = (e.disposition || '') + ' ' + e.effectiveDirective + ' ' + (e.blockedURI || '') + ' ' + (e.sample || '');
+  window.__kqCsp.push(text);
+  if (typeof window.__kqCspReport === 'function') window.__kqCspReport(text);
+});`
+
+/** The CSP violations of each page that the test has not read yet, kept outside the page. */
+const cspStores = new WeakMap()
+
+/** Gives every response of the page the Worker headers, and records CSP violations. */
+async function withWorkerHeaders(page) {
+  const store = []
+  cspStores.set(page, store)
+  await page.exposeBinding('__kqCspReport', (_source, text) => void store.push(String(text)))
+  await page.addInitScript(CSP_RECORDER)
+  await page.route('**/*', async (route) => {
+    // An outside request never leaves the test machine; the tests still see it (the request event comes first).
+    if (!route.request().url().startsWith(`${ORIGIN}/`)) {
+      await route.abort('blockedbyclient').catch(() => undefined)
+      return
+    }
+    let response
+    try {
+      response = await route.fetch()
+    } catch {
+      // The server is not up yet (waitForServer), or the page has closed.
+      await route.abort().catch(() => undefined)
+      return
+    }
+    await route.fulfill({ response, headers: { ...response.headers(), ...workerHeaders() } }).catch(() => undefined)
+  })
+  return page
+}
+
+/**
+ * Loads axe-core into the page by evaluation. A script tag would be an inline
+ * script, which the Worker CSP (script-src 'self') blocks.
+ */
+async function injectAxe(page) {
+  await page.evaluate(readFileSync(axePath, 'utf8'))
+}
+
+/**
+ * The report-only Trusted Types reports that Leaflet 1.9 makes today. They are
+ * why Trusted Types are not enforced yet: enforced, the first one throws when
+ * the bundle loads, and no screen renders (review 10, local trial).
+ * - leaflet-src.js `Browser.svg` probe: `div.innerHTML = '<svg/>'`
+ * - leaflet-src.js `Control.Scale`: `scale.innerHTML = text` ("1 km", "500 m")
+ */
+const KNOWN_LEAFLET_REPORTS = [
+  /^report require-trusted-types-for trusted-types-sink Element innerHTML\|<svg\/>$/,
+  /^report require-trusted-types-for trusted-types-sink Element innerHTML\|\d+ (?:m|km|ft|mi)$/,
+]
+
+/**
+ * The CSP violations of the page since the last call, over every load of the
+ * page, without the known Leaflet reports. The page reports each one to the
+ * test as it happens, so a later reload does not lose it.
+ */
+async function cspViolations(page) {
+  const store = cspStores.get(page)
+  if (!store) return ['recorder missing']
+  // A report sent just before this call is still on its way: let it arrive.
+  await page.waitForTimeout(50).catch(() => undefined)
+  const all = store.splice(0)
+  return all.map((v) => v.trim()).filter((v) => !KNOWN_LEAFLET_REPORTS.some((re) => re.test(v)))
+}
 
 const PORT = 4181
 const ORIGIN = `http://127.0.0.1:${PORT}`
@@ -121,6 +212,9 @@ before(async () => {
     stdio: 'ignore',
   })
   browser = await playwright.chromium.launch()
+  // Review 10: each page gets the Worker headers (CSP, report-only Trusted Types).
+  const newPage = browser.newPage.bind(browser)
+  browser.newPage = async (options) => withWorkerHeaders(await newPage(options))
   await waitForServer()
 })
 
@@ -161,6 +255,8 @@ async function openScreen(screenDef, viewport = { width: 1440, height: 1100 }) {
     await page.locator('main h2').first().waitFor()
   }
 
+  const violations = await cspViolations(page)
+  assert.deepEqual(violations, [], `${screenDef.id} CSP violations: ${violations.join('; ')}`)
   return { page, requests, failedResponses, consoleErrors, pageErrors }
 }
 
@@ -210,7 +306,7 @@ test('All 16 screens (1440px): single h1, clean telemetry, R-23 UI check, WCAG 2
     }
     screenRecords.get(s.id).desktop = 'Pass'
 
-    await page.addScriptTag({ path: axePath })
+    await injectAxe(page)
     const axeResults = await page.evaluate(async () => {
       return await globalThis.axe.run(document, {
         runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
@@ -515,7 +611,7 @@ test('Footer support pages: no snapshot request, no form, no sideways scroll, WC
       if (viewport.width === 390) record.mobile = 'Pass (0px overflow)'
 
       if (viewport.width === 1440) {
-        await page.addScriptTag({ path: axePath })
+        await injectAxe(page)
         const axeResults = await page.evaluate(async () => {
           return await globalThis.axe.run(document, {
             runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
@@ -537,7 +633,7 @@ test('Footer support pages: no snapshot request, no form, no sideways scroll, WC
 
 test('KQ-03 screen gaps: zone filter, S5 and S8 tiles, S7 scale and north arrow, S10 pickers, S11 table', { skip }, async () => {
   const runAxe = async (page, id) => {
-    await page.addScriptTag({ path: axePath })
+    await injectAxe(page)
     const results = await page.evaluate(async () =>
       globalThis.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } }),
     )
@@ -617,4 +713,206 @@ test('KQ-03 screen gaps: zone filter, S5 and S8 tiles, S7 scale and north arrow,
     assert.equal(await page.locator('article').count(), all)
     await page.close()
   }
+})
+
+// --- Review 10, step 4: click through the app; no request leaves, no write --------
+
+/** Everything a user can click: links, buttons, controls with a role, and the map wards. */
+const CLICKABLE = 'a[href], button, [role="button"], [role="link"], [role="tab"], [role="menuitem"], summary, path.tc-ward'
+
+/** The two roles that the e2e server can show: staff (operations.json answers) and officer (the Worker hint, and a 404). */
+const ROLES = {
+  staff: async () => undefined,
+  officer: async (page) => {
+    await page.route('**/data/index.json', async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, headers: { ...response.headers(), ...workerHeaders(), 'x-council-role': 'officer' } })
+    })
+    await page.route('**/operations.json', (route) => route.fulfill({ status: 404, body: 'Not found', headers: workerHeaders() }))
+  },
+}
+
+/** Path and query of an in-app address, or null when it leaves the app. The hash is dropped. */
+function appRoute(url) {
+  const u = new URL(url, ORIGIN)
+  return u.origin === ORIGIN ? `${u.pathname}${u.search}` : null
+}
+
+/** Waits until the screen of the route has loaded: its h1, no loading block, the wards of S7. */
+async function waitForScreen(page, route) {
+  await page.locator('h1').first().waitFor({ timeout: 15000 })
+  await page.waitForFunction(() => !document.querySelector('[role="status"] .tc-shimmer-block'))
+  if (route.startsWith('/zones')) await page.locator('path.tc-ward').first().waitFor({ timeout: 15000 })
+}
+
+/** Opens a route and waits until its screen has loaded. */
+async function loadRoute(page, route) {
+  await page.goto(`${ORIGIN}${route}`)
+  await waitForScreen(page, route)
+}
+
+/** The number of controls on the screen once it stays the same for three reads in a row. */
+async function settledControlCount(page, timeout = 8000) {
+  let last = -1
+  let same = 0
+  const end = Date.now() + timeout
+  while (Date.now() < end) {
+    const n = await page.locator(CLICKABLE).count()
+    if (n === last) {
+      same += 1
+      if (same >= 3) return n
+    } else {
+      last = n
+      same = 0
+    }
+    await page.waitForTimeout(100)
+  }
+  return last
+}
+
+/** True when the screen shows `count` controls within the time. */
+async function hasControlCount(page, count, timeout = 10000) {
+  return page
+    .waitForFunction(([selector, n]) => document.querySelectorAll(selector).length === n, [CLICKABLE, count], { timeout })
+    .then(() => true)
+    .catch(() => false)
+}
+
+/**
+ * Brings the page back to the screen of the route, with the same controls as
+ * when it was first loaded (review 11 F-2): history first, then a fresh load.
+ * Returns the number of controls found when they are not the same.
+ */
+async function backToScreen(page, route, count) {
+  if (appRoute(page.url()) === route && (await page.locator(CLICKABLE).count()) === count) return null
+  if (appRoute(page.url()) !== route) await page.goBack().catch(() => null)
+  if (appRoute(page.url()) === route) {
+    await waitForScreen(page, route).catch(() => undefined)
+    if (await hasControlCount(page, count, 5000)) return null
+  }
+  // The screen is not back, or a click changed its controls (a toggle): load it again.
+  await loadRoute(page, route)
+  if (await hasControlCount(page, count)) return null
+  return page.locator(CLICKABLE).count()
+}
+
+test('Behaviour: every route of each role, every link and button clicked; no outside request or navigation, GET only', { skip }, async () => {
+  const seeds = [...cases.screens, ...(cases.supportPages ?? [])].map((s) => s.path).concat(['/no-such-route'])
+  const problems = []
+  const stats = {}
+  // Each role at desktop width; staff at phone width too, for the controls that only a small screen shows.
+  for (const [role, width] of [['staff', 1440], ['officer', 1440], ['staff', 390]]) {
+    const setUp = ROLES[role]
+    const run = `${role} ${width}px`
+    const page = await browser.newPage({ viewport: { width, height: width > 500 ? 1100 : 900 } })
+    await setUp(page)
+    const context = page.context()
+    let where = ''
+    const record = (what) => problems.push(`${run} ${where}: ${what}`)
+    page.on('request', (req) => {
+      const url = req.url()
+      if (url.startsWith(`blob:${ORIGIN}/`) || url.startsWith('data:')) return
+      if (!url.startsWith(`${ORIGIN}/`)) record(`outside request ${req.method()} ${url}`)
+      if (req.method() !== 'GET') record(`non-GET request ${req.method()} ${url}`)
+    })
+    page.on('framenavigated', (frame) => {
+      const url = frame.url()
+      if (frame === page.mainFrame() && url !== 'about:blank' && appRoute(url) === null) record(`navigation to ${url}`)
+    })
+    context.on('page', (other) => record(`new window ${other.url()}`))
+    page.on('dialog', (dialog) => void dialog.dismiss())
+    // A second channel: Chromium logs each blocked request of the enforced CSP.
+    page.on('console', (msg) => {
+      if (msg.type() === 'error' && /Content Security Policy/.test(msg.text()) && !/\[Report Only\]/.test(msg.text())) record(`CSP console error: ${msg.text().slice(0, 200)}`)
+    })
+
+    const queue = [...seeds]
+    const visited = new Set()
+    let clicked = 0
+    let skipped = 0
+    let repeated = 0
+    const seenLinks = new Set()
+    while (queue.length) {
+      const route = queue.shift()
+      if (visited.has(route)) continue
+      visited.add(route)
+      where = route
+      await loadRoute(page, route)
+      // Every link of the screen stays in the app; each one is a route to visit.
+      // A `download` link is a file, not a route: it is clicked below, not visited.
+      const links = await page.locator('a[href]').evaluateAll((as) => as.map((a) => ({ href: a.href, file: a.hasAttribute('download') })))
+      for (const { href, file } of links) {
+        if (href.startsWith(`blob:${ORIGIN}/`)) continue
+        const next = appRoute(href)
+        if (next === null) record(`link that leaves the app: ${href}`)
+        else if (!file && !visited.has(next)) queue.push(next)
+      }
+      // Review 11 F-2: the count of a screen that has finished loading; each return to it must show the same count.
+      const count = await settledControlCount(page)
+      for (let i = 0; i < count; i++) {
+        // Back to the screen after a link took the page elsewhere, or a click changed its controls.
+        const found = await backToScreen(page, route, count)
+        if (found !== null) {
+          record(`the screen came back with ${found} controls, not ${count}; control #${i} and later not clicked`)
+          break
+        }
+        const target = page.locator(CLICKABLE).nth(i)
+        // A missing control is a failure: the test would not know what it did not click.
+        if ((await target.count()) === 0) {
+          record(`control #${i} of ${count} is missing`)
+          continue
+        }
+        if (!(await target.isVisible()) || (await target.isDisabled().catch(() => false))) {
+          skipped += 1
+          continue
+        }
+        // A link with the same markup as one already clicked (the menu and footer of every screen) is clicked once per role.
+        const markup = await target.evaluate((e) => (e.tagName === 'A' ? e.outerHTML : null))
+        if (markup !== null && seenLinks.has(markup)) {
+          repeated += 1
+          continue
+        }
+        if (markup !== null) seenLinks.add(markup)
+        try {
+          await target.click({ timeout: 3000 })
+        } catch {
+          // Something covers it (an open menu): reload the screen and try once more.
+          await loadRoute(page, route)
+          try {
+            await page.locator(CLICKABLE).nth(i).click({ timeout: 3000 })
+          } catch {
+            // A control shown only on focus (the skip link): the keyboard activates it.
+            try {
+              await page.locator(CLICKABLE).nth(i).focus({ timeout: 3000 })
+              await page.keyboard.press('Enter')
+            } catch (error) {
+              record(`could not click ${await page.locator(CLICKABLE).nth(i).evaluate((e) => e.outerHTML.slice(0, 80)).catch(() => `#${i}`)}: ${String(error).split('\n')[0]}`)
+              continue
+            }
+          }
+        }
+        clicked += 1
+        await page.waitForTimeout(80)
+        await page.keyboard.press('Escape').catch(() => undefined)
+        const next = appRoute(page.url())
+        if (next !== null && !visited.has(next)) queue.push(next)
+      }
+      const violations = await cspViolations(page)
+      if (violations.length) record(`CSP violations: ${violations.join('; ')}`)
+    }
+    await page.waitForTimeout(300)
+    where = 'end'
+    const late = await cspViolations(page)
+    if (late.length) record(`CSP violations: ${late.join('; ')}`)
+    for (const seed of seeds) if (!visited.has(seed)) problems.push(`${run}: route not visited: ${seed}`)
+    stats[run] = { routes: visited.size, clicked, repeated, skipped }
+    await page.close()
+  }
+  console.log(`# behaviour: ${JSON.stringify(stats)}`)
+  assert.deepEqual(problems, [], problems.join('\n'))
+  for (const [role, s] of Object.entries(stats)) {
+    assert.ok(s.routes >= seeds.length, `${role}: only ${s.routes} routes`)
+    assert.ok(s.clicked >= 50, `${role}: only ${s.clicked} clicks`)
+  }
+  ruleRecords.set('R-23', 'Pass')
 })

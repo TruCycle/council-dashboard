@@ -44,6 +44,15 @@ describe('Support pages (KD footer routes)', () => {
     expect(document.querySelector('form')).toBeNull()
   })
 
+  it('data-issue names a suppressed figure as the app shows it: the word "Suppressed", not a dash (review 7 m-1)', async () => {
+    show(<AppRoutes />, DATA_ISSUE_ROUTE)
+    await screen.findByRole('heading', { level: 1, name: 'Report a data issue' })
+    const note = screen.getByText(/privacy rule, not a data fault/i)
+    expect(note.textContent).toMatch(/shown as the word .Suppressed./)
+    expect(note.textContent).toMatch(/a dash means that no figure was supplied/i)
+    expect(note.textContent).not.toMatch(/suppressed figure \(shown as a dash\)/i)
+  })
+
   it('privacy states that the showcase is synthetic only', async () => {
     show(<AppRoutes />, '/privacy')
     await screen.findByRole('heading', { level: 1, name: 'Privacy notice' })

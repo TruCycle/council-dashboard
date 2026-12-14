@@ -1,6 +1,6 @@
 import { definitionAnchor, metricEntry } from '@council/contracts'
 import { Fragment } from 'react'
-import { Link } from 'react-router-dom'
+import { AppLink } from './AppLink'
 import { classNames } from '../lib/classNames'
 import { CAPTION, TEXT_LINK } from './Card'
 
@@ -20,10 +20,10 @@ function labelOf(id: string): string {
  */
 export function DefinitionLink({ id, className }: { id: string; className?: string }) {
   return (
-    <Link to={definitionPath(id)} className={classNames(TEXT_LINK, '-my-3 inline-block py-3 font-medium', className)}>
+    <AppLink to={definitionPath(id)} className={classNames(TEXT_LINK, '-my-3 inline-block py-3 font-medium', className)}>
       <span className="sr-only">Definition of </span>
       {labelOf(id)}
-    </Link>
+    </AppLink>
   )
 }
 
