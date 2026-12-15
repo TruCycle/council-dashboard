@@ -18,7 +18,7 @@ These files are pointers. The plan and the backlog live outside the repo.
 | What | Where |
 |---|---|
 | Plan, status, silo map, decisions | Notion: "TruCycle Council Dashboard — Build Plan v1" |
-| Backlog and evidence | Linear: project "TruCycle Council Dashboard", tracker DEP-331, packages DEP-332 to DEP-344 |
+| Backlog and evidence | Linear: project "TruCycle Council Dashboard", tracker DEP-331, packages DEP-332 to DEP-347. Background mirror of main-app `DEP-349`/`DEP-355` (triage), `DEP-361` (`M2` HA voids), and `DEP-356` (CO2e/gamified reuse) via `reporting_in.council_event_outbox`. |
 | Product rules and sample screens | Google Doc: "TruCycle Council Dashboard PRD v1.10" (CONFIDENTIAL), linked from the Notion page |
 | What the last session did | `HANDOFF.md` in this repo |
 
