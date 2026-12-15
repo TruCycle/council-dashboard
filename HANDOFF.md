@@ -24,6 +24,18 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 
 ---
 
+## 2026-12-15 00:55 (UK) — Antigravity — silo K0
+
+**Linear:** DEP-331, DEP-340, DEP-341, DEP-342, DEP-355, DEP-356, DEP-361
+**Done:** Reconciled and merged `CD#16`–`CD#19` and `CD#21` to `main` (`fe76840`, CI `49416435960` green; `CD#11` -> `silo-k0/integration`; `CD#20` closed), leaving zero open PRs. Updated Linear (`DEP-340`/`DEP-341`/`DEP-355` moved to `Todo` for Wave 0–2 activation) and Notion Build Plan v1 on the owner's **Main App First -> Mirrored in Background** model (`BE#47`/`BE#48` outbox mirrors main-app triage, HA voids, and verified CO2e/reuse aggregates under `R-23`).
+**State:** `main` at `fe76840` (`checks` + `e2e` pass); `backend-api` `BE#46`–`BE#48` (`040` outbox + GeoJSON lookup) merged on `backend-api` `main`; `node_modules` kept absent locally.
+**Open PRs:** This Silo K0 docs PR (`silo-k0/sync-roadmap-pointers`).
+**Blockers:** None for code/tests; staging activation awaits owner choice of login option (`doc/governance/l3-tester-and-api-access-guide.md`) and `BE#47`/`BE#48` migration `040` + GeoJSON (`D-27`) in `backend-api`.
+**Next 3 actions:** 1. Owner named merge approval for this docs PR. 2. Configure staging login secrets (`CD#21`) and wire outbox-drain ETL (`DEP-340`) into `builder/`. 3. Mirror `DEP-355` / `DEP-356` / `DEP-361` main-app aggregates as Wave 1–2 ships.
+**Waiting on the owner:** Named merge approval for this docs PR; staging `ACCESS_KEY_AUTH_ENABLED` / Access choice; `D-25`, `D-27`, `D-38`, `D-39`, `D-41`, S16.
+
+---
+
 ## 2026-12-14 20:45 (UK) — Antigravity — silo KC
 
 **Linear:** DEP-333, DEP-342
@@ -64,12 +76,3 @@ The baton between agent sessions. Read the newest entry before you start. Add on
 **Next 3 actions:** 1. CI on this commit. 2. Owner names this pull request if it should merge. 3. Proceed with CD#18, CD#19, CD#21.
 **Waiting on the owner:** named merges. Trusted Types stays report-only. Residuals p15 and p17. D-25, D-27, D-38, D-39, D-41, S16, the seven screen questions, and legal sign-off of the drafts. Do not deploy `main`.
 
-## 2026-12-13 02:48 (UK) — Cursor Grok Build — silo K0
-
-**Linear:** DEP-331
-**Done:** Started leftover security hardening on `cursor/security-hardening-81e5`, from `main` `9e263e4`. Tip `59147e4`. Brought the review 8–11 read-only check (R-23), `AppLink` (same-origin paths only), and the Worker CSP from integration: `object-src 'none'`, `form-action 'none'`, Trusted Types report-only. `CODEOWNERS` names the owner on the check, the headers and CI. Not CD#11. `worker/wrangler.toml` is unchanged.
-**State:** Local unit tests 1470 passed (Vitest 4.1.12 was already installed here; CI installs Vitest 3 from this branch's lockfile). Script checks 108 passed. R-23 passed (72 files). Lint on the touched files passed. Local Worker typecheck still reports `node:fs` in two existing tests; GitHub `checks` on `main` `9e263e4` ran typecheck and continued, so this is checked again on CD#16. End-to-end not run locally.
-**Open PRs:** CD#16 (`cursor/security-hardening-81e5` → `main`), not merged. CD#11 stays open and unmerged.
-**Blockers:** none in this slice. Merge waits for the owner to name this pull request.
-**Next 3 actions:** 1. CI on this branch. 2. Owner names this pull request if it should merge to `main`. 3. Leave CD#11 unmerged until the owner names it.
-**Waiting on the owner:** a named merge. Trusted Types stays report-only. Review residuals p15 and p17 stay. D-25, D-27, D-38, D-39, D-41, the seven screen questions, S16, and legal sign-off of the drafts. Do not deploy `main`. No Access, DNS or production change.
